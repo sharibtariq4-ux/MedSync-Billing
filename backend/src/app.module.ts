@@ -5,6 +5,7 @@ import { ThrottlerGuard, ThrottlerModule } from "@nestjs/throttler";
 import { AppointmentModule } from "./appointments/appointment.module";
 import { AuditModule } from "./audit/audit.controller";
 import { AuthModule } from "./auth/auth.module";
+import { ContactModule } from "./contact/contact.module";
 import { DashboardModule } from "./dashboard/dashboard.module";
 import { HealthController } from "./health/health.controller";
 import { InvitationModule } from "./invitations/invitation.module";
@@ -26,6 +27,7 @@ import { UserModule } from "./users/user.module";
     PrismaModule,
     NotificationCoreModule,
     AuthModule,
+    ContactModule,
     InvitationModule,
     NotificationModule,
     MeModule,

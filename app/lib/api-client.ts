@@ -277,6 +277,18 @@ export async function logout(): Promise<void> {
   }
 }
 
+/* ---------- Public website ---------- */
+
+export type ContactMessage = { name: string; email: string; subject: string; message: string };
+
+export function submitContactMessage(payload: ContactMessage) {
+  return apiRequest<{ received: true }>("/contact", {
+    method: "POST",
+    body: JSON.stringify(payload),
+    skipRefresh: true,
+  });
+}
+
 /* ---------- Patients ---------- */
 
 export function listPatientsFromApi(): Promise<ApiPatientRecord[]> {

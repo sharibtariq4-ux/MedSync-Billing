@@ -582,3 +582,19 @@ model Notification {
 
   @@index([organizationId, userId, readAt, createdAt])
 }
+
+/// Message from the public website's contact form. Not tied to an organization.
+model ContactMessage {
+  id        String    @id @default(cuid())
+  name      String
+  email     String
+  subject   String
+  message   String
+  ipAddress String?
+  userAgent String?
+  /// Set once the message has been forwarded to the contact inbox.
+  emailedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([createdAt])
+}

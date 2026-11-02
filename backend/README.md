@@ -53,6 +53,7 @@ All queries are scoped by `organizationId`; composite foreign keys keep related 
 |---|---|---|
 | POST | `/auth/login`, `/auth/register-patient`, `/auth/accept-invitation`, `/auth/register-organization` | Public (rate-limited) |
 | GET | `/auth/invitations/:token` | Public preview of a pending invitation |
+| POST | `/contact` | Public website contact form; stored in `ContactMessage`, 5 requests per 10 minutes per IP |
 | POST | `/auth/refresh`, `/auth/logout` | Refresh cookie |
 | GET | `/auth/me` | Signed in |
 | GET/POST/DELETE | `/invitations` | `patients.invite`; staff roles also need `users.manage` |
