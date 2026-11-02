@@ -8,6 +8,7 @@ import { AuthModule } from "./auth/auth.module";
 import { ContactModule } from "./contact/contact.module";
 import { MailModule } from "./mail/mail.module";
 import { DashboardModule } from "./dashboard/dashboard.module";
+import { EncounterModule } from "./encounters/encounter.module";
 import { HealthController } from "./health/health.controller";
 import { InvitationModule } from "./invitations/invitation.module";
 import { MeModule } from "./me/me.module";
@@ -37,6 +38,7 @@ import { UserModule } from "./users/user.module";
     PatientModule,
     ProviderModule,
     AppointmentModule,
+    EncounterModule,
     UserModule,
     AuditModule,
     DashboardModule,

@@ -2,6 +2,7 @@ import {
   Activity,
   BarChart3,
   Building2,
+  CalendarClock,
   CalendarDays,
   Clock,
   ClipboardList,
@@ -62,6 +63,7 @@ function navForRole(role: WorkspaceRole, user: CurrentUser): NavSection[] {
             { label: "Patients", href: "/dashboard/patients", icon: Users, status: "ready" },
             { label: "Appointments", href: "/dashboard/appointments", icon: CalendarDays, status: "ready" },
             { label: "Providers", href: "/dashboard/providers", icon: Stethoscope, status: "ready" },
+            { label: "Follow-ups", href: "/dashboard/follow-ups", icon: CalendarClock, status: "ready" },
           ],
         },
         {
@@ -95,8 +97,7 @@ function navForRole(role: WorkspaceRole, user: CurrentUser): NavSection[] {
         {
           title: "Revenue Cycle",
           items: [
-            { label: "Encounters & Charges", href: plannedPath("encounters"), icon: ClipboardList, status: "planned", plannedStage: 6 },
-            { label: "Medical Coding", href: plannedPath("medical-coding"), icon: FileCode2, status: "planned", plannedStage: 6 },
+            { label: "Medical Coding", href: "/dashboard/coding", icon: FileCode2, status: "ready" },
             { label: "Claims", href: "/dashboard/billing/claims", icon: FileText, status: "preview" },
             { label: "Rejections & Denials", href: "/dashboard/billing/denials", icon: ShieldAlert, status: "preview" },
             { label: "Payments & Remittances", href: "/dashboard/billing/payments", icon: Wallet, status: "preview" },
@@ -118,12 +119,13 @@ function navForRole(role: WorkspaceRole, user: CurrentUser): NavSection[] {
             { label: "Appointments", href: "/dashboard/appointments", icon: CalendarDays, status: "ready" },
             { label: "My Schedule", href: "/dashboard/providers", icon: Clock, status: "ready" },
             { label: "Patients", href: "/dashboard/patients", icon: Users, status: "ready" },
-            { label: "Encounters & Notes", href: plannedPath("encounters"), icon: ClipboardList, status: "planned", plannedStage: 6 },
+            { label: "Encounters & Notes", href: "/dashboard/encounters", icon: ClipboardList, status: "ready" },
+            { label: "Follow-ups", href: "/dashboard/follow-ups", icon: CalendarClock, status: "ready" },
           ],
         },
         {
           title: "Revenue Cycle",
-          items: [{ label: "Coding Review", href: plannedPath("medical-coding"), icon: FileCode2, status: "planned", plannedStage: 6 }],
+          items: [{ label: "Coding Review", href: "/dashboard/coding", icon: FileCode2, status: "ready" }],
         },
         { title: "Intelligence", items: [AI_CHAT] },
       ];
@@ -137,6 +139,7 @@ function navForRole(role: WorkspaceRole, user: CurrentUser): NavSection[] {
             { label: "Patients", href: "/dashboard/patients", icon: Users, status: "ready" },
             { label: "Appointments", href: "/dashboard/appointments", icon: CalendarDays, status: "ready" },
             { label: "Provider Availability", href: "/dashboard/providers", icon: Stethoscope, status: "ready" },
+            { label: "Follow-ups", href: "/dashboard/follow-ups", icon: CalendarClock, status: "ready" },
             { label: "Insurance & Eligibility", href: plannedPath("insurance-eligibility"), icon: ShieldCheck, status: "planned", plannedStage: 8 },
           ],
         },
@@ -206,6 +209,9 @@ const ROUTE_RULES: Array<{ match: (pathname: string) => boolean; allow: Workspac
   { match: (p) => under(p, "/dashboard/receptionist"), allow: ["receptionist"] },
   { match: (p) => under(p, "/dashboard/patient"), allow: ["patient"] },
   { match: (p) => under(p, "/dashboard/providers"), allow: ["admin", "receptionist", "doctor"] },
+  { match: (p) => under(p, "/dashboard/encounters"), allow: ["doctor", "billing"] },
+  { match: (p) => under(p, "/dashboard/coding"), allow: ["doctor", "billing"] },
+  { match: (p) => under(p, "/dashboard/follow-ups"), allow: ["admin", "receptionist", "doctor"] },
   { match: (p) => under(p, "/dashboard/appointments"), allow: ["admin", "receptionist", "doctor", "patient"] },
 ];
 

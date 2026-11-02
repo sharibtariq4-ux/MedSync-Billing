@@ -736,6 +736,189 @@ export const updateAppointment = (id: string, input: Partial<AppointmentInput>) 
 export const changeAppointmentStatus = (id: string, status: AppointmentStatus, reason?: string) =>
   apiRequest<Appointment>(`/appointments/${encodeURIComponent(id)}/status`, { method: "POST", body: JSON.stringify({ status, reason }) });
 
+/* ---------- Encounters, coding & follow-ups ---------- */
+
+export type EncounterStatus = "OPEN" | "IN_PROGRESS" | "COMPLETED" | "SIGNED" | "AMENDED";
+export type CodingStatus = "NOT_READY" | "READY_FOR_CODING" | "IN_REVIEW" | "QUERY_OPEN" | "CODED";
+export type ProcedureSystem = "CPT" | "HCPCS";
+export type EncounterCheck = { level: "error" | "warning"; message: string };
+type NoteFields = { chiefComplaint: string | null; clinicalNote: string | null; assessment: string | null; plan: string | null };
+
+export type EncounterSummary = {
+  id: string;
+  serviceAt: string;
+  status: EncounterStatus;
+  codingStatus: CodingStatus;
+  chiefComplaint: string | null;
+  appointmentId: string | null;
+  signedAt: string | null;
+  codedAt: string | null;
+  updatedAt: string;
+  patient: { id: string; firstName: string; lastName: string; dateOfBirth: string | null };
+  provider: { id: string; fullName: string; isMine: boolean };
+  diagnosisCount: number;
+  procedureCount: number;
+  openQueries: number;
+};
+
+export type EncounterDiagnosis = { sequence: number; code: string; display: string; description: string | null; source: string };
+export type EncounterProcedure = {
+  id: string;
+  codeSystem: ProcedureSystem;
+  code: string;
+  description: string;
+  units: number;
+  modifiers: string[];
+  diagnosisPointers: number[];
+  source: string;
+};
+
+export type Encounter = NoteFields & {
+  id: string;
+  serviceAt: string;
+  status: EncounterStatus;
+  codingStatus: CodingStatus;
+  signedAt: string | null;
+  signedBy: string | null;
+  codedAt: string | null;
+  codedBy: string | null;
+  createdAt: string;
+  updatedAt: string;
+  patient: { id: string; firstName: string; lastName: string; dateOfBirth: string | null; sex: string | null; allergies?: string | null };
+  provider: { id: string; fullName: string; specialty: string; npi: string | null };
+  appointment: { id: string; startsAt: string; visitType: VisitType; reason: string | null; status: AppointmentStatus } | null;
+  diagnoses: EncounterDiagnosis[];
+  procedures: EncounterProcedure[];
+  amendments: Array<{ id: string; reason: string; author: string | null; createdAt: string; previous: NoteFields }>;
+  codingQueries: Array<{
+    id: string;
+    question: string;
+    askedBy: string | null;
+    createdAt: string;
+    answer: string | null;
+    answeredBy: string | null;
+    answeredAt: string | null;
+  }>;
+  followUps: Array<{ id: string; dueDate: string; reason: string; status: FollowUpStatus }>;
+  checks: EncounterCheck[];
+  can: {
+    editNote: boolean;
+    editCodes: boolean;
+    sign: boolean;
+    amend: boolean;
+    answerQueries: boolean;
+    startCoding: boolean;
+    askQuery: boolean;
+    completeCoding: boolean;
+    reopenCoding: boolean;
+    addFollowUp: boolean;
+  };
+};
+
+export type DocumentationAttention = {
+  undocumentedVisits: Array<{
+    id: string;
+    startsAt: string;
+    status: AppointmentStatus;
+    visitType: VisitType;
+    patient: { id: string; firstName: string; lastName: string };
+  }>;
+  drafts: Array<{ id: string; serviceAt: string; chiefComplaint: string | null; late: boolean; patient: { id: string; firstName: string; lastName: string } }>;
+  openQueries: Array<{
+    id: string;
+    question: string;
+    createdAt: string;
+    askedBy: { firstName: string | null; lastName: string | null };
+    encounter: { id: string; serviceAt: string; patient: { firstName: string; lastName: string } };
+  }>;
+};
+
+export type CodeSetSystem = "ICD10CM" | "HCPCS";
+export type CodeMatch = { system: CodeSetSystem; code: string; display: string; description: string; billable: boolean; terminated: boolean };
+export type CodingSummary = {
+  counts: Record<CodingStatus, number>;
+  codeSets: Array<{ system: string; version: string; codes: number }>;
+};
+
+export type DiagnosisInput = { code: string };
+export type ProcedureInput = {
+  codeSystem: ProcedureSystem;
+  code: string;
+  description?: string;
+  units: number;
+  modifiers: string[];
+  diagnosisPointers: number[];
+};
+
+function queryString(values: Record<string, string | number | boolean | string[] | undefined>) {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(values)) {
+    if (value === undefined || (Array.isArray(value) && !value.length)) continue;
+    params.set(key, Array.isArray(value) ? value.join(",") : String(value));
+  }
+  const search = params.toString();
+  return search ? `?${search}` : "";
+}
+
+const encounterPath = (id: string) => `/encounters/${encodeURIComponent(id)}`;
+
+export const listEncounters = (query: {
+  patientId?: string;
+  status?: EncounterStatus[];
+  codingStatus?: CodingStatus[];
+  mine?: boolean;
+  limit?: number;
+} = {}) => apiRequest<EncounterSummary[]>(`/encounters${queryString(query)}`);
+export const getEncounter = (id: string) => apiRequest<Encounter>(encounterPath(id));
+export const getDocumentationAttention = () => apiRequest<DocumentationAttention>("/encounters/attention");
+export const getCodingSummary = () => apiRequest<CodingSummary>("/encounters/coding-summary");
+export const startEncounter = (input: { appointmentId?: string; patientId?: string; serviceAt?: string }) =>
+  apiRequest<Encounter>("/encounters", { method: "POST", body: JSON.stringify(input) });
+export const updateEncounterNote = (id: string, note: Partial<NoteFields>) =>
+  apiRequest<Encounter>(encounterPath(id), { method: "PATCH", body: JSON.stringify(note) });
+export const setEncounterDiagnoses = (id: string, diagnoses: DiagnosisInput[]) =>
+  apiRequest<Encounter>(`${encounterPath(id)}/diagnoses`, { method: "PUT", body: JSON.stringify({ diagnoses }) });
+export const setEncounterProcedures = (id: string, procedures: ProcedureInput[]) =>
+  apiRequest<Encounter>(`${encounterPath(id)}/procedures`, { method: "PUT", body: JSON.stringify({ procedures }) });
+export const signEncounter = (id: string) => apiRequest<Encounter>(`${encounterPath(id)}/sign`, { method: "POST" });
+export const amendEncounter = (id: string, input: Partial<NoteFields> & { reason: string }) =>
+  apiRequest<Encounter>(`${encounterPath(id)}/amend`, { method: "POST", body: JSON.stringify(input) });
+export const startCoding = (id: string) => apiRequest<Encounter>(`${encounterPath(id)}/coding/start`, { method: "POST" });
+export const askCodingQuery = (id: string, question: string) =>
+  apiRequest<Encounter>(`${encounterPath(id)}/coding/queries`, { method: "POST", body: JSON.stringify({ question }) });
+export const answerCodingQuery = (id: string, queryId: string, answer: string) =>
+  apiRequest<Encounter>(`${encounterPath(id)}/coding/queries/${encodeURIComponent(queryId)}/answer`, {
+    method: "POST",
+    body: JSON.stringify({ answer }),
+  });
+export const completeCoding = (id: string) => apiRequest<Encounter>(`${encounterPath(id)}/coding/complete`, { method: "POST" });
+export const reopenCoding = (id: string) => apiRequest<Encounter>(`${encounterPath(id)}/coding/reopen`, { method: "POST" });
+export const searchCodes = (system: CodeSetSystem, q: string, signal?: AbortSignal) =>
+  apiRequest<CodeMatch[]>(`/code-sets/search${queryString({ system, q, limit: 15 })}`, { signal });
+
+export type FollowUpStatus = "OPEN" | "SCHEDULED" | "COMPLETED" | "CANCELLED";
+export type FollowUp = {
+  id: string;
+  dueDate: string;
+  reason: string;
+  status: FollowUpStatus;
+  overdue: boolean;
+  closedAt: string | null;
+  createdAt: string;
+  encounterId: string | null;
+  patient: { id: string; firstName: string; lastName: string; phone: string | null };
+  provider: { id: string; fullName: string };
+  appointment: { id: string; startsAt: string; status: AppointmentStatus } | null;
+  requestedBy: string;
+};
+
+export const listFollowUps = (query: { status?: FollowUpStatus[]; patientId?: string } = {}) =>
+  apiRequest<FollowUp[]>(`/follow-ups${queryString(query)}`);
+export const createFollowUp = (input: { encounterId?: string; patientId?: string; providerId?: string; dueDate: string; reason: string }) =>
+  apiRequest<FollowUp>("/follow-ups", { method: "POST", body: JSON.stringify(input) });
+export const updateFollowUp = (id: string, status: FollowUpStatus, appointmentId?: string) =>
+  apiRequest<FollowUp>(`/follow-ups/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify({ status, appointmentId }) });
+
 /* ---------- Users & invitations ---------- */
 
 export type OrgUser = {

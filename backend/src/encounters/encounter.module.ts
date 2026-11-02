@@ -1,0 +1,14 @@
+import { Module } from "@nestjs/common";
+import { AuthModule } from "../auth/auth.module";
+import { CodeSetService } from "./code-set.service";
+import { CodeSetController, EncounterController, FollowUpController } from "./encounter.controller";
+import { EncounterService } from "./encounter.service";
+import { FollowUpService } from "./follow-up.service";
+
+@Module({
+  imports: [AuthModule],
+  controllers: [EncounterController, CodeSetController, FollowUpController],
+  providers: [EncounterService, CodeSetService, FollowUpService],
+  exports: [EncounterService, CodeSetService],
+})
+export class EncounterModule {}

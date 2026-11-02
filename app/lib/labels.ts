@@ -1,5 +1,14 @@
 import type { StatusTone } from "../components/ui/StatusBadge";
-import type { AppointmentStatus, EligibilityStatus, LicenseVerification, ProviderAvailability, VisitType } from "./api-client";
+import type {
+  AppointmentStatus,
+  CodingStatus,
+  EligibilityStatus,
+  EncounterStatus,
+  FollowUpStatus,
+  LicenseVerification,
+  ProviderAvailability,
+  VisitType,
+} from "./api-client";
 
 /** Human-readable permissions, grouped for the profile's access summary. */
 export const PERMISSION_GROUPS: Array<{ title: string; items: Array<[string, string]> }> = [
@@ -117,6 +126,31 @@ export function describeDevice(userAgent: string | null): string {
               : null;
   return os ? `${browser} on ${os}` : browser;
 }
+
+/* ---------- Encounters & coding ---------- */
+
+export const ENCOUNTER_STATUS: Record<EncounterStatus, { label: string; tone: StatusTone }> = {
+  OPEN: { label: "Draft", tone: "warning" },
+  IN_PROGRESS: { label: "Draft", tone: "warning" },
+  COMPLETED: { label: "Completed", tone: "neutral" },
+  SIGNED: { label: "Signed", tone: "success" },
+  AMENDED: { label: "Signed · amended", tone: "success" },
+};
+
+export const CODING_STATUS: Record<CodingStatus, { label: string; tone: StatusTone }> = {
+  NOT_READY: { label: "Not signed yet", tone: "neutral" },
+  READY_FOR_CODING: { label: "Ready for coding", tone: "info" },
+  IN_REVIEW: { label: "Coding in review", tone: "pending" },
+  QUERY_OPEN: { label: "Question to clinician", tone: "warning" },
+  CODED: { label: "Coded", tone: "success" },
+};
+
+export const FOLLOW_UP_STATUS: Record<FollowUpStatus, { label: string; tone: StatusTone }> = {
+  OPEN: { label: "To book", tone: "warning" },
+  SCHEDULED: { label: "Booked", tone: "info" },
+  COMPLETED: { label: "Done", tone: "success" },
+  CANCELLED: { label: "Cancelled", tone: "neutral" },
+};
 
 /* ---------- Scheduling ---------- */
 

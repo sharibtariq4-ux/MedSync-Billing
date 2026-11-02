@@ -43,6 +43,9 @@ export default function BookingDialog({
   fixedProviderId,
   defaultDate,
   reschedule,
+  defaultPatientId,
+  defaultReason,
+  defaultVisitType,
 }: {
   open: boolean;
   onClose: () => void;
@@ -54,18 +57,22 @@ export default function BookingDialog({
   fixedProviderId?: string;
   defaultDate?: string;
   reschedule?: Appointment;
+  /** Pre-fill for a new booking, e.g. from a follow-up request. */
+  defaultPatientId?: string;
+  defaultReason?: string;
+  defaultVisitType?: VisitType;
 }) {
   const today = todayIn(timeZone);
   const [patientQuery, setPatientQuery] = useState("");
-  const [patientId, setPatientId] = useState(reschedule?.patient.id ?? "");
+  const [patientId, setPatientId] = useState(reschedule?.patient.id ?? defaultPatientId ?? "");
   const [providerId, setProviderId] = useState(reschedule?.provider.id ?? fixedProviderId ?? providers[0]?.id ?? "");
-  const [visitType, setVisitType] = useState<VisitType>(reschedule?.visitType ?? (mode === "patient" ? "FOLLOW_UP" : "FOLLOW_UP"));
+  const [visitType, setVisitType] = useState<VisitType>(reschedule?.visitType ?? defaultVisitType ?? "FOLLOW_UP");
   const [date, setDate] = useState(defaultDate && defaultDate >= today ? defaultDate : today);
   const [slot, setSlot] = useState<string | null>(null);
   const [custom, setCustom] = useState(false);
   const [customTime, setCustomTime] = useState("09:00");
   const [customMinutes, setCustomMinutes] = useState(30);
-  const [reason, setReason] = useState(reschedule?.reason ?? "");
+  const [reason, setReason] = useState(reschedule?.reason ?? defaultReason ?? "");
   const [availability, setAvailability] = useState<Availability | null>(null);
   const [availabilityError, setAvailabilityError] = useState("");
   const [saving, setSaving] = useState(false);

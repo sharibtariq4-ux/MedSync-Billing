@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect, useState } from "react";
 import Alert from "../../../components/ui/Alert";
 import Card from "../../../components/ui/Card";
 import StatusBadge from "../../../components/ui/StatusBadge";
-import type { DoctorSummary } from "../../../lib/api-client";
+import { getDocumentationAttention, type DocumentationAttention, type DoctorSummary } from "../../../lib/api-client";
 import { useAuth } from "../../../lib/auth/AuthProvider";
 import { APPOINTMENT_STATUS, LICENSE, VISIT_TYPE_LABEL } from "../../../lib/labels";
 import { formatDateTimeIn, formatTime } from "../../../lib/zoned-time";
@@ -41,6 +42,7 @@ export default function DoctorDashboard() {
           <TodaySchedule timeZone={timeZone} showProvider={false} onChanged={() => void refresh()} emptyHint="Your open times are bookable by the front desk and patients." />
         </div>
         <div className="space-y-6">
+          <DocumentationCard />
           <Card title="Up next">
             {next ? (
               <div>
@@ -80,9 +82,53 @@ export default function DoctorDashboard() {
         </div>
       </div>
 
-      <Alert tone="info" title="Encounter documentation is coming next">
-        Clinical notes, diagnoses and coding review are part of the next stage. Completing a visit here records the visit only.
-      </Alert>
     </div>
+  );
+}
+
+/** Incomplete documentation from the encounters API: visits without notes, late drafts, billing's questions. */
+function DocumentationCard() {
+  const [attention, setAttention] = useState<DocumentationAttention | null>(null);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let cancelled = false;
+    getDocumentationAttention()
+      .then((result) => !cancelled && setAttention(result))
+      .catch((loadError: unknown) => !cancelled && setError(loadError instanceof Error ? loadError.message : "Documentation status could not be loaded."));
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const rows = attention
+    ? [
+        { label: "Visits without a note", count: attention.undocumentedVisits.length },
+        { label: "Drafts unsigned over 24 hours", count: attention.drafts.filter((draft) => draft.late).length },
+        { label: "Unsigned drafts", count: attention.drafts.length },
+        { label: "Questions from billing", count: attention.openQueries.length },
+      ]
+    : [];
+  const outstanding = rows.some((row) => row.count > 0);
+
+  return (
+    <Card title="Documentation" actions={<SeeAll href="/dashboard/encounters">Encounters</SeeAll>}>
+      {error ? (
+        <p className="text-sm text-red-600">{error}</p>
+      ) : !attention ? (
+        <p className="text-sm text-ink-muted">Loading…</p>
+      ) : !outstanding ? (
+        <p className="text-sm text-ink-muted">Your documentation is up to date.</p>
+      ) : (
+        <ul className="space-y-2">
+          {rows.filter((row) => row.count > 0).map((row) => (
+            <li key={row.label} className="flex items-center justify-between text-sm">
+              <span className="text-ink">{row.label}</span>
+              <StatusBadge tone="warning">{row.count}</StatusBadge>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
   );
 }

@@ -29,32 +29,6 @@ const PROFILE = { label: "My Profile", href: "/dashboard/profile", roles: ALL };
 
 export const PLANNED_MODULES: PlannedModule[] = [
   {
-    slug: "encounters",
-    title: "Encounters & Charges",
-    summary: "Document each visit and turn it into accurate, billable charges.",
-    includes: [
-      "Clinical encounter notes linked to the appointment",
-      "Diagnosis and procedure documentation",
-      "Charge capture from completed encounters",
-      "Signing and amendment history",
-      "Follow-up planning",
-    ],
-    related: [APPOINTMENTS, PATIENTS],
-  },
-  {
-    slug: "medical-coding",
-    title: "Medical Coding",
-    summary: "Code diagnoses and procedures with validation and a review step before claims go out.",
-    includes: [
-      "ICD-10-CM diagnosis coding",
-      "CPT and HCPCS procedure coding",
-      "Coding validation and missing-documentation alerts",
-      "Coding review and approval workflow",
-    ],
-    dependsOn: "Licensed code sets (CPT is licensed by the AMA) before production use.",
-    related: [CLAIMS, PATIENTS],
-  },
-  {
     slug: "patient-invoices",
     title: "Patient Invoices & Statements",
     summary: "Clear statements for the balance patients owe after insurance.",

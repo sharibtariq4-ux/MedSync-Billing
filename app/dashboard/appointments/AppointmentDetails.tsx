@@ -1,13 +1,15 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import Alert from "../../components/ui/Alert";
 import Button from "../../components/ui/Button";
 import Dialog from "../../components/ui/Dialog";
 import StatusBadge from "../../components/ui/StatusBadge";
 import { fieldControlClass } from "../../components/ui/TextField";
-import { changeAppointmentStatus, type Appointment, type AppointmentStatus } from "../../lib/api-client";
+import { changeAppointmentStatus, startEncounter, type Appointment, type AppointmentStatus } from "../../lib/api-client";
+import { useAuth } from "../../lib/auth/AuthProvider";
 import { APPOINTMENT_STATUS, TRANSITION_ACTION, VISIT_TYPE_LABEL } from "../../lib/labels";
 import { formatDateTimeIn, formatTime } from "../../lib/zoned-time";
 
@@ -181,6 +183,7 @@ export function AppointmentDetailsDialog({
       )}
 
       <div className="mt-6 border-t border-line pt-4">
+        <EncounterButton appointment={appointment} />
         <StatusActions
           appointment={appointment}
           size="md"
@@ -192,6 +195,36 @@ export function AppointmentDetailsDialog({
         )}
       </div>
     </Dialog>
+  );
+}
+
+const DOCUMENTABLE: AppointmentStatus[] = ["CHECKED_IN", "IN_PROGRESS", "COMPLETED"];
+
+/** For the visit's own clinician: opens the visit's encounter note, starting it if needed. */
+function EncounterButton({ appointment }: { appointment: Appointment }) {
+  const { user } = useAuth();
+  const router = useRouter();
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+  if (user.role !== "DOCTOR" || user.provider?.id !== appointment.provider.id || !DOCUMENTABLE.includes(appointment.status)) return null;
+
+  async function open() {
+    setPending(true);
+    setError("");
+    try {
+      const encounter = await startEncounter({ appointmentId: appointment.id });
+      router.push(`/dashboard/encounters/${encounter.id}`);
+    } catch (openError) {
+      setError(openError instanceof Error ? openError.message : "The encounter could not be opened.");
+      setPending(false);
+    }
+  }
+
+  return (
+    <div className="mb-3">
+      <Button size="md" loading={pending} onClick={() => void open()}>Open encounter note</Button>
+      {error && <p role="alert" className="mt-2 text-sm font-medium text-red-600">{error}</p>}
+    </div>
   );
 }
 

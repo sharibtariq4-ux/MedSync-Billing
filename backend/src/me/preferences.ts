@@ -43,6 +43,11 @@ export const NOTIFICATION_TYPE_CATEGORY: Record<string, NotificationCategory> = 
   APPOINTMENT_RESCHEDULED: "appointments",
   APPOINTMENT_CANCELLED: "appointments",
   PATIENT_CHECKED_IN: "appointments",
+  FOLLOW_UP_REQUESTED: "appointments",
+  ENCOUNTER_SIGNED: "billing",
+  ENCOUNTER_AMENDED: "billing",
+  CODING_QUERY: "billing",
+  CODING_QUERY_ANSWERED: "billing",
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {

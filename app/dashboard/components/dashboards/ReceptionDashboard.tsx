@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect, useState } from "react";
 import Card from "../../../components/ui/Card";
 import StatusBadge from "../../../components/ui/StatusBadge";
-import type { EligibilityStatus, ReceptionSummary } from "../../../lib/api-client";
+import { listFollowUps, type EligibilityStatus, type FollowUp, type ReceptionSummary } from "../../../lib/api-client";
 import { useAuth } from "../../../lib/auth/AuthProvider";
 import { ELIGIBILITY, formatDate } from "../../../lib/labels";
 import { DashboardState, SeeAll, Stat, StatGrid, TodaySchedule, useDashboardSummary } from "./shared";
@@ -29,6 +30,8 @@ export default function ReceptionDashboard() {
       </StatGrid>
 
       <TodaySchedule timeZone={timeZone} onChanged={() => void refresh()} emptyHint="Book a visit from the Appointments page." />
+
+      <FollowUpsToBook />
 
       <div className="grid gap-6 lg:grid-cols-3">
         <Card title="Missing information" description="Complete these before the visit to avoid claim problems.">
@@ -86,5 +89,50 @@ export default function ReceptionDashboard() {
       </div>
       <div className="flex justify-end"><SeeAll href="/dashboard/patients">Go to patients</SeeAll></div>
     </div>
+  );
+}
+
+/** Follow-ups clinicians requested that still need a visit booked, overdue first. */
+function FollowUpsToBook() {
+  const [rows, setRows] = useState<FollowUp[] | null>(null);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let cancelled = false;
+    listFollowUps({ status: ["OPEN"] })
+      .then((result) => !cancelled && setRows(result))
+      .catch((loadError: unknown) => !cancelled && setError(loadError instanceof Error ? loadError.message : "Follow-ups could not be loaded."));
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const shown = rows?.slice(0, 5) ?? [];
+  return (
+    <Card
+      title="Follow-ups to book"
+      description={rows ? `${rows.length} requested by clinicians${rows.some((row) => row.overdue) ? ` · ${rows.filter((row) => row.overdue).length} overdue` : ""}` : undefined}
+      actions={<SeeAll href="/dashboard/follow-ups">All follow-ups</SeeAll>}
+    >
+      {error ? (
+        <p className="text-sm text-red-600">{error}</p>
+      ) : !rows ? (
+        <p className="text-sm text-ink-muted">Loading…</p>
+      ) : !rows.length ? (
+        <p className="text-sm text-ink-muted">No follow-up visits waiting to be booked.</p>
+      ) : (
+        <ul className="divide-y divide-line">
+          {shown.map((row) => (
+            <li key={row.id} className="flex items-center justify-between gap-3 py-2.5 text-sm">
+              <div className="min-w-0">
+                <p className="font-semibold text-ink">{row.patient.firstName} {row.patient.lastName}</p>
+                <p className="truncate text-xs text-ink-muted">{row.reason} · {row.provider.fullName} · due {formatDate(row.dueDate, { utc: true })}</p>
+              </div>
+              {row.overdue && <StatusBadge tone="danger">Overdue</StatusBadge>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
   );
 }

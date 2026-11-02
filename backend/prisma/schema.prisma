@@ -134,40 +134,50 @@ model Organization {
   sessions                     Session[]
   invitations                  Invitation[]
   notifications                Notification[]
+  encounterProcedures          EncounterProcedure[]
+  encounterAmendments          EncounterAmendment[]
+  codingQueries                CodingQuery[]
+  followUps                    FollowUp[]
 }
 
 model User {
-  id                  String                  @id @default(cuid())
-  organizationId      String
-  email               String                  @unique
-  passwordHash        String
-  role                UserRole
-  status              UserStatus              @default(ACTIVE)
-  firstName           String?
-  lastName            String?
-  phone               String?
-  jobTitle            String?
-  avatarKey           String?
-  preferences         Json                    @default("{}")
-  emailVerifiedAt     DateTime?
-  lastLoginAt         DateTime?
-  passwordChangedAt   DateTime?
-  failedLoginCount    Int                     @default(0)
-  lockedUntil         DateTime?
-  createdAt           DateTime                @default(now())
-  updatedAt           DateTime                @updatedAt
-  organization        Organization            @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  patientProfile      Patient?
-  providerProfile     Provider?
-  sessions            Session[]
-  sentInvitations     Invitation[]            @relation("InvitationSentBy")
-  notifications       Notification[]
-  auditEvents         AuditEvent[]
-  createdAppointments Appointment[]           @relation("AppointmentCreatedBy")
-  reviewedDiagnoses   EncounterDiagnosis[]    @relation("DiagnosisReviewedBy")
-  assignedDenials     Denial[]                @relation("DenialAssignee")
-  verificationCodes   EmailVerificationCode[]
-  passwordResets      PasswordResetToken[]
+  id                    String                  @id @default(cuid())
+  organizationId        String
+  email                 String                  @unique
+  passwordHash          String
+  role                  UserRole
+  status                UserStatus              @default(ACTIVE)
+  firstName             String?
+  lastName              String?
+  phone                 String?
+  jobTitle              String?
+  avatarKey             String?
+  preferences           Json                    @default("{}")
+  emailVerifiedAt       DateTime?
+  lastLoginAt           DateTime?
+  passwordChangedAt     DateTime?
+  failedLoginCount      Int                     @default(0)
+  lockedUntil           DateTime?
+  createdAt             DateTime                @default(now())
+  updatedAt             DateTime                @updatedAt
+  organization          Organization            @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  patientProfile        Patient?
+  providerProfile       Provider?
+  sessions              Session[]
+  sentInvitations       Invitation[]            @relation("InvitationSentBy")
+  notifications         Notification[]
+  auditEvents           AuditEvent[]
+  createdAppointments   Appointment[]           @relation("AppointmentCreatedBy")
+  reviewedDiagnoses     EncounterDiagnosis[]    @relation("DiagnosisReviewedBy")
+  assignedDenials       Denial[]                @relation("DenialAssignee")
+  verificationCodes     EmailVerificationCode[]
+  passwordResets        PasswordResetToken[]
+  signedEncounters      Encounter[]             @relation("EncounterSignedBy")
+  codedEncounters       Encounter[]             @relation("EncounterCodedBy")
+  amendments            EncounterAmendment[]    @relation("AmendmentAuthor")
+  codingQueriesAsked    CodingQuery[]           @relation("CodingQueryAskedBy")
+  codingQueriesAnswered CodingQuery[]           @relation("CodingQueryAnsweredBy")
+  followUpsCreated      FollowUp[]              @relation("FollowUpCreatedBy")
 
   @@unique([id, organizationId])
   @@index([organizationId, role, status])
@@ -203,6 +213,7 @@ model Patient {
   encounters                   Encounter[]
   claims                       Claim[]
   invitations                  Invitation[]
+  followUps                    FollowUp[]
 
   @@unique([id, organizationId])
   @@unique([userId, organizationId])
@@ -281,6 +292,7 @@ model Provider {
   encounters          Encounter[]
   claims              Claim[]
   invitations         Invitation[]
+  followUps           FollowUp[]
 
   @@unique([id, organizationId])
   @@unique([userId, organizationId])
@@ -315,6 +327,7 @@ model Appointment {
   provider           Provider          @relation(fields: [providerId, organizationId], references: [id, organizationId], onDelete: Restrict)
   createdBy          User              @relation("AppointmentCreatedBy", fields: [createdById, organizationId], references: [id, organizationId], onDelete: Restrict)
   encounter          Encounter?
+  followUps          FollowUp[]
 
   @@unique([id, organizationId])
   @@index([organizationId, providerId, startsAt, endsAt])
@@ -322,6 +335,28 @@ model Appointment {
   @@index([organizationId, status, startsAt])
 }
 
+/// Where an encounter stands in coding, after the clinician signs it.
+enum CodingStatus {
+  /// Not signed yet; coders cannot work on it.
+  NOT_READY
+  READY_FOR_CODING
+  IN_REVIEW
+  /// A coder asked the clinician a question; coding waits for the answer.
+  QUERY_OPEN
+  /// Codes approved by a coder; ready for charge entry.
+  CODED
+}
+
+enum FollowUpStatus {
+  OPEN
+  SCHEDULED
+  COMPLETED
+  CANCELLED
+}
+
+/// A visit's clinical documentation. OPEN while drafting; SIGNED locks it, and later
+/// changes go through amendments (status AMENDED) that keep the prior text.
+/// IN_PROGRESS and COMPLETED are not used by the current workflow.
 model Encounter {
   id             String               @id @default(cuid())
   organizationId String
@@ -330,31 +365,49 @@ model Encounter {
   providerId     String
   serviceAt      DateTime
   status         EncounterStatus      @default(OPEN)
+  chiefComplaint String?
+  /// History and examination narrative.
   clinicalNote   String?
+  assessment     String?
+  plan           String?
   signedAt       DateTime?
+  signedById     String?
+  codingStatus   CodingStatus         @default(NOT_READY)
+  codedAt        DateTime?
+  codedById      String?
   createdAt      DateTime             @default(now())
   updatedAt      DateTime             @updatedAt
   organization   Organization         @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   appointment    Appointment?         @relation(fields: [appointmentId, organizationId], references: [id, organizationId], onDelete: Restrict)
   patient        Patient              @relation(fields: [patientId, organizationId], references: [id, organizationId], onDelete: Restrict)
   provider       Provider             @relation(fields: [providerId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  signedBy       User?                @relation("EncounterSignedBy", fields: [signedById, organizationId], references: [id, organizationId], onDelete: Restrict)
+  codedBy        User?                @relation("EncounterCodedBy", fields: [codedById, organizationId], references: [id, organizationId], onDelete: Restrict)
   diagnoses      EncounterDiagnosis[]
+  procedures     EncounterProcedure[]
+  amendments     EncounterAmendment[]
+  codingQueries  CodingQuery[]
+  followUps      FollowUp[]
   claims         Claim[]
 
   @@unique([id, organizationId])
   @@unique([appointmentId, organizationId])
   @@index([organizationId, patientId, serviceAt])
   @@index([organizationId, providerId, status])
+  @@index([organizationId, codingStatus, serviceAt])
 }
 
 model EncounterDiagnosis {
   id             String       @id @default(cuid())
   organizationId String
   encounterId    String
+  /// ICD10CM. Codes are stored without the dot (E119), shown with it (E11.9).
   codeSystem     String
   code           String
   description    String?
   sequence       Int          @default(1)
+  /// CLINICIAN (added while documenting) or CODER (added during coding review).
+  source         String       @default("CLINICIAN")
   reviewedById   String?
   reviewedAt     DateTime?
   createdAt      DateTime     @default(now())
@@ -362,8 +415,114 @@ model EncounterDiagnosis {
   encounter      Encounter    @relation(fields: [encounterId, organizationId], references: [id, organizationId], onDelete: Cascade)
   reviewedBy     User?        @relation("DiagnosisReviewedBy", fields: [reviewedById, organizationId], references: [id, organizationId], onDelete: Restrict)
 
+  @@unique([encounterId, sequence])
   @@index([organizationId, encounterId, sequence])
   @@index([codeSystem, code])
+}
+
+/// A billable service performed in the encounter (CPT or HCPCS Level II).
+model EncounterProcedure {
+  id                String       @id @default(cuid())
+  organizationId    String
+  encounterId       String
+  /// CPT or HCPCS.
+  codeSystem        String
+  code              String
+  description       String
+  units             Decimal      @default(1) @db.Decimal(8, 2)
+  modifiers         String[]
+  /// Sequence numbers of the encounter's diagnoses this service treats (claim "diagnosis pointers").
+  diagnosisPointers Int[]
+  source            String       @default("CLINICIAN")
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
+  organization      Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  encounter         Encounter    @relation(fields: [encounterId, organizationId], references: [id, organizationId], onDelete: Cascade)
+
+  @@index([organizationId, encounterId])
+  @@index([codeSystem, code])
+}
+
+/// One change to a signed encounter: who, why, and the text it replaced.
+model EncounterAmendment {
+  id             String       @id @default(cuid())
+  organizationId String
+  encounterId    String
+  authorId       String
+  reason         String
+  /// { chiefComplaint, clinicalNote, assessment, plan } as they were before this amendment.
+  previous       Json
+  createdAt      DateTime     @default(now())
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  encounter      Encounter    @relation(fields: [encounterId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  author         User         @relation("AmendmentAuthor", fields: [authorId, organizationId], references: [id, organizationId], onDelete: Restrict)
+
+  @@index([organizationId, encounterId, createdAt])
+}
+
+/// A coder's question to the clinician about an encounter's documentation.
+model CodingQuery {
+  id             String       @id @default(cuid())
+  organizationId String
+  encounterId    String
+  question       String
+  askedById      String
+  answer         String?
+  answeredById   String?
+  answeredAt     DateTime?
+  createdAt      DateTime     @default(now())
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  encounter      Encounter    @relation(fields: [encounterId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  askedBy        User         @relation("CodingQueryAskedBy", fields: [askedById, organizationId], references: [id, organizationId], onDelete: Restrict)
+  answeredBy     User?        @relation("CodingQueryAnsweredBy", fields: [answeredById, organizationId], references: [id, organizationId], onDelete: Restrict)
+
+  @@index([organizationId, encounterId, createdAt])
+}
+
+/// A visit the clinician wants the patient to come back for; the front desk books it.
+model FollowUp {
+  id             String         @id @default(cuid())
+  organizationId String
+  patientId      String
+  providerId     String
+  encounterId    String?
+  appointmentId  String?
+  dueDate        DateTime       @db.Date
+  reason         String
+  status         FollowUpStatus @default(OPEN)
+  createdById    String
+  closedAt       DateTime?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  organization   Organization   @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  patient        Patient        @relation(fields: [patientId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  provider       Provider       @relation(fields: [providerId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  encounter      Encounter?     @relation(fields: [encounterId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  appointment    Appointment?   @relation(fields: [appointmentId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  createdBy      User           @relation("FollowUpCreatedBy", fields: [createdById, organizationId], references: [id, organizationId], onDelete: Restrict)
+
+  @@index([organizationId, status, dueDate])
+  @@index([organizationId, patientId])
+}
+
+/// Public code sets loaded from CMS files (scripts/import-code-sets.cjs). Shared by all
+/// organizations. CPT is AMA-licensed and is never stored here.
+model CodeSetEntry {
+  /// ICD10CM or HCPCS.
+  system      String
+  /// Without punctuation, e.g. E119 or G0439.
+  code        String
+  description String
+  /// ICD-10-CM category headers are not billable; only complete codes are.
+  billable    Boolean
+  /// Release the entry came from, e.g. "FY2027" or "2026-10".
+  version     String
+  /// HCPCS codes past their termination date.
+  terminated  Boolean  @default(false)
+  updatedAt   DateTime @updatedAt
+
+  @@id([system, code])
+  @@index([system, billable])
 }
 
 model Claim {
