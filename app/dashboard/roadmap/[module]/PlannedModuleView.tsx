@@ -21,6 +21,7 @@ export default function PlannedModuleView({ slug }: { slug: string }) {
 
   return (
     <>
+      <title>{`${plannedModule.title} | MedSync Billing`}</title>
       <PageHeader eyebrow="Planned module" title={plannedModule.title} description={plannedModule.summary} />
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">

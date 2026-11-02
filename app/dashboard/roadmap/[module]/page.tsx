@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { PLANNED_MODULES, findPlannedModule } from "../../../lib/planned-modules";
 import PlannedModuleView from "./PlannedModuleView";
@@ -9,18 +8,10 @@ export function generateStaticParams() {
   return PLANNED_MODULES.map((plannedModule) => ({ module: plannedModule.slug }));
 }
 
-async function resolve(params: Props["params"]) {
-  const { module: slug } = await params;
-  const plannedModule = findPlannedModule(slug);
-  if (!plannedModule) notFound();
-  return plannedModule;
-}
-
-export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  return { title: (await resolve(params)).title };
-}
-
+// The tab title is rendered by PlannedModuleView: under Cache Components a
+// params-based generateMetadata would block the route's static shell.
 export default async function PlannedModulePage({ params }: Props) {
-  const plannedModule = await resolve(params);
-  return <PlannedModuleView slug={plannedModule.slug} />;
+  const { module: slug } = await params;
+  if (!findPlannedModule(slug)) notFound();
+  return <PlannedModuleView slug={slug} />;
 }
