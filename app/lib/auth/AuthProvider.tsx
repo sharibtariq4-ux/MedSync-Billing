@@ -11,6 +11,7 @@ import {
 } from "react";
 import { useRouter } from "next/navigation";
 import { getCurrentUser, logout, type CurrentUser } from "../api-client";
+import { portalForRole, portalLoginPath } from "../portals";
 
 type AuthState =
   | { status: "loading"; user: null; error: null }
@@ -84,10 +85,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => document.removeEventListener("visibilitychange", onVisible);
   }, [load]);
 
+  // Signing out returns to the login page of the portal the user belongs to.
+  const signedInRole = state.user?.role;
   const signOut = useCallback(async () => {
     await logout();
-    router.replace("/login");
-  }, [router]);
+    router.replace(signedInRole ? portalLoginPath(portalForRole(signedInRole).slug) : "/portals");
+  }, [router, signedInRole]);
 
   const updateUser = useCallback((updater: (user: CurrentUser) => CurrentUser) => {
     setState((current) =>

@@ -28,12 +28,13 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import type { CurrentUser } from "./api-client";
+import { plannedPath } from "./planned-modules";
 import { workspaceForRole, type WorkspaceRole } from "./roles";
 
 /**
  * ready:   connected to the API.
  * preview: page exists but keeps its data in this browser only.
- * planned: not built yet. Shown so users can see what is coming, never presented as working.
+ * planned: not built yet. Opens a roadmap page describing it; never presented as working.
  */
 export type ModuleStatus = "ready" | "preview" | "planned";
 
@@ -48,7 +49,7 @@ export type NavItem = {
 
 export type NavSection = { title: string; items: NavItem[] };
 
-const AI_CHAT: NavItem = { label: "AI Chat", icon: Sparkles, status: "planned", plannedStage: 7 };
+const AI_CHAT: NavItem = { label: "AI Chat", href: "/dashboard/ai-chat", icon: Sparkles, status: "planned", plannedStage: 7 };
 
 function navForRole(role: WorkspaceRole, user: CurrentUser): NavSection[] {
   switch (role) {
@@ -76,8 +77,8 @@ function navForRole(role: WorkspaceRole, user: CurrentUser): NavSection[] {
             { label: "User Management", href: "/dashboard/admin/users", icon: UserCog, status: "ready" },
             { label: "Organization Settings", href: "/dashboard/admin/organization", icon: Building2, status: "ready" },
             { label: "Audit Logs", href: "/dashboard/admin/audit-logs", icon: ScrollText, status: "ready" },
-            { label: "Integrations", icon: Plug, status: "planned", plannedStage: 8 },
-            { label: "System Monitoring", icon: Activity, status: "planned", plannedStage: 8 },
+            { label: "Integrations", href: plannedPath("integrations"), icon: Plug, status: "planned", plannedStage: 8 },
+            { label: "System Monitoring", href: plannedPath("system-monitoring"), icon: Activity, status: "planned", plannedStage: 8 },
           ],
         },
       ];
@@ -94,14 +95,14 @@ function navForRole(role: WorkspaceRole, user: CurrentUser): NavSection[] {
         {
           title: "Revenue Cycle",
           items: [
-            { label: "Encounters & Charges", icon: ClipboardList, status: "planned", plannedStage: 6 },
-            { label: "Medical Coding", icon: FileCode2, status: "planned", plannedStage: 6 },
+            { label: "Encounters & Charges", href: plannedPath("encounters"), icon: ClipboardList, status: "planned", plannedStage: 6 },
+            { label: "Medical Coding", href: plannedPath("medical-coding"), icon: FileCode2, status: "planned", plannedStage: 6 },
             { label: "Claims", href: "/dashboard/billing/claims", icon: FileText, status: "preview" },
             { label: "Rejections & Denials", href: "/dashboard/billing/denials", icon: ShieldAlert, status: "preview" },
             { label: "Payments & Remittances", href: "/dashboard/billing/payments", icon: Wallet, status: "preview" },
-            { label: "Patient Invoices", icon: Receipt, status: "planned", plannedStage: 6 },
+            { label: "Patient Invoices", href: plannedPath("patient-invoices"), icon: Receipt, status: "planned", plannedStage: 6 },
             { label: "Accounts Receivable", href: "/dashboard/billing/receivables", icon: Landmark, status: "preview" },
-            { label: "Reconciliation", icon: Scale, status: "planned", plannedStage: 6 },
+            { label: "Reconciliation", href: plannedPath("reconciliation"), icon: Scale, status: "planned", plannedStage: 6 },
             { label: "Reports", href: "/dashboard/billing/reports", icon: BarChart3, status: "planned", plannedStage: 6 },
           ],
         },
@@ -117,12 +118,12 @@ function navForRole(role: WorkspaceRole, user: CurrentUser): NavSection[] {
             { label: "Appointments", href: "/dashboard/appointments", icon: CalendarDays, status: "ready" },
             { label: "My Schedule", href: "/dashboard/providers", icon: Clock, status: "ready" },
             { label: "Patients", href: "/dashboard/patients", icon: Users, status: "ready" },
-            { label: "Encounters & Notes", icon: ClipboardList, status: "planned", plannedStage: 6 },
+            { label: "Encounters & Notes", href: plannedPath("encounters"), icon: ClipboardList, status: "planned", plannedStage: 6 },
           ],
         },
         {
           title: "Revenue Cycle",
-          items: [{ label: "Coding Review", icon: FileCode2, status: "planned", plannedStage: 6 }],
+          items: [{ label: "Coding Review", href: plannedPath("medical-coding"), icon: FileCode2, status: "planned", plannedStage: 6 }],
         },
         { title: "Intelligence", items: [AI_CHAT] },
       ];
@@ -136,7 +137,7 @@ function navForRole(role: WorkspaceRole, user: CurrentUser): NavSection[] {
             { label: "Patients", href: "/dashboard/patients", icon: Users, status: "ready" },
             { label: "Appointments", href: "/dashboard/appointments", icon: CalendarDays, status: "ready" },
             { label: "Provider Availability", href: "/dashboard/providers", icon: Stethoscope, status: "ready" },
-            { label: "Insurance & Eligibility", icon: ShieldCheck, status: "planned", plannedStage: 8 },
+            { label: "Insurance & Eligibility", href: plannedPath("insurance-eligibility"), icon: ShieldCheck, status: "planned", plannedStage: 8 },
           ],
         },
         { title: "Intelligence", items: [AI_CHAT] },
@@ -151,13 +152,13 @@ function navForRole(role: WorkspaceRole, user: CurrentUser): NavSection[] {
             { label: "Appointments", href: "/dashboard/appointments", icon: CalendarDays, status: "ready" },
             user.patientId
               ? { label: "My Health Record", href: `/dashboard/patients/${user.patientId}`, icon: FolderHeart, status: "ready" }
-              : { label: "My Health Record", icon: FolderHeart, status: "planned", plannedStage: 5 },
-            { label: "Messages", icon: MessageSquare, status: "planned", plannedStage: 7 },
+              : { label: "My Health Record", href: plannedPath("health-record"), icon: FolderHeart, status: "planned", plannedStage: 5 },
+            { label: "Messages", href: plannedPath("messages"), icon: MessageSquare, status: "planned", plannedStage: 7 },
           ],
         },
         {
           title: "Billing",
-          items: [{ label: "Statements & Payments", icon: CreditCard, status: "planned", plannedStage: 6 }],
+          items: [{ label: "Statements & Payments", href: plannedPath("statements"), icon: CreditCard, status: "planned", plannedStage: 6 }],
         },
         { title: "Intelligence", items: [AI_CHAT] },
       ];

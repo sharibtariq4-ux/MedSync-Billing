@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState, type ReactNode, type SubmitEvent } from "react";
-import { CalendarDays, FolderHeart, KeyRound, ShieldCheck } from "lucide-react";
+import { CalendarDays, FolderHeart, KeyRound, Settings, ShieldCheck } from "lucide-react";
 import Alert from "../../components/ui/Alert";
 import Button from "../../components/ui/Button";
 import Card from "../../components/ui/Card";
@@ -438,6 +438,7 @@ function AccountSummary({ profile }: { profile: MyProfile }) {
         ))}
       </dl>
       <div className="mt-4 grid gap-2">
+        <ShortcutLink href="/dashboard/settings/account" icon={<Settings className="size-4" />}>Account settings</ShortcutLink>
         <ShortcutLink href="/dashboard/settings/security" icon={<KeyRound className="size-4" />}>Change password</ShortcutLink>
         <ShortcutLink href="/dashboard/settings/security" icon={<ShieldCheck className="size-4" />}>Active sessions</ShortcutLink>
       </div>
