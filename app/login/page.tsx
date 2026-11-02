@@ -25,7 +25,15 @@ export default function LoginPage() {
         </>
       }
     >
-      <LoginForm />
+      <LoginForm
+        footer={
+          <p>
+            New to MedSync?{" "}
+            <Link href="/portals" className="font-semibold text-brand-blue hover:text-teal">Choose your portal</Link> to
+            sign up.
+          </p>
+        }
+      />
     </AuthLayout>
   );
 }

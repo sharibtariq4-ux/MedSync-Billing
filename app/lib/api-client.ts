@@ -12,6 +12,10 @@ export class ApiError extends Error {
     readonly status: number,
     /** Field-level validation messages, when the API returned them. */
     readonly details: string[] = [],
+    /** Machine-readable reason, e.g. EMAIL_NOT_VERIFIED or CODE_EXPIRED. */
+    readonly code?: string,
+    /** Any other fields the API returned with the error. */
+    readonly data: Record<string, unknown> = {},
   ) {
     super(message);
     this.name = "ApiError";
@@ -126,7 +130,8 @@ export type InvitationPreview = {
 };
 
 export type PatientRegistration = {
-  practiceCode: string;
+  /** Omitted when the server has a default practice code. */
+  practiceCode?: string;
   firstName: string;
   lastName: string;
   dateOfBirth: string;
@@ -166,15 +171,16 @@ async function send(path: string, init: RequestOptions): Promise<Response> {
 
 async function toApiError(response: Response): Promise<ApiError> {
   const value: unknown = await response.json().catch(() => null);
-  const raw =
-    typeof value === "object" && value !== null && "message" in value ? value.message : null;
+  const body = typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {};
+  const raw = body.message ?? null;
+  const code = typeof body.code === "string" ? body.code : undefined;
 
   // Nest validation errors arrive as an array of messages.
   if (Array.isArray(raw)) {
     const details = raw.filter((item): item is string => typeof item === "string");
     return new ApiError(details[0] ?? "Please check the highlighted information.", response.status, details);
   }
-  if (typeof raw === "string") return new ApiError(raw, response.status);
+  if (typeof raw === "string") return new ApiError(raw, response.status, [], code, body);
   if (response.status >= 500) {
     return new ApiError("Something went wrong on our side. Please try again shortly.", response.status);
   }
@@ -210,18 +216,79 @@ export async function apiRequest<T>(path: string, init: RequestOptions = {}): Pr
 
 /* ---------- Authentication ---------- */
 
-export function login(email: string, password: string) {
+/** With a portal, the server refuses accounts whose role doesn't match it. */
+export function login(email: string, password: string, portal?: ApiRole) {
   return apiRequest<{ user: SessionUser }>("/auth/login", {
     method: "POST",
-    body: JSON.stringify({ email, password }),
+    body: JSON.stringify({ email, password, portal }),
     skipRefresh: true,
   });
 }
 
+/** Sign-up never starts a session; the account opens once the emailed code is verified. */
+export type VerificationPending = { verificationRequired: true; email: string };
+
+export type RegistrationOptions = { practiceCodeRequired: boolean; emailDeliveryConfigured: boolean };
+
+export function getRegistrationOptions() {
+  return apiRequest<RegistrationOptions>("/auth/registration-options", { skipRefresh: true });
+}
+
 export function registerPatient(payload: PatientRegistration) {
-  return apiRequest<{ user: SessionUser }>("/auth/register-patient", {
+  return apiRequest<VerificationPending>("/auth/register-patient", {
     method: "POST",
     body: JSON.stringify(payload),
+    skipRefresh: true,
+  });
+}
+
+export type StaffRegistration = {
+  practiceCode?: string;
+  requestedRole: Exclude<ApiRole, "PATIENT">;
+  firstName: string;
+  lastName: string;
+  email: string;
+  password: string;
+  acceptTerms: boolean;
+};
+
+export function registerStaff(payload: StaffRegistration) {
+  return apiRequest<VerificationPending>("/auth/register-staff", {
+    method: "POST",
+    body: JSON.stringify(payload),
+    skipRefresh: true,
+  });
+}
+
+/** Signs in active accounts; staff sign-ups then wait for administrator approval. */
+export function verifyEmail(email: string, code: string) {
+  return apiRequest<{ user: SessionUser } | { pendingApproval: true }>("/auth/verify-email", {
+    method: "POST",
+    body: JSON.stringify({ email, code }),
+    skipRefresh: true,
+  });
+}
+
+export function resendVerification(email: string) {
+  return apiRequest<{ resendAvailableInSeconds: number; expiresInMinutes: number }>("/auth/resend-verification", {
+    method: "POST",
+    body: JSON.stringify({ email }),
+    skipRefresh: true,
+  });
+}
+
+export function requestPasswordReset(email: string) {
+  return apiRequest<{ sent: true }>("/auth/forgot-password", {
+    method: "POST",
+    body: JSON.stringify({ email }),
+    skipRefresh: true,
+  });
+}
+
+export function resetPassword(token: string, password: string) {
+  return apiRequest<{ success: true; role: ApiRole }>("/auth/reset-password", {
+    method: "POST",
+    body: JSON.stringify({ token, password }),
     skipRefresh: true,
   });
 }
@@ -675,7 +742,7 @@ export type OrgUser = {
   id: string;
   email: string;
   role: ApiRole;
-  status: "ACTIVE" | "INACTIVE" | "INVITED";
+  status: "ACTIVE" | "INACTIVE" | "INVITED" | "PENDING_APPROVAL";
   firstName: string | null;
   lastName: string | null;
   jobTitle: string | null;
@@ -684,6 +751,7 @@ export type OrgUser = {
   createdAt: string;
   locked: boolean;
   isSelf: boolean;
+  emailVerified: boolean;
   providerProfile: { id: string; fullName: string } | null;
   patientProfile: { id: string } | null;
 };

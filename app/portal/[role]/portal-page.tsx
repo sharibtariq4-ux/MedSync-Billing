@@ -53,7 +53,6 @@ export function PortalAuthLayout({
           active={active}
           loginHref={portalLoginPath(portal.slug)}
           registerHref={portalRegisterPath(portal.slug)}
-          registerLabel={portal.signUp === "self" ? "Sign up" : "Get access"}
         />
       }
     >

@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   GoneException,
   Injectable,
   NotFoundException,
@@ -16,8 +17,13 @@ import { AcceptInvitationDto } from "./dto/accept-invitation.dto";
 import { LoginDto } from "./dto/login.dto";
 import { RegisterOrganizationDto } from "./dto/register-organization.dto";
 import { RegisterPatientDto } from "./dto/register-patient.dto";
+import { RegisterStaffDto } from "./dto/register-staff.dto";
+import { ResetPasswordDto } from "./dto/reset-password.dto";
+import { VerifyEmailDto } from "./dto/email-verification.dto";
 import { AuthenticatedUser } from "./auth.types";
 import { createOpaqueToken, hashToken } from "./tokens";
+import { CODE_TTL_MINUTES, RESEND_COOLDOWN_SECONDS, VerificationService } from "./verification.service";
+import { MailService } from "../mail/mail.service";
 import { NotificationService } from "../notifications/notification.service";
 import { avatarUrlFor } from "../me/avatar.storage";
 import { resolvePreferences } from "../me/preferences";
@@ -47,6 +53,19 @@ export type IssuedSession = {
   user: { id: string; organizationId: string; email: string; role: UserRole };
 };
 
+/** Sign-up created the account; it opens only after the emailed code is verified. */
+export type VerificationPending = { verificationRequired: true; email: string };
+
+type VerificationRecipient = { id: string; organizationId: string; email: string; firstName: string | null };
+
+const ROLE_NAMES: Record<UserRole, string> = {
+  ADMIN: "Admin",
+  DOCTOR: "Doctor",
+  PATIENT: "Patient",
+  RECEPTIONIST: "Receptionist",
+  BILLING_SPECIALIST: "Billing Specialist",
+};
+
 @Injectable()
 export class AuthService {
   constructor(
@@ -54,6 +73,8 @@ export class AuthService {
     private readonly jwt: JwtService,
     private readonly config: ConfigService,
     private readonly notifications: NotificationService,
+    private readonly mail: MailService,
+    private readonly verification: VerificationService,
   ) {}
 
   async registerOrganization(dto: RegisterOrganizationDto, client: ClientContext) {
@@ -121,24 +142,32 @@ export class AuthService {
     }
   }
 
-  async registerPatient(dto: RegisterPatientDto, client: ClientContext) {
+  /** What the sign-up forms need to know. Never reveals the default practice code itself. */
+  async registrationOptions() {
+    const defaultCode = this.defaultPracticeCode();
+    const defaultOrganization = defaultCode
+      ? await this.prisma.organization.findFirst({
+          where: { slug: defaultCode, status: OrganizationStatus.ACTIVE },
+          select: { id: true },
+        })
+      : null;
+    return {
+      practiceCodeRequired: !defaultOrganization,
+      emailDeliveryConfigured: this.mail.isConfigured(),
+    };
+  }
+
+  async registerPatient(dto: RegisterPatientDto, client: ClientContext): Promise<VerificationPending> {
     const dateOfBirth = new Date(dto.dateOfBirth);
     if (Number.isNaN(dateOfBirth.getTime()) || dateOfBirth > new Date()) {
       throw new BadRequestException("Date of birth must be a valid date in the past.");
     }
+    // Without email delivery the account could never be verified; refuse before creating it.
+    this.mail.assertConfigured();
 
-    const organization = await this.prisma.organization.findFirst({
-      where: {
-        slug: dto.practiceCode.trim().toLowerCase(),
-        status: OrganizationStatus.ACTIVE,
-        allowPatientSelfRegistration: true,
-      },
-      select: { id: true },
-    });
-    if (!organization) {
-      throw new BadRequestException(
-        "That practice code was not recognized, or the practice is not accepting online registration."
-      );
+    const organization = await this.resolveOrganization(dto.practiceCode);
+    if (!organization.allowPatientSelfRegistration) {
+      throw new BadRequestException("This practice is not accepting online patient registration. Please contact the front desk.");
     }
 
     const email = dto.email.trim().toLowerCase();
@@ -147,8 +176,9 @@ export class AuthService {
     // Self-registration always creates a new patient profile. It never links to an
     // existing chart by matching name or date of birth; staff link records through
     // a portal invitation instead, so nobody can claim another person's records.
+    let user: VerificationRecipient;
     try {
-      const user = await this.prisma.$transaction(async (transaction) => {
+      user = await this.prisma.$transaction(async (transaction) => {
         const created = await transaction.user.create({
           data: {
             organizationId: organization.id,
@@ -184,28 +214,177 @@ export class AuthService {
             ipAddress: client.ipAddress,
           },
         });
-        return { ...created, patientId: patient.id };
+        return created;
       });
-
-      // Front-desk staff review self-registered charts (insurance, duplicates).
-      await this.notifications.notifyRoles(
-        organization.id,
-        [UserRole.ADMIN, UserRole.RECEPTIONIST],
-        {
-          type: "PATIENT_SELF_REGISTERED",
-          title: "New patient registered online",
-          body: `${user.firstName} ${user.lastName} created a portal account. Review their details and insurance.`,
-          link: `/dashboard/patients/${user.patientId}`,
-        },
-      );
-
-      return this.startSession(user, client);
     } catch (error) {
       if (this.isUniqueConstraintError(error)) {
-        throw new ConflictException("An account with this email already exists. Sign in instead.");
+        throw new ConflictException("An account with this email already exists. Log in instead.");
       }
       throw error;
     }
+
+    await this.verification.sendCode(user);
+    return { verificationRequired: true, email };
+  }
+
+  /** Staff sign-up: verified email first, then an administrator approves the account and confirms its role. */
+  async registerStaff(dto: RegisterStaffDto, client: ClientContext): Promise<VerificationPending> {
+    this.mail.assertConfigured();
+    const organization = await this.resolveOrganization(dto.practiceCode);
+    const email = dto.email.trim().toLowerCase();
+    const passwordHash = await hash(dto.password, BCRYPT_ROUNDS);
+
+    let user: VerificationRecipient;
+    try {
+      user = await this.prisma.$transaction(async (transaction) => {
+        const created = await transaction.user.create({
+          data: {
+            organizationId: organization.id,
+            email,
+            passwordHash,
+            role: dto.requestedRole,
+            status: UserStatus.PENDING_APPROVAL,
+            firstName: dto.firstName.trim(),
+            lastName: dto.lastName.trim(),
+            passwordChangedAt: new Date(),
+          },
+        });
+        await transaction.auditEvent.create({
+          data: {
+            organizationId: organization.id,
+            actorUserId: created.id,
+            action: "STAFF_ACCESS_REQUESTED",
+            entityType: "User",
+            entityId: created.id,
+            details: { requestedRole: dto.requestedRole },
+            ipAddress: client.ipAddress,
+          },
+        });
+        return created;
+      });
+    } catch (error) {
+      if (this.isUniqueConstraintError(error)) {
+        throw new ConflictException("An account with this email already exists. Log in instead.");
+      }
+      throw error;
+    }
+
+    await this.verification.sendCode(user);
+    return { verificationRequired: true, email };
+  }
+
+  /** Verifies the emailed code. Active accounts are signed in; staff requests then wait for approval. */
+  async verifyEmail(dto: VerifyEmailDto, client: ClientContext): Promise<IssuedSession | { pendingApproval: true }> {
+    const user = await this.prisma.user.findUnique({
+      where: { email: dto.email.trim().toLowerCase() },
+      include: { organization: { select: { status: true } }, patientProfile: { select: { id: true } } },
+    });
+    if (!user || user.status === UserStatus.INACTIVE || user.organization.status !== OrganizationStatus.ACTIVE) {
+      // Same response as a missing code, so this can't be used to discover accounts.
+      throw new BadRequestException({ code: "CODE_MISSING", message: "There's no active code for this email. Request a new one." });
+    }
+    if (user.emailVerifiedAt) {
+      throw new ConflictException({ code: "ALREADY_VERIFIED", message: "This email is already verified. Log in to continue." });
+    }
+
+    await this.verification.consumeCode(user.id, dto.code);
+    await this.prisma.user.update({ where: { id: user.id }, data: { emailVerifiedAt: new Date() } });
+    await this.audit(user.organizationId, user.id, "EMAIL_VERIFIED", "User", user.id, client.ipAddress);
+
+    if (user.status === UserStatus.PENDING_APPROVAL) {
+      await this.notifications.notifyRoles(user.organizationId, [UserRole.ADMIN], {
+        type: "STAFF_ACCESS_REQUESTED",
+        title: "New staff access request",
+        body: `${user.firstName} ${user.lastName} (${user.email}) asked to join as ${user.role.replaceAll("_", " ").toLowerCase()}. Review and approve it in User Management.`,
+        link: "/dashboard/admin/users",
+      });
+      return { pendingApproval: true };
+    }
+
+    if (user.role === UserRole.PATIENT && user.patientProfile) {
+      // Front-desk staff review self-registered charts (insurance, duplicates).
+      await this.notifications.notifyRoles(user.organizationId, [UserRole.ADMIN, UserRole.RECEPTIONIST], {
+        type: "PATIENT_SELF_REGISTERED",
+        title: "New patient registered online",
+        body: `${user.firstName} ${user.lastName} created a portal account. Review their details and insurance.`,
+        link: `/dashboard/patients/${user.patientProfile.id}`,
+      });
+    }
+    return this.startSession(user, client);
+  }
+
+  /** Always answers the same way so it can't be used to discover accounts. */
+  async resendVerification(email: string) {
+    this.mail.assertConfigured();
+    const user = await this.prisma.user.findUnique({
+      where: { email: email.trim().toLowerCase() },
+      select: { id: true, organizationId: true, email: true, firstName: true, status: true, emailVerifiedAt: true },
+    });
+    if (user && !user.emailVerifiedAt && user.status !== UserStatus.INACTIVE) {
+      await this.verification.sendCode(user);
+    }
+    return { resendAvailableInSeconds: RESEND_COOLDOWN_SECONDS, expiresInMinutes: CODE_TTL_MINUTES };
+  }
+
+  /** Always answers the same way so it can't be used to discover accounts. */
+  async forgotPassword(email: string, client: ClientContext) {
+    this.mail.assertConfigured();
+    const user = await this.prisma.user.findUnique({
+      where: { email: email.trim().toLowerCase() },
+      select: {
+        id: true, organizationId: true, email: true, firstName: true, status: true,
+        organization: { select: { status: true } },
+      },
+    });
+    if (user && user.status !== UserStatus.INACTIVE && user.organization.status === OrganizationStatus.ACTIVE) {
+      await this.verification.sendPasswordReset(user);
+      await this.audit(user.organizationId, user.id, "PASSWORD_RESET_REQUESTED", "User", user.id, client.ipAddress);
+    }
+    return { sent: true };
+  }
+
+  async resetPassword(dto: ResetPasswordDto, client: ClientContext) {
+    const record = await this.prisma.passwordResetToken.findUnique({
+      where: { tokenHash: hashToken(dto.token) },
+      include: { user: { select: { role: true, status: true, emailVerifiedAt: true } } },
+    });
+    if (!record || record.usedAt || record.user.status === UserStatus.INACTIVE) {
+      throw new BadRequestException({ code: "RESET_INVALID", message: "This reset link is not valid. Request a new one." });
+    }
+    if (record.expiresAt <= new Date()) {
+      throw new GoneException({ code: "RESET_EXPIRED", message: "This reset link has expired. Request a new one." });
+    }
+
+    const passwordHash = await hash(dto.password, BCRYPT_ROUNDS);
+    const now = new Date();
+    await this.prisma.$transaction(async (transaction) => {
+      const claimed = await transaction.passwordResetToken.updateMany({
+        where: { id: record.id, usedAt: null },
+        data: { usedAt: now },
+      });
+      if (claimed.count !== 1) {
+        throw new BadRequestException({ code: "RESET_INVALID", message: "This reset link has already been used." });
+      }
+      await transaction.passwordResetToken.deleteMany({ where: { userId: record.userId, usedAt: null } });
+      await transaction.user.update({
+        where: { id: record.userId },
+        data: {
+          passwordHash,
+          passwordChangedAt: now,
+          failedLoginCount: 0,
+          lockedUntil: null,
+          // Opening the emailed link proves control of the address.
+          emailVerifiedAt: record.user.emailVerifiedAt ?? now,
+        },
+      });
+      // A reset ends every existing session, including any an attacker may hold.
+      await transaction.session.updateMany({
+        where: { userId: record.userId, revokedAt: null },
+        data: { revokedAt: now, revokedReason: "PASSWORD_RESET" },
+      });
+    });
+    await this.audit(record.organizationId, record.userId, "PASSWORD_RESET_COMPLETED", "User", record.userId, client.ipAddress);
+    return { success: true, role: record.user.role };
   }
 
   async previewInvitation(token: string) {
@@ -307,9 +486,10 @@ export class AuthService {
     const locked = Boolean(user?.lockedUntil && user.lockedUntil > now);
     const passwordMatches = await compare(dto.password, user?.passwordHash ?? await dummyHash);
 
+    // Pending staff requests get specific guidance below, but only once the password is proven.
     const allowed =
       user && !locked && passwordMatches &&
-      user.status === UserStatus.ACTIVE &&
+      (user.status === UserStatus.ACTIVE || user.status === UserStatus.PENDING_APPROVAL) &&
       user.organization.status === OrganizationStatus.ACTIVE;
 
     if (!allowed) {
@@ -340,6 +520,34 @@ export class AuthService {
       where: { id: user.id },
       data: { failedLoginCount: 0, lockedUntil: null },
     });
+
+    // The checks below run only after the password is proven, so their specific
+    // messages reveal nothing to someone who doesn't already hold the credentials.
+    if (dto.portal && dto.portal !== user.role) {
+      await this.audit(user.organizationId, user.id, "AUTH_LOGIN_WRONG_PORTAL", "User", user.id, client.ipAddress);
+      throw new ForbiddenException({
+        code: "WRONG_PORTAL",
+        message: `This account can't sign in through the ${ROLE_NAMES[dto.portal]} portal. Use the ${ROLE_NAMES[user.role]} portal instead.`,
+        role: user.role,
+      });
+    }
+
+    if (!user.emailVerifiedAt) {
+      await this.verification.sendCode(user);
+      throw new ForbiddenException({
+        code: "EMAIL_NOT_VERIFIED",
+        message: "Verify your email address to continue. We've sent a code to your inbox.",
+        email: user.email,
+      });
+    }
+
+    if (user.status === UserStatus.PENDING_APPROVAL) {
+      throw new ForbiddenException({
+        code: "PENDING_APPROVAL",
+        message: "Your email is verified. An administrator still needs to approve your account before you can sign in.",
+      });
+    }
+
     await this.audit(user.organizationId, user.id, "AUTH_LOGIN_SUCCEEDED", "User", user.id, client.ipAddress);
     return this.startSession(user, client);
   }
@@ -503,6 +711,35 @@ export class AuthService {
       refreshExpiresAt,
       user: { id: user.id, organizationId: user.organizationId, email: user.email, role: user.role },
     };
+  }
+
+  private defaultPracticeCode(): string | null {
+    return this.config.get<string>("DEFAULT_PRACTICE_CODE")?.trim().toLowerCase() || null;
+  }
+
+  /**
+   * The organization a sign-up joins: the code the person entered, otherwise the
+   * server's DEFAULT_PRACTICE_CODE. The default is never sent to the browser.
+   */
+  private async resolveOrganization(practiceCode: string | undefined) {
+    const supplied = practiceCode?.trim().toLowerCase() || null;
+    const code = supplied ?? this.defaultPracticeCode();
+    if (!code) {
+      throw new BadRequestException("Enter the practice code your organization gave you.");
+    }
+
+    const organization = await this.prisma.organization.findFirst({
+      where: { slug: code, status: OrganizationStatus.ACTIVE },
+      select: { id: true, allowPatientSelfRegistration: true },
+    });
+    if (!organization) {
+      if (!supplied) {
+        // A misconfigured default is an operator problem; don't echo the value.
+        throw new ServiceUnavailableException("Online registration isn't set up on this server yet. Please contact the practice.");
+      }
+      throw new BadRequestException("That practice code was not recognized. Check it with your organization.");
+    }
+    return organization;
   }
 
   private signAccessToken(userId: string, organizationId: string, sessionId: string) {

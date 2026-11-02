@@ -34,12 +34,13 @@ export default function UsersPage() {
   const [tab, setTab] = useState<"users" | "invitations">("users");
   const [search, setSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState<ApiRole | "">("");
-  const [statusFilter, setStatusFilter] = useState<"" | "ACTIVE" | "INACTIVE">("");
+  const [statusFilter, setStatusFilter] = useState<"" | "ACTIVE" | "INACTIVE" | "PENDING_APPROVAL">("");
   const [inviting, setInviting] = useState(false);
   const [issuedLink, setIssuedLink] = useState<{ email: string; url: string } | null>(null);
   const [notice, setNotice] = useState("");
   const [rowError, setRowError] = useState<{ id: string; message: string } | null>(null);
   const [confirm, setConfirm] = useState<{ user: OrgUser; status: "ACTIVE" | "INACTIVE" } | null>(null);
+  const confirmingRequest = confirm?.user.status === "PENDING_APPROVAL";
 
   useEffect(() => {
     let cancelled = false;
@@ -80,7 +81,8 @@ export default function UsersPage() {
 
   const counts = useMemo(() => {
     const active = (users ?? []).filter((user) => user.status === "ACTIVE");
-    return { active: active.length, staff: active.filter((user) => user.role !== "PATIENT").length, patients: active.filter((user) => user.role === "PATIENT").length };
+    const pending = (users ?? []).filter((user) => user.status === "PENDING_APPROVAL").length;
+    return { pending, active: active.length, staff: active.filter((user) => user.role !== "PATIENT").length, patients: active.filter((user) => user.role === "PATIENT").length };
   }, [users]);
 
   return (
@@ -104,6 +106,22 @@ export default function UsersPage() {
       {error && <Alert tone="error">{error}</Alert>}
       {!users && !error && <p role="status" className="flex items-center gap-2 text-sm text-ink-muted"><Spinner size="sm" /> Loading users…</p>}
 
+      {users && tab === "users" && counts.pending > 0 && statusFilter !== "PENDING_APPROVAL" && (
+        <div className="mb-4">
+          <Alert
+            tone="warning"
+            title={`${counts.pending} staff access ${counts.pending === 1 ? "request is" : "requests are"} waiting for approval`}
+            action={
+              <button type="button" onClick={() => setStatusFilter("PENDING_APPROVAL")} className="font-semibold text-brand-blue hover:text-teal">
+                Review requests →
+              </button>
+            }
+          >
+            People who signed up through a staff portal can&apos;t sign in until you approve them. Check the requested role before approving.
+          </Alert>
+        </div>
+      )}
+
       {users && tab === "users" && (
         <section className="rounded-2xl border border-line bg-surface shadow-[var(--medsync-shadow)]">
           <div className="flex flex-col gap-3 border-b border-line p-4 md:flex-row md:items-center">
@@ -115,8 +133,9 @@ export default function UsersPage() {
               <option value="">All roles</option>
               {(Object.keys(ROLE_LABELS) as ApiRole[]).map((role) => <option key={role} value={role}>{ROLE_LABELS[role]}</option>)}
             </select>
-            <select aria-label="Status" className={`${inlineFieldClass} w-auto py-2`} value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as "" | "ACTIVE" | "INACTIVE")}>
+            <select aria-label="Status" className={`${inlineFieldClass} w-auto py-2`} value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as "" | "ACTIVE" | "INACTIVE" | "PENDING_APPROVAL")}>
               <option value="">Any status</option>
+              <option value="PENDING_APPROVAL">Awaiting approval</option>
               <option value="ACTIVE">Active</option>
               <option value="INACTIVE">Deactivated</option>
             </select>
@@ -155,13 +174,24 @@ export default function UsersPage() {
                       )}
                     </td>
                     <td className="px-4 py-3">
-                      {user.status === "INACTIVE" ? <StatusBadge tone="neutral">Deactivated</StatusBadge>
+                      {user.status === "PENDING_APPROVAL" ? (
+                        <div>
+                          <StatusBadge tone="warning">Awaiting approval</StatusBadge>
+                          <p className="mt-1 text-xs text-ink-muted">{user.emailVerified ? "Email verified" : "Email not verified yet"}</p>
+                        </div>
+                      ) : user.status === "INACTIVE" ? <StatusBadge tone="neutral">Deactivated</StatusBadge>
                         : user.locked ? <StatusBadge tone="warning">Temporarily locked</StatusBadge>
                           : <StatusBadge tone="success">Active</StatusBadge>}
                     </td>
                     <td className="px-4 py-3 text-ink-muted">{user.lastLoginAt ? formatDateTime(user.lastLoginAt) : "Never"}</td>
                     <td className="px-4 py-3 text-right">
-                      {!user.isSelf && (
+                      {!user.isSelf && user.status === "PENDING_APPROVAL" && (
+                        <div className="flex justify-end gap-1">
+                          <Button size="sm" onClick={() => setConfirm({ user, status: "ACTIVE" })}>Approve</Button>
+                          <Button size="sm" variant="ghost" className="text-red-600" onClick={() => setConfirm({ user, status: "INACTIVE" })}>Decline</Button>
+                        </div>
+                      )}
+                      {!user.isSelf && user.status !== "PENDING_APPROVAL" && (
                         user.status === "ACTIVE"
                           ? <Button size="sm" variant="ghost" className="text-red-600" onClick={() => setConfirm({ user, status: "INACTIVE" })}>Deactivate</Button>
                           : <Button size="sm" variant="secondary" onClick={() => setConfirm({ user, status: "ACTIVE" })}>Reactivate</Button>
@@ -234,7 +264,9 @@ export default function UsersPage() {
           open
           size="sm"
           onClose={() => setConfirm(null)}
-          title={confirm.status === "INACTIVE" ? `Deactivate ${personName(confirm.user)}?` : `Reactivate ${personName(confirm.user)}?`}
+          title={confirmingRequest
+            ? confirm.status === "ACTIVE" ? `Approve ${personName(confirm.user)}?` : `Decline ${personName(confirm.user)}?`
+            : confirm.status === "INACTIVE" ? `Deactivate ${personName(confirm.user)}?` : `Reactivate ${personName(confirm.user)}?`}
           footer={
             <>
               <Button variant="ghost" onClick={() => setConfirm(null)}>Cancel</Button>
@@ -243,16 +275,26 @@ export default function UsersPage() {
                 onClick={() => {
                   const { user, status } = confirm;
                   setConfirm(null);
-                  void change(user, { status }, status === "INACTIVE" ? `${personName(user)} was deactivated and signed out everywhere.` : `${personName(user)} can sign in again.`);
+                  void change(
+                    user,
+                    { status },
+                    confirmingRequest
+                      ? status === "ACTIVE" ? `${personName(user)} was approved as ${ROLE_LABELS[user.role]} and can now sign in.` : `${personName(user)}'s request was declined.`
+                      : status === "INACTIVE" ? `${personName(user)} was deactivated and signed out everywhere.` : `${personName(user)} can sign in again.`,
+                  );
                 }}
               >
-                {confirm.status === "INACTIVE" ? "Deactivate" : "Reactivate"}
+                {confirmingRequest ? (confirm.status === "ACTIVE" ? "Approve" : "Decline") : confirm.status === "INACTIVE" ? "Deactivate" : "Reactivate"}
               </Button>
             </>
           }
         >
           <p className="text-sm leading-6 text-ink-muted">
-            {confirm.status === "INACTIVE"
+            {confirmingRequest
+              ? confirm.status === "ACTIVE"
+                ? `They'll be able to sign in as ${ROLE_LABELS[confirm.user.role]}${confirm.user.emailVerified ? "" : " once they verify their email"}. Change the role in the table first if the request was for the wrong one.`
+                : "They won't be able to sign in. Their request is kept in the audit log."
+              : confirm.status === "INACTIVE"
               ? "They'll be signed out on every device immediately and won't be able to sign in. Their records and history are kept."
               : "They'll be able to sign in again with their existing password. Any sign-in lock is cleared."}
           </p>

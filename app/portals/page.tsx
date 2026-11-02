@@ -60,7 +60,7 @@ export default function PortalsPage() {
                       <Icon className="size-7" aria-hidden="true" />
                     </span>
                     <span className="rounded-full border border-line px-2.5 py-1 text-[11px] font-semibold text-ink-muted">
-                      {portal.signUp === "self" ? "Open sign-up" : "By invitation"}
+                      {portal.signUp === "self" ? "Open sign-up" : "Admin approval"}
                     </span>
                   </div>
 
@@ -86,10 +86,10 @@ export default function PortalsPage() {
                     </Link>
                     <Link
                       href={portalRegisterPath(portal.slug)}
-                      aria-label={portal.signUp === "self" ? `${portal.name} sign up` : `How to get ${portal.name.toLowerCase()} access`}
+                      aria-label={`${portal.name} sign up`}
                       className="rounded-xl border border-line px-4 py-3 text-sm font-semibold text-ink transition hover:border-brand-blue/40 hover:bg-surface-muted"
                     >
-                      {portal.signUp === "self" ? "Sign up" : "Get access"}
+                      Sign up
                     </Link>
                   </div>
                 </article>

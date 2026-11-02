@@ -17,6 +17,9 @@ import { AcceptInvitationDto } from "./dto/accept-invitation.dto";
 import { LoginDto } from "./dto/login.dto";
 import { RegisterOrganizationDto } from "./dto/register-organization.dto";
 import { RegisterPatientDto } from "./dto/register-patient.dto";
+import { RegisterStaffDto } from "./dto/register-staff.dto";
+import { ResetPasswordDto } from "./dto/reset-password.dto";
+import { EmailOnlyDto, VerifyEmailDto } from "./dto/email-verification.dto";
 import { AuthenticatedUser } from "./auth.types";
 
 /** Credential endpoints: 10 attempts per minute per client IP. */
@@ -42,17 +45,56 @@ export class AuthController {
     );
   }
 
+  @Get("registration-options")
+  registrationOptions() {
+    return this.auth.registrationOptions();
+  }
+
+  /** Creates the account and emails a verification code; no session until the code is verified. */
   @Post("register-patient")
   @Throttle(CREDENTIAL_LIMIT)
-  async registerPatient(
-    @Body() dto: RegisterPatientDto,
+  registerPatient(@Body() dto: RegisterPatientDto, @Req() request: Request) {
+    return this.auth.registerPatient(dto, this.client(request));
+  }
+
+  /** Staff sign-up: verified email, then administrator approval. */
+  @Post("register-staff")
+  @Throttle(CREDENTIAL_LIMIT)
+  registerStaff(@Body() dto: RegisterStaffDto, @Req() request: Request) {
+    return this.auth.registerStaff(dto, this.client(request));
+  }
+
+  @Post("verify-email")
+  @HttpCode(200)
+  @Throttle(CREDENTIAL_LIMIT)
+  async verifyEmail(
+    @Body() dto: VerifyEmailDto,
     @Req() request: Request,
     @Res({ passthrough: true }) response: Response,
   ) {
-    return this.respondWithSession(
-      response,
-      await this.auth.registerPatient(dto, this.client(request)),
-    );
+    const result = await this.auth.verifyEmail(dto, this.client(request));
+    return "pendingApproval" in result ? result : this.respondWithSession(response, result);
+  }
+
+  @Post("resend-verification")
+  @HttpCode(200)
+  @Throttle({ default: { limit: 5, ttl: 10 * 60_000 } })
+  resendVerification(@Body() dto: EmailOnlyDto) {
+    return this.auth.resendVerification(dto.email);
+  }
+
+  @Post("forgot-password")
+  @HttpCode(200)
+  @Throttle({ default: { limit: 5, ttl: 10 * 60_000 } })
+  forgotPassword(@Body() dto: EmailOnlyDto, @Req() request: Request) {
+    return this.auth.forgotPassword(dto.email, this.client(request));
+  }
+
+  @Post("reset-password")
+  @HttpCode(200)
+  @Throttle(CREDENTIAL_LIMIT)
+  resetPassword(@Body() dto: ResetPasswordDto, @Req() request: Request) {
+    return this.auth.resetPassword(dto, this.client(request));
   }
 
   @Get("invitations/:token")

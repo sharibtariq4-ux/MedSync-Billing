@@ -26,8 +26,8 @@ export type Portal = {
   accent: string;
   intro: string;
   panel: Array<{ title: string; text: string }>;
-  /** "self": open registration. "invitation": accounts are created by an administrator. */
-  signUp: "self" | "invitation";
+  /** "self": the account opens after email verification. "approval": an administrator must also approve it. */
+  signUp: "self" | "approval";
 };
 
 export const PORTALS: Portal[] = [
@@ -47,7 +47,7 @@ export const PORTALS: Portal[] = [
       { title: "Organization settings", text: "Practice details, time zone, billing defaults and patient registration." },
       { title: "Accountability", text: "Every sign-in and sensitive change is recorded in the audit log." },
     ],
-    signUp: "invitation",
+    signUp: "approval",
   },
   {
     slug: "doctor",
@@ -65,7 +65,7 @@ export const PORTALS: Portal[] = [
       { title: "Your schedule, your hours", text: "Set working hours and exceptions that booking always respects." },
       { title: "Records you're authorized to see", text: "Access follows your role and care relationships." },
     ],
-    signUp: "invitation",
+    signUp: "approval",
   },
   {
     slug: "billing",
@@ -83,7 +83,7 @@ export const PORTALS: Portal[] = [
       { title: "Payments and balances", text: "Post payments and follow up on what's outstanding." },
       { title: "Denials that get resolved", text: "Keep appeals and follow-ups organized by due date." },
     ],
-    signUp: "invitation",
+    signUp: "approval",
   },
   {
     slug: "receptionist",
@@ -101,7 +101,7 @@ export const PORTALS: Portal[] = [
       { title: "Check-in to check-out", text: "Move each visit through its status as patients arrive and leave." },
       { title: "Register new patients", text: "Create charts with contact and insurance details in minutes." },
     ],
-    signUp: "invitation",
+    signUp: "approval",
   },
   {
     slug: "patient",
@@ -133,4 +133,19 @@ export function portalLoginPath(slug: WorkspaceRole): string {
 
 export function portalRegisterPath(slug: WorkspaceRole): string {
   return `/portal/${slug}/register`;
+}
+
+/** The portal whose login page an account of this role should use. */
+export function portalForRole(role: ApiRole): Portal {
+  return PORTALS.find((portal) => portal.role === role) ?? PORTALS[PORTALS.length - 1];
+}
+
+export function verifyEmailPath(email: string, portal?: WorkspaceRole): string {
+  const query = new URLSearchParams({ email });
+  if (portal) query.set("portal", portal);
+  return `/verify-email?${query}`;
+}
+
+export function forgotPasswordPath(portal?: WorkspaceRole): string {
+  return portal ? `/forgot-password?portal=${portal}` : "/forgot-password";
 }

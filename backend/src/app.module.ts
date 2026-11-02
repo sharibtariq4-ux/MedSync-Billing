@@ -6,6 +6,7 @@ import { AppointmentModule } from "./appointments/appointment.module";
 import { AuditModule } from "./audit/audit.controller";
 import { AuthModule } from "./auth/auth.module";
 import { ContactModule } from "./contact/contact.module";
+import { MailModule } from "./mail/mail.module";
 import { DashboardModule } from "./dashboard/dashboard.module";
 import { HealthController } from "./health/health.controller";
 import { InvitationModule } from "./invitations/invitation.module";
@@ -26,6 +27,7 @@ import { UserModule } from "./users/user.module";
     ThrottlerModule.forRoot([{ name: "default", ttl: 60_000, limit: 300 }]),
     PrismaModule,
     NotificationCoreModule,
+    MailModule,
     AuthModule,
     ContactModule,
     InvitationModule,

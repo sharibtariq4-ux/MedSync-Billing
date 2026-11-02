@@ -21,6 +21,8 @@ enum UserStatus {
   ACTIVE
   INACTIVE
   INVITED
+  /// Self-registered staff: email verified or not, waiting for an administrator to approve.
+  PENDING_APPROVAL
 }
 
 enum OrganizationStatus {
@@ -135,35 +137,37 @@ model Organization {
 }
 
 model User {
-  id                  String               @id @default(cuid())
+  id                  String                  @id @default(cuid())
   organizationId      String
-  email               String               @unique
+  email               String                  @unique
   passwordHash        String
   role                UserRole
-  status              UserStatus           @default(ACTIVE)
+  status              UserStatus              @default(ACTIVE)
   firstName           String?
   lastName            String?
   phone               String?
   jobTitle            String?
   avatarKey           String?
-  preferences         Json                 @default("{}")
+  preferences         Json                    @default("{}")
   emailVerifiedAt     DateTime?
   lastLoginAt         DateTime?
   passwordChangedAt   DateTime?
-  failedLoginCount    Int                  @default(0)
+  failedLoginCount    Int                     @default(0)
   lockedUntil         DateTime?
-  createdAt           DateTime             @default(now())
-  updatedAt           DateTime             @updatedAt
-  organization        Organization         @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  createdAt           DateTime                @default(now())
+  updatedAt           DateTime                @updatedAt
+  organization        Organization            @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   patientProfile      Patient?
   providerProfile     Provider?
   sessions            Session[]
-  sentInvitations     Invitation[]         @relation("InvitationSentBy")
+  sentInvitations     Invitation[]            @relation("InvitationSentBy")
   notifications       Notification[]
   auditEvents         AuditEvent[]
-  createdAppointments Appointment[]        @relation("AppointmentCreatedBy")
-  reviewedDiagnoses   EncounterDiagnosis[] @relation("DiagnosisReviewedBy")
-  assignedDenials     Denial[]             @relation("DenialAssignee")
+  createdAppointments Appointment[]           @relation("AppointmentCreatedBy")
+  reviewedDiagnoses   EncounterDiagnosis[]    @relation("DiagnosisReviewedBy")
+  assignedDenials     Denial[]                @relation("DenialAssignee")
+  verificationCodes   EmailVerificationCode[]
+  passwordResets      PasswordResetToken[]
 
   @@unique([id, organizationId])
   @@index([organizationId, role, status])
@@ -597,4 +601,32 @@ model ContactMessage {
   createdAt DateTime  @default(now())
 
   @@index([createdAt])
+}
+
+/// One-time email verification code. Only an HMAC of the code is stored; a new code replaces the old one.
+model EmailVerificationCode {
+  id             String   @id @default(cuid())
+  organizationId String
+  userId         String
+  codeHash       String
+  attempts       Int      @default(0)
+  expiresAt      DateTime
+  createdAt      DateTime @default(now())
+  user           User     @relation(fields: [userId, organizationId], references: [id, organizationId], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
+
+/// Single-use password reset link. Only a SHA-256 hash of the token is stored.
+model PasswordResetToken {
+  id             String    @id @default(cuid())
+  organizationId String
+  userId         String
+  tokenHash      String    @unique
+  expiresAt      DateTime
+  usedAt         DateTime?
+  createdAt      DateTime  @default(now())
+  user           User      @relation(fields: [userId, organizationId], references: [id, organizationId], onDelete: Cascade)
+
+  @@index([userId, createdAt])
 }

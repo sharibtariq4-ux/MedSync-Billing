@@ -3,6 +3,7 @@ import { Transform } from "class-transformer";
 import { IsIn, IsOptional } from "class-validator";
 
 export class UpdateUserDto {
+  /** ACTIVE also approves a PENDING_APPROVAL sign-up; INACTIVE declines it. */
   @IsOptional() @IsIn([UserStatus.ACTIVE, UserStatus.INACTIVE]) status?: UserStatus;
   /** Staff roles only; patient accounts are tied to a chart and can't change role. */
   @IsOptional() @IsIn([UserRole.ADMIN, UserRole.DOCTOR, UserRole.RECEPTIONIST, UserRole.BILLING_SPECIALIST]) role?: UserRole;

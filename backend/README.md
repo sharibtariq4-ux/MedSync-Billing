@@ -33,11 +33,21 @@ The API prefix is `/api/v1`; the health endpoint is `GET /api/v1/health`.
 | Who | How |
 |---|---|
 | First administrator | `POST /auth/register-organization` with `BOOTSTRAP_TOKEN` (the `/setup` page). One-time only. |
-| Patients | Self-registration: `POST /auth/register-patient` with the practice code (organization slug). Always creates a new chart; it never links to an existing one by name or birth date. |
+| Patients | Self-registration: `POST /auth/register-patient`. The practice code (organization slug) is optional when `DEFAULT_PRACTICE_CODE` is set. Always creates a new chart; it never links to an existing one by name or birth date. The account opens after email verification. |
+| Staff (self sign-up) | `POST /auth/register-staff` with a requested staff role. After email verification the account is `PENDING_APPROVAL` until an administrator approves it (`PATCH /users/:id` with `status: ACTIVE`) and can confirm or change the role. |
 | Existing patients | Portal invitation from staff, linked to their existing chart. |
 | Staff | Invitation from an administrator: `POST /invitations`, accepted at `/invite/<token>`. |
 
-Roles are assigned only by the server: request bodies are whitelisted, so a `role` field on registration is rejected.
+Roles are assigned only by the server: request bodies are whitelisted, so a `role` field on registration is rejected. A staff sign-up only *requests* a role; it grants nothing until an administrator approves it.
+
+### Email verification and password reset
+
+Both need email delivery through [Resend](https://resend.com): set `RESEND_API_KEY` and `MAIL_FROM` (an address on a domain verified in Resend). Without them, sign-up, resend and forgot-password return `503` with a clear message; nothing is reported as sent.
+
+- **Verification codes**: 6 digits from `crypto.randomInt`, stored only as an HMAC keyed with the server secret, valid 10 minutes, 5 wrong attempts lock the code, a new code can be requested after 60 seconds and replaces the old one. Sign-up starts no session; `POST /auth/verify-email` does (or reports `pendingApproval` for staff).
+- **Login**: after the password is proven, unverified accounts get `403 EMAIL_NOT_VERIFIED` (and a fresh code), pending staff `403 PENDING_APPROVAL`, and a login through another role's portal `403 WRONG_PORTAL`.
+- **Password reset**: single-use link, valid 30 minutes, stored as a SHA-256 hash; completing it revokes every session. Forgot-password and resend answer identically whether or not the email exists.
+- Accounts created before this existed were marked verified by the migration.
 
 Invitations are valid for 7 days and single-use. No email provider is configured yet, so the API returns the one-time link (`acceptPath`) to the inviter to deliver securely; it cannot be retrieved again.
 
@@ -53,7 +63,11 @@ All queries are scoped by `organizationId`; composite foreign keys keep related 
 |---|---|---|
 | POST | `/auth/login`, `/auth/register-patient`, `/auth/accept-invitation`, `/auth/register-organization` | Public (rate-limited) |
 | GET | `/auth/invitations/:token` | Public preview of a pending invitation |
-| POST | `/contact` | Public website contact form; stored in `ContactMessage`, 5 requests per 10 minutes per IP |
+| GET | `/auth/registration-options` | Public; whether a practice code must be typed and whether email delivery is configured (never the code itself) |
+| POST | `/auth/register-staff`, `/auth/verify-email` | Public (rate-limited) |
+| POST | `/auth/resend-verification`, `/auth/forgot-password` | Public; 5 requests per 10 minutes per IP |
+| POST | `/auth/reset-password` | Public (rate-limited); single-use token |
+| POST | `/contact` | Public website contact form; stored in `ContactMessage` and forwarded to `CONTACT_INBOX` when email is configured; 5 requests per 10 minutes per IP |
 | POST | `/auth/refresh`, `/auth/logout` | Refresh cookie |
 | GET | `/auth/me` | Signed in |
 | GET/POST/DELETE | `/invitations` | `patients.invite`; staff roles also need `users.manage` |
@@ -82,7 +96,7 @@ All queries are scoped by `organizationId`; composite foreign keys keep related 
 
 ## Not yet implemented
 
-Password reset and email verification (need an email provider), MFA, email delivery of notifications, and the clinical/RCM module APIs, all planned in later stages. Profile pictures are stored on local disk under `UPLOAD_DIR`; use encrypted object storage in production. No payer, clearinghouse, payment, messaging or AI provider is configured.
+MFA, email delivery of notifications, and the clinical/RCM module APIs, all planned in later stages. Profile pictures are stored on local disk under `UPLOAD_DIR`; use encrypted object storage in production. No payer, clearinghouse, payment, messaging or AI provider is configured.
 
 ## Scheduling rules
 

@@ -1,7 +1,9 @@
-import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
+import { BadRequestException, Injectable, Logger, NotFoundException } from "@nestjs/common";
+import { ConfigService } from "@nestjs/config";
 import { Prisma, UserRole, UserStatus } from "@prisma/client";
 import { AuthenticatedUser } from "../auth/auth.types";
 import { recordAudit } from "../common/audit";
+import { emailLayout, escapeHtml, MailService } from "../mail/mail.service";
 import { avatarUrlFor } from "../me/avatar.storage";
 import { PrismaService } from "../prisma/prisma.service";
 import { ListUsersDto, UpdateUserDto } from "./dto/update-user.dto";
@@ -17,14 +19,30 @@ const userSelect = {
   avatarKey: true,
   lastLoginAt: true,
   lockedUntil: true,
+  emailVerifiedAt: true,
   createdAt: true,
   providerProfile: { select: { id: true, fullName: true } },
   patientProfile: { select: { id: true } },
 } satisfies Prisma.UserSelect;
 
+/** Portal path segment per role, for links in emails. */
+const PORTAL_SLUGS: Record<UserRole, string> = {
+  ADMIN: "admin",
+  DOCTOR: "doctor",
+  PATIENT: "patient",
+  RECEPTIONIST: "receptionist",
+  BILLING_SPECIALIST: "billing",
+};
+
 @Injectable()
 export class UserService {
-  constructor(private readonly prisma: PrismaService) {}
+  private readonly logger = new Logger(UserService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly mail: MailService,
+    private readonly config: ConfigService,
+  ) {}
 
   async list(query: ListUsersDto, user: AuthenticatedUser) {
     const term = query.q?.slice(0, 80);
@@ -48,8 +66,9 @@ export class UserService {
       take: 500,
     });
     const now = new Date();
-    return users.map(({ avatarKey, lockedUntil, ...rest }) => ({
+    return users.map(({ avatarKey, lockedUntil, emailVerifiedAt, ...rest }) => ({
       ...rest,
+      emailVerified: Boolean(emailVerifiedAt),
       avatarUrl: avatarUrlFor(rest.id, avatarKey),
       locked: Boolean(lockedUntil && lockedUntil > now),
       isSelf: rest.id === user.id,
@@ -59,7 +78,7 @@ export class UserService {
   async update(id: string, dto: UpdateUserDto, user: AuthenticatedUser, ipAddress?: string) {
     const target = await this.prisma.user.findFirst({
       where: { id, organizationId: user.organizationId },
-      select: { id: true, role: true, status: true },
+      select: { id: true, role: true, status: true, email: true, firstName: true },
     });
     if (!target) throw new NotFoundException("User not found.");
 
@@ -114,12 +133,40 @@ export class UserService {
       return result;
     });
 
-    const { avatarKey, lockedUntil, ...rest } = updated;
+    if (target.status === UserStatus.PENDING_APPROVAL && updated.status === UserStatus.ACTIVE) {
+      await this.sendApprovalEmail(target.email, target.firstName, updated.role);
+    }
+
+    const { avatarKey, lockedUntil, emailVerifiedAt, ...rest } = updated;
     return {
       ...rest,
+      emailVerified: Boolean(emailVerifiedAt),
       avatarUrl: avatarUrlFor(rest.id, avatarKey),
       locked: Boolean(lockedUntil && lockedUntil > new Date()),
       isSelf: rest.id === user.id,
     };
+  }
+
+  /** Best effort: approval already succeeded, so a mail failure is only logged. */
+  private async sendApprovalEmail(email: string, firstName: string | null, role: UserRole) {
+    if (!this.mail.isConfigured()) return;
+    const origin = this.config.get<string>("FRONTEND_ORIGIN", "http://localhost:3000").replace(/\/$/, "");
+    const link = `${origin}/portal/${PORTAL_SLUGS[role]}/login`;
+    const greeting = firstName ? `Hello ${firstName},` : "Hello,";
+    try {
+      await this.mail.send({
+        to: email,
+        subject: "Your MedSync Billing access was approved",
+        text: `${greeting}\n\nAn administrator approved your MedSync Billing account. You can now log in: ${link}`,
+        html: emailLayout(
+          "Your access was approved",
+          `<p style="margin:0 0 16px;line-height:1.6">${escapeHtml(greeting)}</p>
+<p style="margin:0 0 20px;line-height:1.6">An administrator approved your MedSync Billing account. You can log in now.</p>
+<p style="margin:0"><a href="${escapeHtml(link)}" style="display:inline-block;background:#438bff;color:#ffffff;text-decoration:none;font-weight:bold;padding:12px 20px;border-radius:10px">Log in to MedSync</a></p>`,
+        ),
+      });
+    } catch (error) {
+      this.logger.warn(`Approval email to user could not be sent: ${String(error)}`);
+    }
   }
 }

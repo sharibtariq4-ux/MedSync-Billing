@@ -1,17 +1,21 @@
 "use client";
 
 import { Suspense, useState, type ReactNode, type SubmitEvent } from "react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import MedBotOrb from "../MedBotOrb";
 import Alert from "../ui/Alert";
 import Button from "../ui/Button";
 import TextField from "../ui/TextField";
-import { login } from "../../lib/api-client";
-import { safeNextPath, workspaceHome } from "../../lib/roles";
+import { ApiError, login } from "../../lib/api-client";
+import { forgotPasswordPath, portalForRole, portalLoginPath, verifyEmailPath } from "../../lib/portals";
+import { safeNextPath, workspaceHome, type ApiRole, type WorkspaceRole } from "../../lib/roles";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 type LoginFormProps = {
+  /** The portal being signed into; the server refuses accounts of any other role. */
+  portal?: { role: ApiRole; slug: WorkspaceRole };
   /** Shown above the heading; defaults to the MedBot orb. */
   mark?: ReactNode;
   title?: string;
@@ -19,6 +23,8 @@ type LoginFormProps = {
   /** Help text under the form. */
   footer?: ReactNode;
 };
+
+type Notice = { tone: "error" | "info" | "warning"; text: string; action?: ReactNode };
 
 /** Email and password sign-in. The workspace opened afterwards follows the server-confirmed role. */
 export default function LoginForm(props: LoginFormProps) {
@@ -30,6 +36,7 @@ export default function LoginForm(props: LoginFormProps) {
 }
 
 function LoginFormInner({
+  portal,
   mark = <MedBotOrb size={64} />,
   title = "Welcome back",
   subtitle = "Sign in to continue to MedSync Billing.",
@@ -37,16 +44,17 @@ function LoginFormInner({
 }: LoginFormProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(searchParams.get("email") ?? "");
   const [password, setPassword] = useState("");
   const [fieldErrors, setFieldErrors] = useState<{ email?: string; password?: string }>({});
-  const [message, setMessage] = useState("");
+  const [notice, setNotice] = useState<Notice | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const sessionEnded = searchParams.get("next") !== null;
+  const justReset = searchParams.get("reset") === "1";
 
   async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
-    setMessage("");
+    setNotice(null);
 
     const errors: typeof fieldErrors = {};
     if (!EMAIL_PATTERN.test(email.trim())) errors.email = "Enter a valid email address.";
@@ -55,12 +63,34 @@ function LoginFormInner({
     if (Object.keys(errors).length) return;
 
     setSubmitting(true);
+    const normalizedEmail = email.trim().toLowerCase();
     try {
-      const { user } = await login(email.trim().toLowerCase(), password);
+      const { user } = await login(normalizedEmail, password, portal?.role);
       router.replace(safeNextPath(searchParams.get("next")) ?? workspaceHome(user.role));
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Sign-in failed. Please try again.");
       setSubmitting(false);
+      if (!(error instanceof ApiError)) {
+        setNotice({ tone: "error", text: error instanceof Error ? error.message : "Sign-in failed. Please try again." });
+        return;
+      }
+      if (error.code === "EMAIL_NOT_VERIFIED") {
+        router.push(verifyEmailPath(normalizedEmail, portal?.slug));
+        return;
+      }
+      if (error.code === "WRONG_PORTAL" && typeof error.data.role === "string") {
+        const correct = portalForRole(error.data.role as ApiRole);
+        setNotice({
+          tone: "warning",
+          text: error.message,
+          action: (
+            <Link href={portalLoginPath(correct.slug)} className="font-semibold text-brand-blue hover:text-teal">
+              Go to the {correct.name} portal →
+            </Link>
+          ),
+        });
+        return;
+      }
+      setNotice({ tone: error.code === "PENDING_APPROVAL" ? "info" : "error", text: error.message });
     }
   }
 
@@ -73,7 +103,10 @@ function LoginFormInner({
       </div>
 
       <form noValidate onSubmit={handleSubmit} className="mt-8 space-y-5">
-        {sessionEnded && !message && (
+        {justReset && !notice && (
+          <Alert tone="success">Your password was changed. Log in with your new password.</Alert>
+        )}
+        {sessionEnded && !justReset && !notice && (
           <Alert tone="info">Please sign in to continue. For your security, sessions end after a period of inactivity.</Alert>
         )}
 
@@ -98,22 +131,24 @@ function LoginFormInner({
           value={password}
           onChange={(event) => setPassword(event.target.value)}
           error={fieldErrors.password}
+          labelAside={
+            <Link href={forgotPasswordPath(portal?.slug)} className="text-xs font-semibold text-brand-blue hover:text-teal">
+              Forgot password?
+            </Link>
+          }
           required
         />
 
-        {message && <Alert tone="error">{message}</Alert>}
+        {notice && <Alert tone={notice.tone} action={notice.action}>{notice.text}</Alert>}
 
         <Button type="submit" size="lg" fullWidth loading={submitting} loadingLabel="Signing in…">
           Sign in securely
         </Button>
       </form>
 
-      <div className="mt-6 space-y-2 border-t border-line pt-5 text-center text-xs leading-5 text-ink-muted">
-        {footer ?? (
-          <p>Staff accounts are created by invitation from your organization&apos;s administrator.</p>
-        )}
-        <p>Forgot your password? Contact your administrator to reset access.</p>
-      </div>
+      {footer && (
+        <div className="mt-6 space-y-2 border-t border-line pt-5 text-center text-xs leading-5 text-ink-muted">{footer}</div>
+      )}
     </>
   );
 }

@@ -5,12 +5,18 @@ import { useRouter } from "next/navigation";
 import Alert from "../ui/Alert";
 import Button from "../ui/Button";
 import TextField from "../ui/TextField";
-import { ApiError, registerPatient } from "../../lib/api-client";
-import { workspaceHome } from "../../lib/roles";
-
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const PRACTICE_CODE_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-const MIN_PASSWORD = 12;
+import { registerPatient } from "../../lib/api-client";
+import { verifyEmailPath } from "../../lib/portals";
+import {
+  EMAIL_PATTERN,
+  MIN_PASSWORD,
+  PracticeCodeField,
+  RegistrationStatus,
+  TermsCheckbox,
+  practiceCodeError,
+  registrationErrorMessage,
+  useRegistrationOptions,
+} from "./registration";
 
 type Form = {
   practiceCode: string;
@@ -43,12 +49,10 @@ function todayIso(): string {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 }
 
-function validate(form: Form): Errors {
+function validate(form: Form, practiceCodeRequired: boolean): Errors {
   const errors: Errors = {};
-  const code = form.practiceCode.trim().toLowerCase();
-  if (code.length < 3 || !PRACTICE_CODE_PATTERN.test(code)) {
-    errors.practiceCode = "Enter the practice code your provider gave you (letters, numbers and hyphens).";
-  }
+  const codeError = practiceCodeError(form.practiceCode, practiceCodeRequired);
+  if (codeError) errors.practiceCode = codeError;
   if (!form.firstName.trim()) errors.firstName = "Enter your first name.";
   if (!form.lastName.trim()) errors.lastName = "Enter your last name.";
   if (!form.dateOfBirth) errors.dateOfBirth = "Enter your date of birth.";
@@ -60,9 +64,12 @@ function validate(form: Form): Errors {
   return errors;
 }
 
-/** Patient self-registration against a practice code. Staff join by invitation instead. */
+/** Patient self-registration. The account opens once the emailed code is verified. */
 export default function PatientRegisterForm() {
   const router = useRouter();
+  const { options, failed } = useRegistrationOptions();
+  const practiceCodeRequired = options?.practiceCodeRequired ?? false;
+  const unavailable = failed || (options !== null && !options.emailDeliveryConfigured);
   const [form, setForm] = useState<Form>(emptyForm);
   const [errors, setErrors] = useState<Errors>({});
   const [message, setMessage] = useState("");
@@ -77,14 +84,14 @@ export default function PatientRegisterForm() {
     event.preventDefault();
     setMessage("");
 
-    const nextErrors = validate(form);
+    const nextErrors = validate(form, practiceCodeRequired);
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length) return;
 
     setSubmitting(true);
     try {
-      const { user } = await registerPatient({
-        practiceCode: form.practiceCode.trim().toLowerCase(),
+      const { email } = await registerPatient({
+        practiceCode: form.practiceCode.trim().toLowerCase() || undefined,
         firstName: form.firstName.trim(),
         lastName: form.lastName.trim(),
         dateOfBirth: form.dateOfBirth,
@@ -93,32 +100,16 @@ export default function PatientRegisterForm() {
         password: form.password,
         acceptTerms: form.acceptTerms,
       });
-      router.replace(workspaceHome(user.role));
+      router.push(verifyEmailPath(email, "patient"));
     } catch (error) {
-      setMessage(
-        error instanceof ApiError && error.details.length > 1
-          ? error.details.join(" ")
-          : error instanceof Error ? error.message : "Registration failed. Please try again.",
-      );
+      setMessage(registrationErrorMessage(error, "Registration failed. Please try again."));
       setSubmitting(false);
     }
   }
 
   return (
     <form noValidate onSubmit={handleSubmit} className="mt-7 space-y-5">
-      <TextField
-        label="Practice code"
-        name="practiceCode"
-        autoComplete="off"
-        autoCapitalize="none"
-        spellCheck={false}
-        placeholder="e.g. riverside-family-care"
-        value={form.practiceCode}
-        onChange={(event) => update("practiceCode", event.target.value)}
-        hint="Provided by your clinic, often on your appointment confirmation."
-        error={errors.practiceCode}
-        required
-      />
+      <RegistrationStatus options={options} failed={failed} />
 
       <div className="grid gap-5 sm:grid-cols-2">
         <TextField
@@ -175,6 +166,7 @@ export default function PatientRegisterForm() {
         placeholder="you@example.com"
         value={form.email}
         onChange={(event) => update("email", event.target.value)}
+        hint="We'll send a 6-digit code here to confirm it's yours."
         error={errors.email}
         required
       />
@@ -205,28 +197,29 @@ export default function PatientRegisterForm() {
         />
       </div>
 
-      <div>
-        <label className="flex cursor-pointer items-start gap-3 text-sm leading-6 text-ink-muted">
-          <input
-            type="checkbox"
-            checked={form.acceptTerms}
-            onChange={(event) => update("acceptTerms", event.target.checked)}
-            aria-invalid={errors.acceptTerms ? true : undefined}
-            className="mt-1 size-4 rounded border-line accent-brand-blue"
-          />
-          <span>
-            I agree to the MedSync terms of use and privacy notice, and confirm the information
-            I&apos;ve entered is my own.
-          </span>
-        </label>
-        {errors.acceptTerms && (
-          <p className="mt-1.5 text-xs font-medium text-red-600">{errors.acceptTerms}</p>
-        )}
-      </div>
+      <PracticeCodeField
+        required={practiceCodeRequired}
+        value={form.practiceCode}
+        onChange={(value) => update("practiceCode", value)}
+        error={errors.practiceCode}
+      />
+
+      <TermsCheckbox
+        checked={form.acceptTerms}
+        onChange={(checked) => update("acceptTerms", checked)}
+        error={errors.acceptTerms}
+      />
 
       {message && <Alert tone="error">{message}</Alert>}
 
-      <Button type="submit" size="lg" fullWidth loading={submitting} loadingLabel="Creating your account…">
+      <Button
+        type="submit"
+        size="lg"
+        fullWidth
+        disabled={!options || unavailable}
+        loading={submitting}
+        loadingLabel="Creating your account…"
+      >
         Create patient account
       </Button>
     </form>

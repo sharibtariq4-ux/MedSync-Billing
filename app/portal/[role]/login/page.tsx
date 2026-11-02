@@ -19,25 +19,17 @@ export default async function PortalLoginPage({ params }: Props) {
   return (
     <PortalAuthLayout portal={portal} active="login">
       <LoginForm
+        portal={{ role: portal.role, slug: portal.slug }}
         mark={<PortalMark portal={portal} />}
         title={`${portal.name} login`}
         subtitle={`Sign in to your ${portal.name.toLowerCase()} workspace.`}
         footer={
-          portal.signUp === "self" ? (
-            <p>
-              New to the portal?{" "}
-              <Link href={portalRegisterPath(portal.slug)} replace className="font-semibold text-brand-blue hover:text-teal">
-                Create your account
-              </Link>
-            </p>
-          ) : (
-            <p>
-              {portal.name} accounts are created by invitation from your organization&apos;s administrator.{" "}
-              <Link href={portalRegisterPath(portal.slug)} replace className="font-semibold text-brand-blue hover:text-teal">
-                How to get access
-              </Link>
-            </p>
-          )
+          <p>
+            {portal.signUp === "self" ? "New to the portal?" : "New to the team?"}{" "}
+            <Link href={portalRegisterPath(portal.slug)} replace className="font-semibold text-brand-blue hover:text-teal">
+              {portal.signUp === "self" ? "Create your account" : "Request access"}
+            </Link>
+          </p>
         }
       />
     </PortalAuthLayout>
