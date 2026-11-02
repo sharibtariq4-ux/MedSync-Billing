@@ -1,0 +1,44 @@
+import { Module } from "@nestjs/common";
+import { ConfigModule } from "@nestjs/config";
+import { APP_GUARD } from "@nestjs/core";
+import { ThrottlerGuard, ThrottlerModule } from "@nestjs/throttler";
+import { AppointmentModule } from "./appointments/appointment.module";
+import { AuditModule } from "./audit/audit.controller";
+import { AuthModule } from "./auth/auth.module";
+import { DashboardModule } from "./dashboard/dashboard.module";
+import { HealthController } from "./health/health.controller";
+import { InvitationModule } from "./invitations/invitation.module";
+import { MeModule } from "./me/me.module";
+import { NotificationCoreModule } from "./notifications/notification-core.module";
+import { NotificationModule } from "./notifications/notification.module";
+import { OrganizationModule } from "./organization/organization.module";
+import { PatientModule } from "./patients/patient.module";
+import { PrismaModule } from "./prisma/prisma.module";
+import { ProviderModule } from "./providers/provider.module";
+import { SearchModule } from "./search/search.module";
+import { UserModule } from "./users/user.module";
+
+@Module({
+  imports: [
+    ConfigModule.forRoot({ isGlobal: true }),
+    // Baseline per-IP limit; credential endpoints apply stricter limits.
+    ThrottlerModule.forRoot([{ name: "default", ttl: 60_000, limit: 300 }]),
+    PrismaModule,
+    NotificationCoreModule,
+    AuthModule,
+    InvitationModule,
+    NotificationModule,
+    MeModule,
+    OrganizationModule,
+    PatientModule,
+    ProviderModule,
+    AppointmentModule,
+    UserModule,
+    AuditModule,
+    DashboardModule,
+    SearchModule,
+  ],
+  controllers: [HealthController],
+  providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
+})
+export class AppModule {}

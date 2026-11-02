@@ -1,0 +1,198 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect } from "react";
+import { usePathname } from "next/navigation";
+import { PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
+import MedSyncMark from "../../components/MedSyncMark";
+import { useAuth } from "../../lib/auth/AuthProvider";
+import { findActiveItem, WORKSPACE_LABELS, type NavItem, type NavSection } from "../../lib/navigation";
+import { workspaceForRole } from "../../lib/roles";
+
+export default function Sidebar({
+  sections,
+  collapsed,
+  onToggleCollapsed,
+  mobileOpen,
+  onCloseMobile,
+}: {
+  sections: NavSection[];
+  collapsed: boolean;
+  onToggleCollapsed: () => void;
+  mobileOpen: boolean;
+  onCloseMobile: () => void;
+}) {
+  const pathname = usePathname();
+  const { user } = useAuth();
+  const active = findActiveItem(sections, pathname)?.item;
+  // The drawer is always full width on small screens; collapse applies from lg up.
+  const compact = collapsed && !mobileOpen;
+
+  // Escape closes the mobile drawer.
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onCloseMobile();
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [mobileOpen, onCloseMobile]);
+
+  return (
+    <>
+      {mobileOpen && (
+        <div
+          aria-hidden="true"
+          onClick={onCloseMobile}
+          className="fixed inset-0 z-40 bg-navy-deep/60 backdrop-blur-[2px] lg:hidden"
+        />
+      )}
+
+      <aside
+        id="medsync-sidebar"
+        aria-label="Main navigation"
+        className={`fixed inset-y-0 left-0 z-50 flex flex-col border-r border-white/5 bg-linear-to-b from-navy to-navy-deep text-slate-300 transition-[width,transform] duration-200 ease-out ${
+          compact ? "lg:w-[76px]" : "lg:w-64"
+        } w-72 ${mobileOpen ? "translate-x-0 shadow-2xl" : "-translate-x-full lg:translate-x-0"}`}
+      >
+        <div className={`flex h-16 shrink-0 items-center gap-3 border-b border-white/5 ${compact ? "justify-center px-2" : "px-5"}`}>
+          <Link href="/dashboard" onClick={onCloseMobile} className="flex min-w-0 items-center gap-3" aria-label="MedSync Billing, go to overview">
+            <MedSyncMark compact />
+            {!compact && (
+              <span className="min-w-0 leading-tight">
+                <span className="block truncate text-[15px] font-bold tracking-tight text-white">
+                  MedSync <span className="text-teal">Billing</span>
+                </span>
+                <span className="block truncate text-[11px] text-slate-400">
+                  {WORKSPACE_LABELS[workspaceForRole(user.role)]}
+                </span>
+              </span>
+            )}
+          </Link>
+          <button
+            type="button"
+            onClick={onCloseMobile}
+            aria-label="Close navigation"
+            className="ml-auto rounded-lg p-2 text-slate-400 hover:bg-white/5 hover:text-white lg:hidden"
+          >
+            <X className="size-5" />
+          </button>
+        </div>
+
+        <nav className="flex-1 overflow-y-auto overscroll-contain px-3 py-4 [scrollbar-width:thin]">
+          {sections.map((section, index) => (
+            <div key={section.title} className={index ? "mt-5" : ""}>
+              {compact ? (
+                index > 0 && <div className="mx-3 mb-3 border-t border-white/10" />
+              ) : (
+                <p className="mb-1.5 px-3 text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">
+                  {section.title}
+                </p>
+              )}
+              <ul className="space-y-0.5">
+                {section.items.map((item) => (
+                  <li key={item.label}>
+                    <NavLink item={item} active={item === active} compact={compact} onNavigate={onCloseMobile} />
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </nav>
+
+        <div className={`shrink-0 border-t border-white/5 p-3 ${compact ? "flex justify-center" : ""}`}>
+          {!compact && (
+            <div className="mb-2 rounded-xl bg-white/[0.04] px-3 py-2.5">
+              <p className="truncate text-xs font-semibold text-slate-200" title={user.organization.name}>
+                {user.organization.name}
+              </p>
+              <p className="mt-0.5 truncate text-[11px] text-slate-500">Practice code: {user.organization.slug}</p>
+            </div>
+          )}
+          <button
+            type="button"
+            onClick={onToggleCollapsed}
+            aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+            aria-controls="medsync-sidebar"
+            aria-expanded={!collapsed}
+            className={`hidden items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium text-slate-400 hover:bg-white/5 hover:text-white lg:flex ${compact ? "justify-center" : "w-full"}`}
+          >
+            {collapsed ? <PanelLeftOpen className="size-4" /> : <PanelLeftClose className="size-4" />}
+            {!compact && "Collapse"}
+          </button>
+        </div>
+      </aside>
+    </>
+  );
+}
+
+function NavLink({
+  item,
+  active,
+  compact,
+  onNavigate,
+}: {
+  item: NavItem;
+  active: boolean;
+  compact: boolean;
+  onNavigate: () => void;
+}) {
+  const Icon = item.icon;
+  const planned = item.status === "planned";
+  const base = `group relative flex items-center gap-3 rounded-lg text-sm transition ${compact ? "justify-center px-0 py-2.5" : "px-3 py-2"}`;
+  const tooltip = compact
+    ? `${item.label}${planned ? " (coming soon)" : item.status === "preview" ? " (preview)" : ""}`
+    : planned
+      ? "Coming soon"
+      : undefined;
+
+  const content = (
+    <>
+      {active && <span aria-hidden="true" className="absolute inset-y-1.5 left-0 w-[3px] rounded-full bg-teal" />}
+      <Icon aria-hidden="true" className={`size-[18px] shrink-0 ${active ? "text-teal" : planned ? "text-slate-600" : "text-slate-400 group-hover:text-slate-200"}`} />
+      {compact ? (
+        <span className="sr-only">{item.label}</span>
+      ) : (
+        <>
+          <span className="min-w-0 flex-1 truncate">{item.label}</span>
+          {planned && (
+            <span className="rounded-full border border-white/10 px-1.5 py-px text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+              Soon
+            </span>
+          )}
+          {item.status === "preview" && (
+            <span title="Preview: data stays in this browser" className="size-1.5 rounded-full bg-amber-400/80">
+              <span className="sr-only">(preview, browser-only data)</span>
+            </span>
+          )}
+        </>
+      )}
+    </>
+  );
+
+  if (!item.href) {
+    return (
+      <span aria-disabled="true" title={tooltip} className={`${base} cursor-default text-slate-500`}>
+        {content}
+      </span>
+    );
+  }
+
+  return (
+    <Link
+      href={item.href}
+      onClick={onNavigate}
+      title={tooltip}
+      aria-current={active ? "page" : undefined}
+      className={`${base} ${
+        active
+          ? "bg-white/[0.08] font-semibold text-white"
+          : planned
+            ? "text-slate-500 hover:bg-white/[0.04]"
+            : "text-slate-300 hover:bg-white/[0.05] hover:text-white"
+      }`}
+    >
+      {content}
+    </Link>
+  );
+}

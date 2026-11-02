@@ -1,0 +1,205 @@
+"use client";
+
+import Link from "next/link";
+import { useState } from "react";
+import Alert from "../../components/ui/Alert";
+import Button from "../../components/ui/Button";
+import Dialog from "../../components/ui/Dialog";
+import StatusBadge from "../../components/ui/StatusBadge";
+import { fieldControlClass } from "../../components/ui/TextField";
+import { changeAppointmentStatus, type Appointment, type AppointmentStatus } from "../../lib/api-client";
+import { APPOINTMENT_STATUS, TRANSITION_ACTION, VISIT_TYPE_LABEL } from "../../lib/labels";
+import { formatDateTimeIn, formatTime } from "../../lib/zoned-time";
+
+const DESTRUCTIVE: AppointmentStatus[] = ["CANCELLED", "NO_SHOW"];
+
+/** Status buttons for an appointment, limited to what the server says the caller may do. */
+export function StatusActions({
+  appointment,
+  onChanged,
+  onReschedule,
+  size = "sm",
+  compact = false,
+}: {
+  appointment: Appointment;
+  onChanged: (appointment: Appointment) => void;
+  onReschedule?: () => void;
+  size?: "sm" | "md";
+  compact?: boolean;
+}) {
+  const [pending, setPending] = useState<AppointmentStatus | null>(null);
+  const [error, setError] = useState("");
+  const [cancelling, setCancelling] = useState(false);
+  const primary = appointment.allowedTransitions.filter((status) => !DESTRUCTIVE.includes(status));
+  const destructive = appointment.allowedTransitions.filter((status) => DESTRUCTIVE.includes(status));
+
+  async function change(status: AppointmentStatus, reason?: string) {
+    setPending(status);
+    setError("");
+    try {
+      onChanged(await changeAppointmentStatus(appointment.id, status, reason));
+      setCancelling(false);
+    } catch (changeError) {
+      setError(changeError instanceof Error ? changeError.message : "The appointment could not be updated.");
+    } finally {
+      setPending(null);
+    }
+  }
+
+  if (!appointment.allowedTransitions.length && !appointment.canReschedule) return null;
+
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap gap-2">
+        {primary.map((status) => (
+          <Button key={status} size={size} variant={status === "CHECKED_IN" || status === "IN_PROGRESS" ? "primary" : "secondary"} loading={pending === status} disabled={pending !== null} onClick={() => void change(status)}>
+            {TRANSITION_ACTION[status]}
+          </Button>
+        ))}
+        {appointment.canReschedule && onReschedule && (
+          <Button size={size} variant="secondary" disabled={pending !== null} onClick={onReschedule}>Reschedule</Button>
+        )}
+        {!compact && destructive.filter((status) => status !== "CANCELLED").map((status) => (
+          <Button key={status} size={size} variant="ghost" loading={pending === status} disabled={pending !== null} onClick={() => void change(status)}>
+            {TRANSITION_ACTION[status]}
+          </Button>
+        ))}
+        {destructive.includes("CANCELLED") && (
+          <Button size={size} variant="ghost" className="text-red-600" disabled={pending !== null} onClick={() => setCancelling(true)}>Cancel</Button>
+        )}
+      </div>
+      {error && <p role="alert" className="text-sm font-medium text-red-600">{error}</p>}
+      <CancelDialog
+        open={cancelling}
+        appointment={appointment}
+        loading={pending === "CANCELLED"}
+        onClose={() => setCancelling(false)}
+        onConfirm={(reason) => void change("CANCELLED", reason)}
+      />
+    </div>
+  );
+}
+
+function CancelDialog({
+  open,
+  appointment,
+  loading,
+  onClose,
+  onConfirm,
+}: {
+  open: boolean;
+  appointment: Appointment;
+  loading: boolean;
+  onClose: () => void;
+  onConfirm: (reason: string) => void;
+}) {
+  const [reason, setReason] = useState("");
+  const [error, setError] = useState("");
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      size="sm"
+      title="Cancel this appointment?"
+      description={`${appointment.patient.firstName} ${appointment.patient.lastName} with ${appointment.provider.fullName}`}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose} disabled={loading}>Keep appointment</Button>
+          <Button
+            variant="danger"
+            loading={loading}
+            onClick={() => {
+              if (!reason.trim()) return setError("Add a short reason.");
+              onConfirm(reason.trim());
+            }}
+          >
+            Cancel appointment
+          </Button>
+        </>
+      }
+    >
+      <label htmlFor="cancel-reason" className="mb-1.5 block text-sm font-semibold text-ink">Reason</label>
+      <textarea id="cancel-reason" data-autofocus rows={3} maxLength={300} className={fieldControlClass} value={reason} onChange={(event) => setReason(event.target.value)} placeholder="e.g. Patient requested a different day" />
+      {error && <p role="alert" className="mt-2 text-sm font-medium text-red-600">{error}</p>}
+      <p className="mt-3 text-xs text-ink-muted">The patient and provider are notified in MedSync. The time becomes available to book again.</p>
+    </Dialog>
+  );
+}
+
+export function AppointmentDetailsDialog({
+  appointment,
+  timeZone,
+  onClose,
+  onChanged,
+  onReschedule,
+  showPatientLink,
+}: {
+  appointment: Appointment | null;
+  timeZone: string;
+  onClose: () => void;
+  onChanged: (appointment: Appointment) => void;
+  onReschedule?: (appointment: Appointment) => void;
+  showPatientLink: boolean;
+}) {
+  if (!appointment) return null;
+  const status = APPOINTMENT_STATUS[appointment.status];
+  const timeline: Array<[string, string | null]> = [
+    ["Booked", appointment.createdAt],
+    ["Confirmed", appointment.confirmedAt],
+    ["Checked in", appointment.checkedInAt],
+    ["Visit started", appointment.startedAt],
+    ["Completed", appointment.completedAt],
+    ["Cancelled", appointment.cancelledAt],
+  ];
+
+  return (
+    <Dialog open onClose={onClose} title={`${appointment.patient.firstName} ${appointment.patient.lastName}`} description={formatDateTimeIn(appointment.startsAt, timeZone)}>
+      <div className="flex flex-wrap items-center gap-2">
+        <StatusBadge tone={status.tone}>{status.label}</StatusBadge>
+        {appointment.bookedVia === "PORTAL" && <StatusBadge tone="info">Booked online</StatusBadge>}
+      </div>
+      <dl className="mt-5 grid gap-4 text-sm sm:grid-cols-2">
+        <Detail term="Time">{formatTime(appointment.startsAt, timeZone)} – {formatTime(appointment.endsAt, timeZone)}</Detail>
+        <Detail term="Provider">{appointment.provider.fullName} · {appointment.provider.specialty}</Detail>
+        <Detail term="Visit type">{VISIT_TYPE_LABEL[appointment.visitType]}</Detail>
+        <Detail term="Location">{appointment.location ?? "—"}</Detail>
+        {appointment.patient.phone !== undefined && <Detail term="Patient phone">{appointment.patient.phone ?? "Not on file"}</Detail>}
+        <Detail term="Reason">{appointment.reason ?? "—"}</Detail>
+        {appointment.cancellationReason && <Detail term="Cancellation reason">{appointment.cancellationReason}</Detail>}
+      </dl>
+
+      <ol className="mt-5 space-y-1.5 border-l-2 border-line pl-4 text-xs text-ink-muted">
+        {timeline.filter(([, at]) => at).map(([label, at]) => (
+          <li key={label}><span className="font-semibold text-ink">{label}</span> · {formatDateTimeIn(at!, timeZone)}</li>
+        ))}
+      </ol>
+
+      {showPatientLink && (
+        <Link href={`/dashboard/patients/${appointment.patient.id}`} className="mt-5 inline-block text-sm font-semibold text-brand-blue hover:text-teal">
+          Open patient record →
+        </Link>
+      )}
+
+      <div className="mt-6 border-t border-line pt-4">
+        <StatusActions
+          appointment={appointment}
+          size="md"
+          onChanged={onChanged}
+          onReschedule={onReschedule ? () => onReschedule(appointment) : undefined}
+        />
+        {!appointment.allowedTransitions.length && !appointment.canReschedule && (
+          <Alert tone="info">No further actions are available for this appointment.</Alert>
+        )}
+      </div>
+    </Dialog>
+  );
+}
+
+function Detail({ term, children }: { term: string; children: React.ReactNode }) {
+  return (
+    <div>
+      <dt className="text-xs text-ink-muted">{term}</dt>
+      <dd className="mt-0.5 text-ink">{children}</dd>
+    </div>
+  );
+}

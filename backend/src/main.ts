@@ -1,0 +1,39 @@
+import { ValidationPipe } from "@nestjs/common";
+import { ConfigService } from "@nestjs/config";
+import { NestFactory } from "@nestjs/core";
+import { NestExpressApplication } from "@nestjs/platform-express";
+import helmet from "helmet";
+import { AppModule } from "./app.module";
+
+async function bootstrap() {
+  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  const config = app.get(ConfigService);
+
+  if (config.getOrThrow<string>("JWT_ACCESS_SECRET").length < 32) {
+    throw new Error("JWT_ACCESS_SECRET must be at least 32 characters.");
+  }
+
+  // The Next.js app forwards /api/v1 to this server; trust its X-Forwarded-For
+  // only from loopback so client IPs used for rate limiting and audit are correct.
+  app.set("trust proxy", config.get<string>("TRUST_PROXY", "loopback"));
+  app.use(helmet());
+  app.setGlobalPrefix("api/v1");
+  app.enableCors({
+    origin: config.get<string>("FRONTEND_ORIGIN", "http://localhost:3000"),
+    credentials: true,
+    methods: ["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+    allowedHeaders: ["Content-Type", "Authorization"],
+  });
+  app.useGlobalPipes(
+    new ValidationPipe({
+      whitelist: true,
+      forbidNonWhitelisted: true,
+      transform: true,
+    }),
+  );
+  app.enableShutdownHooks();
+
+  await app.listen(config.get<number>("PORT", 4000), config.get<string>("HOST", "127.0.0.1"));
+}
+
+void bootstrap();

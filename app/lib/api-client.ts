@@ -1,0 +1,783 @@
+import type { ApiRole } from "./roles";
+
+/**
+ * Same-origin base path. next.config.ts forwards /api/v1/* to the NestJS API, so
+ * the HttpOnly session cookies are first-party and never readable by scripts.
+ */
+const API_BASE_PATH = "/api/v1";
+
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    /** Field-level validation messages, when the API returned them. */
+    readonly details: string[] = [],
+  ) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
+
+export type SessionUser = {
+  id: string;
+  organizationId: string;
+  email: string;
+  role: ApiRole;
+};
+
+export type Theme = "light" | "dark" | "system";
+export type Density = "comfortable" | "compact";
+export type NotificationCategory = "appointments" | "patients" | "billing" | "team" | "security";
+
+/** Always fully resolved by the server (defaults merged in). */
+export type Preferences = {
+  appearance: { theme: Theme; density: Density; sidebarCollapsed: boolean };
+  general: { timeZone: string | null };
+  notifications: Record<NotificationCategory, { inApp: boolean; email: boolean }>;
+};
+
+export type PreferencesPatch = {
+  appearance?: Partial<Preferences["appearance"]>;
+  general?: Partial<Preferences["general"]>;
+  notifications?: Partial<Record<NotificationCategory, Partial<{ inApp: boolean; email: boolean }>>>;
+};
+
+export type CurrentUser = SessionUser & {
+  firstName: string | null;
+  lastName: string | null;
+  jobTitle: string | null;
+  avatarUrl: string | null;
+  preferences: Preferences;
+  organization: { name: string; slug: string; timezone: string };
+  patientId: string | null;
+  provider: { id: string; specialty: string } | null;
+  permissions: string[];
+};
+
+export type ApiPatientRecord = {
+  id: string;
+  firstName: string;
+  lastName: string;
+  dateOfBirth: string | null;
+  sex?: string | null;
+  status: "ACTIVE" | "INACTIVE" | "ARCHIVED";
+  phone: string | null;
+  email: string | null;
+  address?: string | null;
+  city: string | null;
+  region: string | null;
+  postalCode: string | null;
+  medicalHistory?: string | null;
+  allergies?: string | null;
+  medications?: string | null;
+  emergencyContactName?: string | null;
+  emergencyContactRelationship?: string | null;
+  emergencyContactPhone?: string | null;
+  policies: Array<{
+    payerName: string;
+    memberId: string | null;
+    groupNumber: string | null;
+    policyHolder: string | null;
+    relationship: string | null;
+    effectiveFrom: string | null;
+    effectiveTo: string | null;
+    eligibilityStatus: string;
+  }>;
+  createdAt: string;
+  updatedAt?: string;
+  /** Whether a patient portal account is linked to this chart. */
+  hasPortalAccount: boolean;
+};
+
+export type PatientPayload = {
+  firstName: string;
+  lastName: string;
+  dateOfBirth?: string;
+  sex?: string;
+  status?: "ACTIVE" | "INACTIVE" | "ARCHIVED";
+  phone?: string;
+  email?: string;
+  address?: string;
+  city?: string;
+  region?: string;
+  postalCode?: string;
+  insuranceCompany?: string;
+  memberId?: string;
+  groupNumber?: string;
+  policyHolder?: string;
+  policyHolderRelationship?: string;
+  policyStartDate?: string;
+  policyEndDate?: string;
+  emergencyContactName?: string;
+  emergencyContactRelationship?: string;
+  emergencyContactPhone?: string;
+  medicalHistory?: string;
+  allergies?: string;
+  medications?: string;
+};
+
+export type InvitationPreview = {
+  email: string;
+  role: ApiRole;
+  firstName: string | null;
+  lastName: string | null;
+  organizationName: string;
+  expiresAt: string;
+};
+
+export type PatientRegistration = {
+  practiceCode: string;
+  firstName: string;
+  lastName: string;
+  dateOfBirth: string;
+  phone?: string;
+  email: string;
+  password: string;
+  acceptTerms: boolean;
+};
+
+type RequestOptions = RequestInit & {
+  /** Skip the automatic refresh-and-retry on 401 (used by auth endpoints themselves). */
+  skipRefresh?: boolean;
+};
+
+const SERVICE_UNAVAILABLE =
+  "MedSync could not reach its secure service. Check your connection and try again.";
+
+async function send(path: string, init: RequestOptions): Promise<Response> {
+  const { skipRefresh: _skipRefresh, ...requestInit } = init;
+  void _skipRefresh;
+  try {
+    return await fetch(`${API_BASE_PATH}${path}`, {
+      ...requestInit,
+      credentials: "same-origin",
+      cache: "no-store",
+      headers: {
+        // FormData sets its own multipart boundary; only JSON strings get a JSON content type.
+        ...(typeof requestInit.body === "string" ? { "Content-Type": "application/json" } : {}),
+        Accept: "application/json",
+        ...requestInit.headers,
+      },
+    });
+  } catch {
+    throw new ApiError(SERVICE_UNAVAILABLE, 0);
+  }
+}
+
+async function toApiError(response: Response): Promise<ApiError> {
+  const value: unknown = await response.json().catch(() => null);
+  const raw =
+    typeof value === "object" && value !== null && "message" in value ? value.message : null;
+
+  // Nest validation errors arrive as an array of messages.
+  if (Array.isArray(raw)) {
+    const details = raw.filter((item): item is string => typeof item === "string");
+    return new ApiError(details[0] ?? "Please check the highlighted information.", response.status, details);
+  }
+  if (typeof raw === "string") return new ApiError(raw, response.status);
+  if (response.status >= 500) {
+    return new ApiError("Something went wrong on our side. Please try again shortly.", response.status);
+  }
+  return new ApiError(`The request could not be completed (${response.status}).`, response.status);
+}
+
+// One refresh at a time per tab: concurrent 401s share the same refresh call.
+let refreshInFlight: Promise<boolean> | null = null;
+
+function refreshSession(): Promise<boolean> {
+  refreshInFlight ??= send("/auth/refresh", { method: "POST", skipRefresh: true })
+    .then((response) => response.ok || response.status === 401)
+    .catch(() => false)
+    .finally(() => {
+      refreshInFlight = null;
+    });
+  return refreshInFlight;
+}
+
+export async function apiRequest<T>(path: string, init: RequestOptions = {}): Promise<T> {
+  let response = await send(path, init);
+
+  if (response.status === 401 && !init.skipRefresh) {
+    // Even when this tab's refresh is refused, another tab may have just rotated
+    // the session and updated the shared cookies, so retry once either way.
+    if (await refreshSession()) response = await send(path, init);
+  }
+
+  if (!response.ok) throw await toApiError(response);
+  if (response.status === 204) return undefined as T;
+  return (await response.json()) as T;
+}
+
+/* ---------- Authentication ---------- */
+
+export function login(email: string, password: string) {
+  return apiRequest<{ user: SessionUser }>("/auth/login", {
+    method: "POST",
+    body: JSON.stringify({ email, password }),
+    skipRefresh: true,
+  });
+}
+
+export function registerPatient(payload: PatientRegistration) {
+  return apiRequest<{ user: SessionUser }>("/auth/register-patient", {
+    method: "POST",
+    body: JSON.stringify(payload),
+    skipRefresh: true,
+  });
+}
+
+export function previewInvitation(token: string) {
+  return apiRequest<InvitationPreview>(`/auth/invitations/${encodeURIComponent(token)}`, {
+    skipRefresh: true,
+  });
+}
+
+export function acceptInvitation(payload: {
+  token: string;
+  firstName: string;
+  lastName: string;
+  password: string;
+}) {
+  return apiRequest<{ user: SessionUser }>("/auth/accept-invitation", {
+    method: "POST",
+    body: JSON.stringify(payload),
+    skipRefresh: true,
+  });
+}
+
+export function bootstrapOrganization(payload: {
+  organizationName: string;
+  organizationSlug: string;
+  email: string;
+  password: string;
+  bootstrapToken: string;
+}) {
+  return apiRequest<{ user: SessionUser }>("/auth/register-organization", {
+    method: "POST",
+    body: JSON.stringify(payload),
+    skipRefresh: true,
+  });
+}
+
+/** Returns null when there is no valid session. */
+export async function getCurrentUser(): Promise<CurrentUser | null> {
+  try {
+    return await apiRequest<CurrentUser>("/auth/me");
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 401) return null;
+    throw error;
+  }
+}
+
+export async function logout(): Promise<void> {
+  try {
+    await send("/auth/logout", { method: "POST", skipRefresh: true });
+  } catch {
+    // The server clears cookies when reachable; the UI signs out regardless.
+  }
+}
+
+/* ---------- Patients ---------- */
+
+export function listPatientsFromApi(): Promise<ApiPatientRecord[]> {
+  return apiRequest<ApiPatientRecord[]>("/patients");
+}
+
+export function getPatientFromApi(id: string): Promise<ApiPatientRecord> {
+  return apiRequest<ApiPatientRecord>(`/patients/${encodeURIComponent(id)}`);
+}
+
+export function createPatientInApi(payload: PatientPayload): Promise<ApiPatientRecord> {
+  return apiRequest<ApiPatientRecord>("/patients", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updatePatientInApi(
+  id: string,
+  payload: Partial<PatientPayload>,
+): Promise<ApiPatientRecord> {
+  return apiRequest<ApiPatientRecord>(`/patients/${encodeURIComponent(id)}`, {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+}
+
+/* ---------- Notifications ---------- */
+
+export type AppNotification = {
+  id: string;
+  type: string;
+  title: string;
+  body: string | null;
+  link: string | null;
+  readAt: string | null;
+  createdAt: string;
+};
+
+export function listNotifications(limit = 15): Promise<AppNotification[]> {
+  return apiRequest<AppNotification[]>(`/notifications?limit=${limit}`);
+}
+
+export function getUnreadNotificationCount(): Promise<{ count: number }> {
+  return apiRequest<{ count: number }>("/notifications/unread-count");
+}
+
+export function markNotificationRead(id: string): Promise<{ success: boolean }> {
+  return apiRequest(`/notifications/${encodeURIComponent(id)}/read`, { method: "PATCH" });
+}
+
+export function markAllNotificationsRead(): Promise<{ updated: number }> {
+  return apiRequest("/notifications/read-all", { method: "POST" });
+}
+
+/* ---------- Search ---------- */
+
+export type SearchResults = {
+  patients: Array<{
+    id: string;
+    firstName: string;
+    lastName: string;
+    dateOfBirth: string | null;
+    status: string;
+  }>;
+  providers: Array<{ id: string; fullName: string; specialty: string }>;
+};
+
+export function searchRecords(query: string, signal?: AbortSignal): Promise<SearchResults> {
+  return apiRequest<SearchResults>(`/search?q=${encodeURIComponent(query)}`, { signal });
+}
+
+/* ---------- My account ---------- */
+
+export type EligibilityStatus =
+  | "NOT_CHECKED"
+  | "PENDING"
+  | "VERIFIED_ACTIVE"
+  | "INACTIVE"
+  | "INFORMATION_REQUIRED"
+  | "FAILED"
+  | "MANUAL_REVIEW";
+
+export type LicenseVerification = "NOT_VERIFIED" | "PENDING" | "VERIFIED" | "EXPIRED" | "FAILED";
+
+export type MyProfile = {
+  account: {
+    id: string;
+    email: string;
+    role: ApiRole;
+    firstName: string | null;
+    lastName: string | null;
+    phone: string | null;
+    jobTitle: string | null;
+    avatarUrl: string | null;
+    emailVerifiedAt: string | null;
+    lastLoginAt: string | null;
+    passwordChangedAt: string | null;
+    createdAt: string;
+    organization: { name: string; slug: string; timezone: string };
+  };
+  permissions: string[];
+  patient: null | {
+    id: string;
+    firstName: string;
+    lastName: string;
+    dateOfBirth: string | null;
+    sex: string | null;
+    email: string | null;
+    phone: string | null;
+    address: string | null;
+    city: string | null;
+    region: string | null;
+    postalCode: string | null;
+    emergencyContactName: string | null;
+    emergencyContactRelationship: string | null;
+    emergencyContactPhone: string | null;
+    allergies: string | null;
+    medications: string | null;
+    medicalHistory: string | null;
+    policies: Array<{
+      id: string;
+      payerName: string;
+      planName: string | null;
+      memberId: string | null;
+      groupNumber: string | null;
+      policyHolder: string | null;
+      relationship: string | null;
+      effectiveFrom: string | null;
+      effectiveTo: string | null;
+      isPrimary: boolean;
+      eligibilityStatus: EligibilityStatus;
+      eligibilityChecks: Array<{ checkedAt: string; status: EligibilityStatus; source: string }>;
+    }>;
+  };
+  provider: null | {
+    id: string;
+    fullName: string;
+    npi: string | null;
+    specialty: string;
+    qualifications: string | null;
+    licenseNumber: string | null;
+    licenseState: string | null;
+    licenseVerification: LicenseVerification;
+    availability: string;
+  };
+};
+
+export type ProfilePatch = {
+  firstName?: string;
+  lastName?: string;
+  phone?: string;
+  jobTitle?: string;
+  patient?: Partial<Record<
+    | "phone" | "address" | "city" | "region" | "postalCode"
+    | "emergencyContactName" | "emergencyContactRelationship" | "emergencyContactPhone",
+    string
+  >>;
+  provider?: Partial<Record<"specialty" | "qualifications" | "licenseNumber" | "licenseState", string>>;
+};
+
+export type ActiveSession = {
+  id: string;
+  createdAt: string;
+  lastUsedAt: string;
+  ipAddress: string | null;
+  userAgent: string | null;
+  expiresAt: string;
+  current: boolean;
+};
+
+export function getMyProfile(): Promise<MyProfile> {
+  return apiRequest<MyProfile>("/me/profile");
+}
+
+export function updateMyProfile(patch: ProfilePatch): Promise<MyProfile> {
+  return apiRequest<MyProfile>("/me/profile", { method: "PATCH", body: JSON.stringify(patch) });
+}
+
+export function uploadAvatar(file: File): Promise<{ avatarUrl: string }> {
+  const form = new FormData();
+  form.append("file", file);
+  return apiRequest<{ avatarUrl: string }>("/me/avatar", { method: "POST", body: form });
+}
+
+export function removeAvatar(): Promise<{ avatarUrl: null }> {
+  return apiRequest<{ avatarUrl: null }>("/me/avatar", { method: "DELETE" });
+}
+
+export function changePassword(currentPassword: string, newPassword: string) {
+  return apiRequest<{ success: boolean; otherSessionsRevoked: number }>("/me/password", {
+    method: "POST",
+    body: JSON.stringify({ currentPassword, newPassword }),
+  });
+}
+
+export function listMySessions(): Promise<ActiveSession[]> {
+  return apiRequest<ActiveSession[]>("/me/sessions");
+}
+
+export function revokeMySession(id: string): Promise<{ success: boolean; current: boolean }> {
+  return apiRequest(`/me/sessions/${encodeURIComponent(id)}`, { method: "DELETE" });
+}
+
+export function revokeOtherSessions(): Promise<{ revoked: number }> {
+  return apiRequest("/me/sessions/revoke-others", { method: "POST" });
+}
+
+export function updatePreferences(patch: PreferencesPatch): Promise<Preferences> {
+  return apiRequest<Preferences>("/me/preferences", { method: "PATCH", body: JSON.stringify(patch) });
+}
+
+/* ---------- Organization ---------- */
+
+export type OrganizationSettings = {
+  id: string;
+  name: string;
+  slug: string;
+  status: string;
+  timezone: string;
+  allowPatientSelfRegistration: boolean;
+  contactEmail: string | null;
+  phone: string | null;
+  streetAddress: string | null;
+  city: string | null;
+  region: string | null;
+  postalCode: string | null;
+  currency: string;
+  claimPrefix: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type OrganizationPatch = Partial<
+  Omit<OrganizationSettings, "id" | "slug" | "status" | "createdAt" | "updatedAt">
+>;
+
+export function getOrganization(): Promise<OrganizationSettings> {
+  return apiRequest<OrganizationSettings>("/organization");
+}
+
+export function updateOrganization(patch: OrganizationPatch): Promise<OrganizationSettings> {
+  return apiRequest<OrganizationSettings>("/organization", { method: "PATCH", body: JSON.stringify(patch) });
+}
+
+/* ---------- Providers ---------- */
+
+export type TimeWindow = { start: string; end: string };
+export type Weekday = "monday" | "tuesday" | "wednesday" | "thursday" | "friday" | "saturday" | "sunday";
+export type WeeklySchedule = Record<Weekday, TimeWindow[]>;
+export type DateOverride = { unavailable: true } | { unavailable: false; slots: TimeWindow[] };
+export type ProviderAvailability = "AVAILABLE" | "UNAVAILABLE" | "ON_LEAVE";
+
+export type Provider = {
+  id: string;
+  fullName: string;
+  specialty: string;
+  npi: string | null;
+  email: string | null;
+  phone: string | null;
+  availability: ProviderAvailability;
+  defaultVisitMinutes: number;
+  location: string | null;
+  qualifications: string | null;
+  licenseNumber: string | null;
+  licenseState: string | null;
+  licenseVerification: LicenseVerification;
+  licenseVerifiedAt: string | null;
+  weeklySchedule: WeeklySchedule;
+  dateOverrides: Record<string, DateOverride>;
+  createdAt: string;
+  updatedAt: string;
+  user: { id: string; email: string; firstName: string | null; lastName: string | null; status: string } | null;
+};
+
+export type ProviderInput = Partial<{
+  fullName: string;
+  specialty: string;
+  npi: string;
+  email: string;
+  phone: string;
+  availability: ProviderAvailability;
+  defaultVisitMinutes: number;
+  location: string;
+  qualifications: string;
+  licenseNumber: string;
+  licenseState: string;
+}>;
+
+export type BookableProvider = { id: string; fullName: string; specialty: string; defaultVisitMinutes: number; location: string | null };
+
+export type Availability = {
+  date: string;
+  timeZone: string;
+  windows: TimeWindow[];
+  slots: Array<{ startsAt: string; endsAt: string; time: string }>;
+  unavailableReason: string | null;
+};
+
+export const listProviders = () => apiRequest<Provider[]>("/providers");
+export const listBookableProviders = () => apiRequest<BookableProvider[]>("/providers/bookable");
+export const createProvider = (input: ProviderInput) =>
+  apiRequest<Provider>("/providers", { method: "POST", body: JSON.stringify(input) });
+export const updateProvider = (id: string, input: ProviderInput) =>
+  apiRequest<Provider>(`/providers/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(input) });
+export const updateProviderSchedule = (
+  id: string,
+  input: { weeklySchedule?: WeeklySchedule; dateOverrides?: Record<string, DateOverride> },
+) => apiRequest<Provider>(`/providers/${encodeURIComponent(id)}/schedule`, { method: "PUT", body: JSON.stringify(input) });
+export const linkProviderUser = (id: string, userId: string | null) =>
+  apiRequest<Provider>(`/providers/${encodeURIComponent(id)}/user`, { method: "PUT", body: JSON.stringify({ userId }) });
+export const setProviderLicenseVerification = (id: string, status: LicenseVerification) =>
+  apiRequest<Provider>(`/providers/${encodeURIComponent(id)}/license-verification`, { method: "PUT", body: JSON.stringify({ status }) });
+export const getProviderAvailability = (id: string, date: string) =>
+  apiRequest<Availability>(`/providers/${encodeURIComponent(id)}/availability?date=${date}`);
+
+/* ---------- Appointments ---------- */
+
+export type AppointmentStatus =
+  | "SCHEDULED"
+  | "CONFIRMED"
+  | "CHECKED_IN"
+  | "IN_PROGRESS"
+  | "COMPLETED"
+  | "CANCELLED"
+  | "NO_SHOW";
+
+export type VisitType = "NEW_PATIENT" | "FOLLOW_UP" | "ANNUAL_WELLNESS" | "SICK_VISIT" | "PROCEDURE" | "TELEHEALTH";
+
+export type Appointment = {
+  id: string;
+  startsAt: string;
+  endsAt: string;
+  visitType: VisitType;
+  reason: string | null;
+  status: AppointmentStatus;
+  location: string | null;
+  bookedVia: "STAFF" | "PORTAL";
+  confirmedAt: string | null;
+  checkedInAt: string | null;
+  startedAt: string | null;
+  completedAt: string | null;
+  cancelledAt: string | null;
+  cancellationReason: string | null;
+  createdAt: string;
+  patient: { id: string; firstName: string; lastName: string; dateOfBirth: string | null; phone?: string | null; hasPortalAccount?: boolean };
+  provider: { id: string; fullName: string; specialty: string };
+  allowedTransitions: AppointmentStatus[];
+  canReschedule: boolean;
+};
+
+export type AppointmentInput = {
+  patientId?: string;
+  providerId: string;
+  startsAt: string;
+  endsAt?: string;
+  visitType: VisitType;
+  reason?: string;
+  location?: string;
+  overrideWorkingHours?: boolean;
+};
+
+export function listAppointments(query: { from?: string; to?: string; providerId?: string; patientId?: string; status?: AppointmentStatus[] } = {}) {
+  const params = new URLSearchParams();
+  if (query.from) params.set("from", query.from);
+  if (query.to) params.set("to", query.to);
+  if (query.providerId) params.set("providerId", query.providerId);
+  if (query.patientId) params.set("patientId", query.patientId);
+  if (query.status?.length) params.set("status", query.status.join(","));
+  const search = params.toString();
+  return apiRequest<Appointment[]>(`/appointments${search ? `?${search}` : ""}`);
+}
+
+export const createAppointment = (input: AppointmentInput) =>
+  apiRequest<Appointment>("/appointments", { method: "POST", body: JSON.stringify(input) });
+export const updateAppointment = (id: string, input: Partial<AppointmentInput>) =>
+  apiRequest<Appointment>(`/appointments/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(input) });
+export const changeAppointmentStatus = (id: string, status: AppointmentStatus, reason?: string) =>
+  apiRequest<Appointment>(`/appointments/${encodeURIComponent(id)}/status`, { method: "POST", body: JSON.stringify({ status, reason }) });
+
+/* ---------- Users & invitations ---------- */
+
+export type OrgUser = {
+  id: string;
+  email: string;
+  role: ApiRole;
+  status: "ACTIVE" | "INACTIVE" | "INVITED";
+  firstName: string | null;
+  lastName: string | null;
+  jobTitle: string | null;
+  avatarUrl: string | null;
+  lastLoginAt: string | null;
+  createdAt: string;
+  locked: boolean;
+  isSelf: boolean;
+  providerProfile: { id: string; fullName: string } | null;
+  patientProfile: { id: string } | null;
+};
+
+export type Invitation = {
+  id: string;
+  email: string;
+  role: ApiRole;
+  firstName: string | null;
+  lastName: string | null;
+  patientId: string | null;
+  providerId: string | null;
+  expiresAt: string;
+  createdAt: string;
+  invitedBy: { email: string; firstName: string | null; lastName: string | null };
+};
+
+export const listUsers = () => apiRequest<OrgUser[]>("/users");
+export const updateUser = (id: string, input: { role?: ApiRole; status?: "ACTIVE" | "INACTIVE" }) =>
+  apiRequest<OrgUser>(`/users/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(input) });
+export const listInvitations = () => apiRequest<Invitation[]>("/invitations");
+export const createInvitation = (input: { email: string; role: ApiRole; firstName?: string; lastName?: string; patientId?: string; providerId?: string }) =>
+  apiRequest<{ invitation: Invitation; acceptPath: string; delivery: "MANUAL" }>("/invitations", { method: "POST", body: JSON.stringify(input) });
+export const revokeInvitation = (id: string) =>
+  apiRequest<{ success: boolean }>(`/invitations/${encodeURIComponent(id)}`, { method: "DELETE" });
+
+/* ---------- Audit ---------- */
+
+export type AuditEvent = {
+  id: string;
+  action: string;
+  entityType: string;
+  entityId: string | null;
+  details: Record<string, unknown> | null;
+  ipAddress: string | null;
+  createdAt: string;
+  actor: { id: string; email: string; firstName: string | null; lastName: string | null; role: ApiRole } | null;
+};
+
+export function listAuditEvents(query: { action?: string; cursor?: string; from?: string; to?: string; limit?: number } = {}) {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(query)) if (value !== undefined && value !== "") params.set(key, String(value));
+  return apiRequest<{ items: AuditEvent[]; nextCursor: string | null; actions: string[] }>(`/audit-events?${params}`);
+}
+
+/* ---------- Dashboard ---------- */
+
+export type ScheduleRow = {
+  id: string;
+  startsAt: string;
+  endsAt: string;
+  status: AppointmentStatus;
+  visitType: VisitType;
+  reason: string | null;
+  checkedInAt: string | null;
+  patient: { id: string; firstName: string; lastName: string; dateOfBirth: string | null };
+  provider: { id: string; fullName: string };
+};
+
+type SummaryBase = { timeZone: string; today: string; generatedAt: string };
+
+export type AdminSummary = SummaryBase & {
+  role: "ADMIN";
+  users: { activeByRole: Partial<Record<ApiRole, number>>; inactive: number; pendingInvitations: number };
+  patients: { active: number; newLast7Days: number; withPortalAccount: number };
+  providers: { total: number; licenseNotVerified: number; notLinkedToAccount: number };
+  appointments: { todayByStatus: Partial<Record<AppointmentStatus, number>>; upcomingNext7Days: number };
+  security: { failedSignInsLast24h: number };
+  recentActivity: Array<{ id: string; action: string; entityType: string; createdAt: string; actor: { email: string; firstName: string | null; lastName: string | null } | null }>;
+};
+
+export type ReceptionSummary = SummaryBase & {
+  role: "RECEPTIONIST";
+  today: { schedule: ScheduleRow[]; byStatus: Partial<Record<AppointmentStatus, number>> };
+  missingInformation: { count: number; patients: Array<{ id: string; firstName: string; lastName: string; missing: string[] }> };
+  recentOnlineRegistrations: Array<{ id: string; firstName: string; lastName: string; createdAt: string; hasInsurance: boolean }>;
+  insuranceVerification: Partial<Record<EligibilityStatus, number>>;
+};
+
+export type DoctorSummary = SummaryBase & {
+  role: "DOCTOR";
+  provider: { id: string; fullName: string; specialty: string; licenseVerification: LicenseVerification } | null;
+  today?: { schedule: ScheduleRow[]; waiting: ScheduleRow[]; inProgress: ScheduleRow[]; completed: number };
+  nextAppointment?: ScheduleRow | null;
+  upcomingNext7Days?: number;
+  patientsSeenLast30Days?: number;
+};
+
+export type BillingSummary = SummaryBase & {
+  role: "BILLING_SPECIALIST";
+  completedVisitsLast30Days: number;
+  claimsByStatus: Record<string, number>;
+  openDenials: number;
+  patientsWithoutInsurance: number;
+};
+
+export type PatientSummary = SummaryBase & {
+  role: "PATIENT";
+  patient: { id: string } | null;
+  upcoming?: Array<{ id: string; startsAt: string; endsAt: string; status: AppointmentStatus; visitType: VisitType; location: string | null; provider: { fullName: string; specialty: string } }>;
+  lastVisit?: { startsAt: string; provider: { fullName: string } } | null;
+  insurance?: { payerName: string; eligibilityStatus: EligibilityStatus } | null;
+  profileChecklist?: Array<{ key: string; label: string; done: boolean }>;
+  unreadNotifications?: number;
+};
+
+export type DashboardSummary = AdminSummary | ReceptionSummary | DoctorSummary | BillingSummary | PatientSummary;
+
+export const getDashboardSummary = <T extends DashboardSummary>() => apiRequest<T>("/dashboard/summary");

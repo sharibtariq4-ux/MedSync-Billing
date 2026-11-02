@@ -1,0 +1,365 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { Check, Copy, UserPlus } from "lucide-react";
+import Alert from "../../../components/ui/Alert";
+import Avatar from "../../../components/ui/Avatar";
+import Button from "../../../components/ui/Button";
+import Dialog from "../../../components/ui/Dialog";
+import Spinner from "../../../components/ui/Spinner";
+import StatusBadge from "../../../components/ui/StatusBadge";
+import TextField, { fieldControlClass, inlineFieldClass } from "../../../components/ui/TextField";
+import {
+  createInvitation,
+  listInvitations,
+  listProviders,
+  listUsers,
+  revokeInvitation,
+  updateUser,
+  type Invitation,
+  type OrgUser,
+  type Provider,
+} from "../../../lib/api-client";
+import { formatDate, formatDateTime, personName } from "../../../lib/labels";
+import { ROLE_LABELS, type ApiRole } from "../../../lib/roles";
+import AdminSectionPage from "../AdminSectionPage";
+
+const STAFF_ROLES: ApiRole[] = ["ADMIN", "DOCTOR", "RECEPTIONIST", "BILLING_SPECIALIST"];
+
+export default function UsersPage() {
+  const [users, setUsers] = useState<OrgUser[] | null>(null);
+  const [invitations, setInvitations] = useState<Invitation[]>([]);
+  const [providers, setProviders] = useState<Provider[]>([]);
+  const [error, setError] = useState("");
+  const [tab, setTab] = useState<"users" | "invitations">("users");
+  const [search, setSearch] = useState("");
+  const [roleFilter, setRoleFilter] = useState<ApiRole | "">("");
+  const [statusFilter, setStatusFilter] = useState<"" | "ACTIVE" | "INACTIVE">("");
+  const [inviting, setInviting] = useState(false);
+  const [issuedLink, setIssuedLink] = useState<{ email: string; url: string } | null>(null);
+  const [notice, setNotice] = useState("");
+  const [rowError, setRowError] = useState<{ id: string; message: string } | null>(null);
+  const [confirm, setConfirm] = useState<{ user: OrgUser; status: "ACTIVE" | "INACTIVE" } | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    Promise.all([listUsers(), listInvitations(), listProviders()])
+      .then(([userList, invitationList, providerList]) => {
+        if (cancelled) return;
+        setUsers(userList);
+        setInvitations(invitationList);
+        setProviders(providerList);
+      })
+      .catch((loadError: unknown) => {
+        if (!cancelled) setError(loadError instanceof Error ? loadError.message : "Users could not be loaded.");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const filtered = useMemo(() => {
+    const term = search.trim().toLowerCase();
+    return (users ?? []).filter((user) =>
+      (!roleFilter || user.role === roleFilter) &&
+      (!statusFilter || user.status === statusFilter) &&
+      (!term || `${personName(user)} ${user.email}`.toLowerCase().includes(term)),
+    );
+  }, [users, search, roleFilter, statusFilter]);
+
+  async function change(user: OrgUser, input: { role?: ApiRole; status?: "ACTIVE" | "INACTIVE" }, message: string) {
+    setRowError(null);
+    try {
+      const updated = await updateUser(user.id, input);
+      setUsers((current) => current?.map((item) => (item.id === updated.id ? updated : item)) ?? null);
+      setNotice(message);
+    } catch (changeError) {
+      setRowError({ id: user.id, message: changeError instanceof Error ? changeError.message : "That change could not be saved." });
+    }
+  }
+
+  const counts = useMemo(() => {
+    const active = (users ?? []).filter((user) => user.status === "ACTIVE");
+    return { active: active.length, staff: active.filter((user) => user.role !== "PATIENT").length, patients: active.filter((user) => user.role === "PATIENT").length };
+  }, [users]);
+
+  return (
+    <AdminSectionPage
+      title="User Management"
+      description="Invite staff, assign roles and control access. Every change is recorded in the audit log."
+    >
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+        <div role="tablist" aria-label="User management" className="inline-flex rounded-xl border border-line bg-surface p-1">
+          {([["users", `Users (${users?.length ?? "…"})`], ["invitations", `Pending invitations (${invitations.length})`]] as const).map(([key, label]) => (
+            <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => setTab(key)}
+              className={`rounded-lg px-3 py-1.5 text-sm font-medium transition ${tab === key ? "bg-navy text-white" : "text-ink-muted hover:text-ink"}`}>
+              {label}
+            </button>
+          ))}
+        </div>
+        <Button icon={<UserPlus className="size-4" aria-hidden="true" />} onClick={() => setInviting(true)}>Invite staff member</Button>
+      </div>
+
+      {notice && <div className="mb-4"><Alert tone="success">{notice}</Alert></div>}
+      {error && <Alert tone="error">{error}</Alert>}
+      {!users && !error && <p role="status" className="flex items-center gap-2 text-sm text-ink-muted"><Spinner size="sm" /> Loading users…</p>}
+
+      {users && tab === "users" && (
+        <section className="rounded-2xl border border-line bg-surface shadow-[var(--medsync-shadow)]">
+          <div className="flex flex-col gap-3 border-b border-line p-4 md:flex-row md:items-center">
+            <p className="text-sm text-ink-muted md:mr-auto">
+              <strong className="text-ink">{counts.active}</strong> active · {counts.staff} staff · {counts.patients} patient portal accounts
+            </p>
+            <input aria-label="Search users" className={`${inlineFieldClass} w-full py-2 md:w-60`} placeholder="Search name or email…" value={search} onChange={(e) => setSearch(e.target.value)} />
+            <select aria-label="Role" className={`${inlineFieldClass} w-auto py-2`} value={roleFilter} onChange={(e) => setRoleFilter(e.target.value as ApiRole | "")}>
+              <option value="">All roles</option>
+              {(Object.keys(ROLE_LABELS) as ApiRole[]).map((role) => <option key={role} value={role}>{ROLE_LABELS[role]}</option>)}
+            </select>
+            <select aria-label="Status" className={`${inlineFieldClass} w-auto py-2`} value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as "" | "ACTIVE" | "INACTIVE")}>
+              <option value="">Any status</option>
+              <option value="ACTIVE">Active</option>
+              <option value="INACTIVE">Deactivated</option>
+            </select>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[880px] text-left text-sm">
+              <thead className="text-xs font-semibold uppercase tracking-wider text-ink-muted">
+                <tr className="border-b border-line">
+                  <th scope="col" className="px-4 py-3">User</th>
+                  <th scope="col" className="px-4 py-3">Role</th>
+                  <th scope="col" className="px-4 py-3">Status</th>
+                  <th scope="col" className="px-4 py-3">Last sign-in</th>
+                  <th scope="col" className="px-4 py-3 text-right">Access</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-line">
+                {filtered.map((user) => (
+                  <tr key={user.id} className={user.status === "INACTIVE" ? "opacity-70" : ""}>
+                    <td className="px-4 py-3">
+                      <div className="flex items-center gap-3">
+                        <Avatar name={personName(user)} src={user.avatarUrl} size={34} />
+                        <div className="min-w-0">
+                          <p className="truncate font-semibold text-ink">{personName(user)}{user.isSelf && <span className="ml-1.5 text-xs font-normal text-ink-muted">(you)</span>}</p>
+                          <p className="truncate text-xs text-ink-muted">{user.email}{user.providerProfile ? ` · ${user.providerProfile.fullName}` : ""}</p>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="px-4 py-3">
+                      {user.role === "PATIENT" || user.isSelf ? (
+                        <span className="text-ink">{ROLE_LABELS[user.role]}</span>
+                      ) : (
+                        <select aria-label={`Role for ${personName(user)}`} className={`${inlineFieldClass} w-auto py-1.5`} value={user.role}
+                          onChange={(e) => void change(user, { role: e.target.value as ApiRole }, `${personName(user)} is now ${ROLE_LABELS[e.target.value as ApiRole]}. They were signed out so new permissions apply.`)}>
+                          {STAFF_ROLES.map((role) => <option key={role} value={role}>{ROLE_LABELS[role]}</option>)}
+                        </select>
+                      )}
+                    </td>
+                    <td className="px-4 py-3">
+                      {user.status === "INACTIVE" ? <StatusBadge tone="neutral">Deactivated</StatusBadge>
+                        : user.locked ? <StatusBadge tone="warning">Temporarily locked</StatusBadge>
+                          : <StatusBadge tone="success">Active</StatusBadge>}
+                    </td>
+                    <td className="px-4 py-3 text-ink-muted">{user.lastLoginAt ? formatDateTime(user.lastLoginAt) : "Never"}</td>
+                    <td className="px-4 py-3 text-right">
+                      {!user.isSelf && (
+                        user.status === "ACTIVE"
+                          ? <Button size="sm" variant="ghost" className="text-red-600" onClick={() => setConfirm({ user, status: "INACTIVE" })}>Deactivate</Button>
+                          : <Button size="sm" variant="secondary" onClick={() => setConfirm({ user, status: "ACTIVE" })}>Reactivate</Button>
+                      )}
+                      {user.locked && user.status === "ACTIVE" && !user.isSelf && (
+                        <Button size="sm" variant="ghost" onClick={() => void change(user, { status: "ACTIVE" }, `Sign-in lock cleared for ${personName(user)}.`)}>Unlock</Button>
+                      )}
+                      {rowError?.id === user.id && <p role="alert" className="mt-1 text-xs font-medium text-red-600">{rowError.message}</p>}
+                    </td>
+                  </tr>
+                ))}
+                {!filtered.length && (
+                  <tr><td colSpan={5} className="px-4 py-10 text-center text-sm text-ink-muted">No users match these filters.</td></tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
+      {users && tab === "invitations" && (
+        <section className="rounded-2xl border border-line bg-surface p-4 shadow-[var(--medsync-shadow)]">
+          {!invitations.length ? (
+            <p className="py-8 text-center text-sm text-ink-muted">No pending invitations. Invite staff with the button above; patients are invited from their patient record.</p>
+          ) : (
+            <ul className="divide-y divide-line">
+              {invitations.map((invitation) => (
+                <li key={invitation.id} className="flex flex-wrap items-center gap-3 py-3">
+                  <div className="min-w-0 flex-1">
+                    <p className="font-semibold text-ink">{invitation.email}</p>
+                    <p className="text-xs text-ink-muted">
+                      {ROLE_LABELS[invitation.role]} · invited by {personName(invitation.invitedBy)} on {formatDate(invitation.createdAt)} · expires {formatDate(invitation.expiresAt)}
+                    </p>
+                  </div>
+                  <Button size="sm" variant="ghost" className="text-red-600" onClick={() => {
+                    void revokeInvitation(invitation.id)
+                      .then(() => {
+                        setInvitations((current) => current.filter((item) => item.id !== invitation.id));
+                        setNotice(`Invitation for ${invitation.email} revoked. Its link no longer works.`);
+                      })
+                      .catch((revokeError: unknown) => setError(revokeError instanceof Error ? revokeError.message : "Could not revoke the invitation."));
+                  }}>
+                    Revoke
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <p className="mt-3 border-t border-line pt-3 text-xs text-ink-muted">
+            For security, invitation links are shown only once, when created. To resend, create a new invitation; the old link stops working.
+          </p>
+        </section>
+      )}
+
+      {inviting && (
+        <InviteDialog
+          providers={providers.filter((provider) => !provider.user)}
+          onClose={() => setInviting(false)}
+          onInvited={(invitation, url) => {
+            setInviting(false);
+            setInvitations((current) => [invitation, ...current.filter((item) => item.email !== invitation.email)]);
+            setIssuedLink({ email: invitation.email, url });
+          }}
+        />
+      )}
+      {issuedLink && <LinkDialog email={issuedLink.email} url={issuedLink.url} onClose={() => setIssuedLink(null)} />}
+
+      {confirm && (
+        <Dialog
+          open
+          size="sm"
+          onClose={() => setConfirm(null)}
+          title={confirm.status === "INACTIVE" ? `Deactivate ${personName(confirm.user)}?` : `Reactivate ${personName(confirm.user)}?`}
+          footer={
+            <>
+              <Button variant="ghost" onClick={() => setConfirm(null)}>Cancel</Button>
+              <Button
+                variant={confirm.status === "INACTIVE" ? "danger" : "primary"}
+                onClick={() => {
+                  const { user, status } = confirm;
+                  setConfirm(null);
+                  void change(user, { status }, status === "INACTIVE" ? `${personName(user)} was deactivated and signed out everywhere.` : `${personName(user)} can sign in again.`);
+                }}
+              >
+                {confirm.status === "INACTIVE" ? "Deactivate" : "Reactivate"}
+              </Button>
+            </>
+          }
+        >
+          <p className="text-sm leading-6 text-ink-muted">
+            {confirm.status === "INACTIVE"
+              ? "They'll be signed out on every device immediately and won't be able to sign in. Their records and history are kept."
+              : "They'll be able to sign in again with their existing password. Any sign-in lock is cleared."}
+          </p>
+        </Dialog>
+      )}
+    </AdminSectionPage>
+  );
+}
+
+function InviteDialog({
+  providers,
+  onClose,
+  onInvited,
+}: {
+  providers: Provider[];
+  onClose: () => void;
+  onInvited: (invitation: Invitation, url: string) => void;
+}) {
+  const [email, setEmail] = useState("");
+  const [role, setRole] = useState<ApiRole>("RECEPTIONIST");
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
+  const [providerId, setProviderId] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  async function submit() {
+    setError("");
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) return setError("Enter a valid email address.");
+    setSaving(true);
+    try {
+      const result = await createInvitation({
+        email: email.trim().toLowerCase(),
+        role,
+        firstName: firstName.trim() || undefined,
+        lastName: lastName.trim() || undefined,
+        providerId: role === "DOCTOR" && providerId ? providerId : undefined,
+      });
+      onInvited(result.invitation, `${window.location.origin}${result.acceptPath}`);
+    } catch (inviteError) {
+      setError(inviteError instanceof Error ? inviteError.message : "The invitation could not be created.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title="Invite a staff member"
+      description="They'll set their own password. Invitations expire after 7 days."
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose} disabled={saving}>Cancel</Button>
+          <Button onClick={() => void submit()} loading={saving} loadingLabel="Creating…">Create invitation</Button>
+        </>
+      }
+    >
+      <div className="grid gap-5 sm:grid-cols-2">
+        <TextField className="sm:col-span-2" label="Work email" type="email" data-autofocus maxLength={254} value={email} onChange={(e) => setEmail(e.target.value)} required />
+        <TextField label="First name" maxLength={80} value={firstName} onChange={(e) => setFirstName(e.target.value)} />
+        <TextField label="Last name" maxLength={80} value={lastName} onChange={(e) => setLastName(e.target.value)} />
+        <div>
+          <label htmlFor="invite-role" className="mb-1.5 block text-sm font-semibold text-ink">Role</label>
+          <select id="invite-role" className={fieldControlClass} value={role} onChange={(e) => setRole(e.target.value as ApiRole)}>
+            {STAFF_ROLES.map((option) => <option key={option} value={option}>{ROLE_LABELS[option]}</option>)}
+          </select>
+        </div>
+        {role === "DOCTOR" && (
+          <div>
+            <label htmlFor="invite-provider" className="mb-1.5 block text-sm font-semibold text-ink">Provider record (optional)</label>
+            <select id="invite-provider" className={fieldControlClass} value={providerId} onChange={(e) => setProviderId(e.target.value)}>
+              <option value="">Link later</option>
+              {providers.map((provider) => <option key={provider.id} value={provider.id}>{provider.fullName}</option>)}
+            </select>
+          </div>
+        )}
+      </div>
+      {role === "ADMIN" && <div className="mt-4"><Alert tone="warning">Administrators can manage users, roles and organization settings.</Alert></div>}
+      {error && <div className="mt-4"><Alert tone="error">{error}</Alert></div>}
+    </Dialog>
+  );
+}
+
+function LinkDialog({ email, url, onClose }: { email: string; url: string; onClose: () => void }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <Dialog open onClose={onClose} title="Invitation created" description={`Send this link to ${email}. It works once and expires in 7 days.`}
+      footer={<Button onClick={onClose}>Done</Button>}>
+      <div className="flex gap-2">
+        <input readOnly aria-label="Invitation link" className={`${fieldControlClass} font-mono text-xs`} value={url} onFocus={(e) => e.target.select()} />
+        <Button
+          variant="secondary"
+          icon={copied ? <Check className="size-4" aria-hidden="true" /> : <Copy className="size-4" aria-hidden="true" />}
+          onClick={() => {
+            void navigator.clipboard.writeText(url).then(() => setCopied(true)).catch(() => setCopied(false));
+          }}
+        >
+          {copied ? "Copied" : "Copy"}
+        </Button>
+      </div>
+      <div className="mt-4">
+        <Alert tone="info" title="Email delivery isn't connected yet">
+          Share the link through a secure channel. This is the only time it&apos;s shown; MedSync stores only a fingerprint of it.
+        </Alert>
+      </div>
+    </Dialog>
+  );
+}

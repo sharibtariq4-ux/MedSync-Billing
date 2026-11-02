@@ -1,0 +1,673 @@
+
+"use client";
+
+import Link from "next/link";
+import { useEffect, useMemo, useState } from "react";
+import { PageHeader } from "../components/WorkspacePage";
+import {
+  createPatientInApi,
+  listPatientsFromApi,
+  updatePatientInApi,
+  type ApiPatientRecord,
+  type PatientPayload,
+} from "../../lib/api-client";
+import { useAuth } from "../../lib/auth/AuthProvider";
+
+type Patient = {
+  id: string;
+  createdAt: string;
+  firstName: string;
+  lastName: string;
+  dateOfBirth: string;
+  sex: string;
+  phone: string;
+  email: string;
+  address: string;
+  city: string;
+  state: string;
+  zipCode: string;
+  status: "Active" | "Inactive";
+  insuranceCompany: string;
+  memberId: string;
+  groupNumber: string;
+  policyHolder: string;
+  policyHolderRelationship: string;
+  policyStartDate: string;
+  policyEndDate: string;
+  medicalHistory: string;
+  allergies: string;
+  medications: string;
+  emergencyContactName: string;
+  emergencyContactRelationship: string;
+  emergencyContactPhone: string;
+};
+
+function fromApiPatient(patient: ApiPatientRecord): Patient {
+  const policy = patient.policies[0];
+  return {
+    id: patient.id,
+    createdAt: patient.createdAt.slice(0, 10),
+    firstName: patient.firstName,
+    lastName: patient.lastName,
+    dateOfBirth: patient.dateOfBirth?.slice(0, 10) ?? "",
+    sex: patient.sex ?? "",
+    phone: patient.phone ?? "",
+    email: patient.email ?? "",
+    address: patient.address ?? "",
+    city: patient.city ?? "",
+    state: patient.region ?? "",
+    zipCode: patient.postalCode ?? "",
+    status: patient.status === "ACTIVE" ? "Active" : "Inactive",
+    insuranceCompany: policy?.payerName ?? "",
+    memberId: policy?.memberId ?? "",
+    groupNumber: policy?.groupNumber ?? "",
+    policyHolder: policy?.policyHolder ?? "",
+    policyHolderRelationship: policy?.relationship ?? "",
+    policyStartDate: policy?.effectiveFrom?.slice(0, 10) ?? "",
+    policyEndDate: policy?.effectiveTo?.slice(0, 10) ?? "",
+    medicalHistory: patient.medicalHistory ?? "",
+    allergies: patient.allergies ?? "",
+    medications: patient.medications ?? "",
+    emergencyContactName: patient.emergencyContactName ?? "",
+    emergencyContactRelationship: patient.emergencyContactRelationship ?? "",
+    emergencyContactPhone: patient.emergencyContactPhone ?? "",
+  };
+}
+
+function toApiPatient(patient: Omit<Patient, "id" | "createdAt">): PatientPayload {
+  const optional = (value: string) => value.trim() || undefined;
+  return {
+    firstName: patient.firstName.trim(),
+    lastName: patient.lastName.trim(),
+    dateOfBirth: optional(patient.dateOfBirth),
+    sex: optional(patient.sex),
+    status: patient.status === "Active" ? "ACTIVE" : "INACTIVE",
+    phone: optional(patient.phone),
+    email: optional(patient.email)?.toLowerCase(),
+    address: optional(patient.address),
+    city: optional(patient.city),
+    region: optional(patient.state),
+    postalCode: optional(patient.zipCode),
+    insuranceCompany: optional(patient.insuranceCompany),
+    memberId: optional(patient.memberId),
+    groupNumber: optional(patient.groupNumber),
+    policyHolder: optional(patient.policyHolder),
+    policyHolderRelationship: optional(patient.policyHolderRelationship),
+    policyStartDate: optional(patient.policyStartDate),
+    policyEndDate: optional(patient.policyEndDate),
+    emergencyContactName: optional(patient.emergencyContactName),
+    emergencyContactRelationship: optional(patient.emergencyContactRelationship),
+    emergencyContactPhone: optional(patient.emergencyContactPhone),
+    medicalHistory: optional(patient.medicalHistory),
+    allergies: optional(patient.allergies),
+    medications: optional(patient.medications),
+  };
+}
+
+const emptyPatient: Omit<Patient, "id" | "createdAt"> = {
+  firstName: "",
+  lastName: "",
+  dateOfBirth: "",
+  sex: "",
+  phone: "",
+  email: "",
+  address: "",
+  city: "",
+  state: "",
+  zipCode: "",
+  status: "Active",
+  insuranceCompany: "",
+  memberId: "",
+  groupNumber: "",
+  policyHolder: "",
+  policyHolderRelationship: "",
+  policyStartDate: "",
+  policyEndDate: "",
+  medicalHistory: "",
+  allergies: "",
+  medications: "",
+  emergencyContactName: "",
+  emergencyContactRelationship: "",
+  emergencyContactPhone: "",
+};
+
+const fieldClass =
+  "w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100";
+
+const labelClass = "mb-1 block text-sm font-medium text-gray-700";
+
+export default function PatientsPage() {
+  const { can } = useAuth();
+  const canManagePatients = can("patients.write");
+  // Clinical fields are only offered to roles the API lets write them.
+  const canEditClinical = can("clinical.write");
+  const [patients, setPatients] = useState<Patient[]>([]);
+  const [dataSource, setDataSource] = useState<"loading" | "api" | "error">("loading");
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("All");
+  const [showForm, setShowForm] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [form, setForm] = useState(emptyPatient);
+  const [error, setError] = useState("");
+  const [isSaving, setIsSaving] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    listPatientsFromApi()
+      .then((records) => {
+        if (cancelled) return;
+        setPatients(records.map(fromApiPatient));
+        setDataSource("api");
+      })
+      .catch((loadError: unknown) => {
+        if (cancelled) return;
+        setError(loadError instanceof Error ? loadError.message : "Could not load patients.");
+        setDataSource("error");
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const filteredPatients = useMemo(() => {
+    const term = search.trim().toLowerCase();
+
+    return patients.filter((patient) => {
+      const matchesSearch = [
+        patient.id,
+        patient.firstName,
+        patient.lastName,
+        patient.email,
+        patient.phone,
+        patient.insuranceCompany,
+        patient.memberId,
+      ].some((value) => value.toLowerCase().includes(term));
+
+      const matchesStatus =
+        statusFilter === "All" || patient.status === statusFilter;
+
+      return matchesSearch && matchesStatus;
+    });
+  }, [patients, search, statusFilter]);
+
+  function openCreateForm() {
+    setEditingId(null);
+    setForm({ ...emptyPatient });
+    setError("");
+    setShowForm(true);
+  }
+
+  function openEditForm(patient: Patient) {
+    setEditingId(patient.id);
+
+    const patientFields = {
+  firstName: patient.firstName,
+  lastName: patient.lastName,
+  dateOfBirth: patient.dateOfBirth,
+  sex: patient.sex,
+  phone: patient.phone,
+  email: patient.email,
+  address: patient.address,
+  city: patient.city,
+  state: patient.state,
+  zipCode: patient.zipCode,
+  status: patient.status,
+  insuranceCompany: patient.insuranceCompany,
+  memberId: patient.memberId,
+  groupNumber: patient.groupNumber,
+  policyHolder: patient.policyHolder,
+  policyHolderRelationship: patient.policyHolderRelationship,
+  policyStartDate: patient.policyStartDate,
+  policyEndDate: patient.policyEndDate,
+  medicalHistory: patient.medicalHistory,
+  allergies: patient.allergies,
+  medications: patient.medications,
+  emergencyContactName: patient.emergencyContactName,
+  emergencyContactRelationship: patient.emergencyContactRelationship,
+  emergencyContactPhone: patient.emergencyContactPhone,
+};
+
+    setForm(patientFields);
+    setError("");
+    setShowForm(true);
+  }
+
+  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError("");
+
+    const cleanedForm = {
+      ...form,
+      firstName: form.firstName.trim(),
+      lastName: form.lastName.trim(),
+      email: form.email.trim().toLowerCase(),
+    };
+
+    if (!cleanedForm.firstName || !cleanedForm.lastName) {
+      setError("First name and last name are required.");
+      return;
+    }
+
+    if (cleanedForm.dateOfBirth && cleanedForm.dateOfBirth > new Date().toISOString().slice(0, 10)) {
+      setError("Date of birth cannot be in the future.");
+      return;
+    }
+
+    if (cleanedForm.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanedForm.email)) {
+      setError("Enter a valid email address.");
+      return;
+    }
+
+    if (cleanedForm.policyStartDate && cleanedForm.policyEndDate &&
+      cleanedForm.policyEndDate < cleanedForm.policyStartDate) {
+      setError("Insurance end date cannot be before its start date.");
+      return;
+    }
+
+    setIsSaving(true);
+    try {
+      if (dataSource === "api") {
+        const payload = toApiPatient(cleanedForm);
+        const saved = editingId
+          ? await updatePatientInApi(editingId, payload)
+          : await createPatientInApi(payload);
+        const mapped = fromApiPatient(saved);
+        setPatients((current) => editingId
+          ? current.map((patient) => patient.id === editingId ? mapped : patient)
+          : [mapped, ...current]
+        );
+      }
+
+      setShowForm(false);
+    } catch (saveError) {
+      setError(saveError instanceof Error ? saveError.message : "Could not save this patient.");
+    } finally {
+      setIsSaving(false);
+    }
+  }
+
+  async function toggleStatus(patient: Patient) {
+    const nextStatus = patient.status === "Active" ? "Inactive" : "Active";
+
+    if (
+      nextStatus === "Inactive" &&
+      !window.confirm(
+        `Mark ${patient.firstName} ${patient.lastName} as inactive?`
+      )
+    ) {
+      return;
+    }
+
+    try {
+      if (dataSource === "api") {
+        const saved = await updatePatientInApi(patient.id, {
+          status: nextStatus === "Active" ? "ACTIVE" : "INACTIVE",
+        });
+        const mapped = fromApiPatient(saved);
+        setPatients((current) => current.map((item) => item.id === patient.id ? mapped : item));
+      }
+    } catch (saveError) {
+      setError(saveError instanceof Error ? saveError.message : "Could not update patient status.");
+    }
+  }
+
+  const activeCount = patients.filter((p) => p.status === "Active").length;
+
+  return (
+    <div className="text-gray-900">
+      <div className="space-y-6">
+        <PageHeader
+          title="Patients"
+          description="Patient demographics, insurance, and authorized medical information."
+          actions={canManagePatients && (
+              <button
+                onClick={openCreateForm}
+                disabled={dataSource === "loading" || dataSource === "error" || isSaving}
+                className="rounded-md bg-blue-700 px-4 py-2.5 text-sm font-medium text-white hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                + Add patient
+              </button>
+          )}
+        />
+
+        {dataSource === "loading" && (
+          <p role="status" className="rounded-lg border border-slate-200 bg-white p-4 text-sm text-slate-600">
+            Loading patients...
+          </p>
+        )}
+        {dataSource === "error" && (
+          <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+            <p>{error || "Patient records could not be loaded."}</p>
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="rounded-md border border-red-300 bg-white px-3 py-2 font-semibold text-red-800 hover:bg-red-100"
+            >
+              Retry
+            </button>
+          </div>
+        )}
+        {dataSource === "api" && !canManagePatients && (
+          <p className="rounded-lg border border-blue-100 bg-blue-50 p-4 text-sm text-blue-900">
+            Read-only patient access. Patient data returned by the server is limited to your role.
+          </p>
+        )}
+
+        <div className="grid gap-4 sm:grid-cols-3">
+          <SummaryCard label="Total patients" value={patients.length} />
+          <SummaryCard label="Active patients" value={activeCount} />
+          <SummaryCard label="Inactive patients" value={patients.length - activeCount} />
+        </div>
+
+        <section className="rounded-xl border border-gray-200 bg-white">
+          <div className="flex flex-col gap-3 border-b border-gray-200 p-4 sm:flex-row">
+            <input
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Search name, ID, email, phone, or insurance..."
+              className={`${fieldClass} flex-1`}
+              aria-label="Search patients"
+            />
+
+            <select
+              value={statusFilter}
+              onChange={(event) => setStatusFilter(event.target.value)}
+              className={`${fieldClass} sm:w-48 sm:flex-none`}
+              aria-label="Filter by status"
+            >
+              <option value="All">All statuses</option>
+              <option value="Active">Active</option>
+              <option value="Inactive">Inactive</option>
+            </select>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[850px] text-left text-sm">
+              <thead className="bg-gray-50 text-xs uppercase text-gray-500">
+                <tr>
+                  <th className="px-4 py-3">Patient</th>
+                  <th className="px-4 py-3">Contact</th>
+                  <th className="px-4 py-3">Insurance</th>
+                  <th className="px-4 py-3">Status</th>
+                  <th className="px-4 py-3">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-100">
+                {filteredPatients.map((patient) => (
+                  <tr key={patient.id} className="hover:bg-gray-50">
+                    <td className="px-4 py-4">
+                      <Link
+                        href={`/dashboard/patients/${patient.id}`}
+                        className="font-medium text-blue-700 hover:underline"
+                      >
+                        {patient.firstName} {patient.lastName}
+                      </Link>
+                      <div className="mt-1 text-xs text-gray-500">{patient.id}</div>
+                    </td>
+                    <td className="px-4 py-4">
+                      <div>{patient.email || "No email"}</div>
+                      <div className="mt-1 text-xs text-gray-500">
+                        {patient.phone || "No phone"}
+                      </div>
+                    </td>
+                    <td className="px-4 py-4">
+                      {patient.insuranceCompany || "Not recorded"}
+                      <div className="mt-1 text-xs text-gray-500">
+                        {patient.memberId || "No member ID"}
+                      </div>
+                    </td>
+                    <td className="px-4 py-4">
+                      <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${
+                        patient.status === "Active"
+                          ? "bg-green-100 text-green-800"
+                          : "bg-gray-100 text-gray-600"
+                      }`}>
+                        {patient.status}
+                      </span>
+                    </td>
+                    <td className="px-4 py-4">
+                      <div className="flex flex-wrap gap-3">
+                        <Link
+                          href={`/dashboard/patients/${patient.id}`}
+                          className="text-blue-700 hover:underline"
+                        >
+                          View
+                        </Link>
+                        {canManagePatients && (
+                          <>
+                            <button
+                              onClick={() => openEditForm(patient)}
+                              className="text-blue-700 hover:underline"
+                            >
+                              Edit
+                            </button>
+                            <button
+                              onClick={() => void toggleStatus(patient)}
+                              className="text-gray-600 hover:underline"
+                            >
+                              {patient.status === "Active" ? "Archive" : "Reactivate"}
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+                {filteredPatients.length === 0 && (
+                  <tr>
+                    <td colSpan={5} className="px-4 py-12 text-center text-gray-500">
+                      No patients match your search.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          <div className="border-t border-gray-200 px-4 py-3 text-xs text-gray-500">
+            Showing {filteredPatients.length} of {patients.length} patients.
+            {dataSource === "api" && " Records are provided by your organization's secure API."}
+          </div>
+        </section>
+      </div>
+
+      {showForm && (
+        <div className="fixed inset-0 z-50 overflow-y-auto bg-black/40 p-3 sm:p-6">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="patient-form-title"
+            className="mx-auto my-4 max-w-4xl rounded-xl bg-white shadow-xl"
+          >
+            <div className="flex items-center justify-between border-b border-gray-200 p-5">
+              <div>
+                <h2 id="patient-form-title" className="text-lg font-semibold">
+                  {editingId ? "Edit patient" : "Register patient"}
+                </h2>
+                <p className="mt-1 text-sm text-gray-500">
+                  Fields marked * are required.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowForm(false)}
+                className="rounded-md px-3 py-2 text-gray-500 hover:bg-gray-100"
+                aria-label="Close form"
+              >
+                ✕
+              </button>
+            </div>
+
+            <form onSubmit={handleSubmit} className="space-y-6 p-5">
+              <FormSection title="Demographics and contact">
+                <Field label="First name *">
+                  <input required maxLength={80} className={fieldClass} value={form.firstName}
+                    onChange={(e) => setForm({ ...form, firstName: e.target.value })} />
+                </Field>
+                <Field label="Last name *">
+                  <input required maxLength={80} className={fieldClass} value={form.lastName}
+                    onChange={(e) => setForm({ ...form, lastName: e.target.value })} />
+                </Field>
+                <Field label="Date of birth">
+                  <input type="date" max={new Date().toISOString().slice(0, 10)} className={fieldClass}
+                    value={form.dateOfBirth}
+                    onChange={(e) => setForm({ ...form, dateOfBirth: e.target.value })} />
+                </Field>
+                <Field label="Sex">
+                  <select className={fieldClass} value={form.sex}
+                    onChange={(e) => setForm({ ...form, sex: e.target.value })}>
+                    <option value="">Not specified</option>
+                    <option value="Female">Female</option>
+                    <option value="Male">Male</option>
+                    <option value="Intersex">Intersex</option>
+                    <option value="Prefer not to say">Prefer not to say</option>
+                  </select>
+                </Field>
+                <Field label="Phone">
+                  <input type="tel" maxLength={30} className={fieldClass} value={form.phone}
+                    onChange={(e) => setForm({ ...form, phone: e.target.value })} />
+                </Field>
+                <Field label="Email">
+                  <input type="email" maxLength={254} className={fieldClass} value={form.email}
+                    onChange={(e) => setForm({ ...form, email: e.target.value })} />
+                </Field>
+                <Field label="Street address">
+                  <input maxLength={160} className={fieldClass} value={form.address}
+                    onChange={(e) => setForm({ ...form, address: e.target.value })} />
+                </Field>
+                <Field label="City">
+                  <input maxLength={100} className={fieldClass} value={form.city}
+                    onChange={(e) => setForm({ ...form, city: e.target.value })} />
+                </Field>
+                <Field label="State">
+                  <input maxLength={50} className={fieldClass} value={form.state}
+                    onChange={(e) => setForm({ ...form, state: e.target.value })} />
+                </Field>
+                <Field label="ZIP code">
+                  <input maxLength={15} className={fieldClass} value={form.zipCode}
+                    onChange={(e) => setForm({ ...form, zipCode: e.target.value })} />
+                </Field>
+              </FormSection>
+
+              <FormSection title="Insurance information">
+                <Field label="Insurance company">
+                  <input maxLength={120} className={fieldClass} value={form.insuranceCompany}
+                    onChange={(e) => setForm({ ...form, insuranceCompany: e.target.value })} />
+                </Field>
+                <Field label="Member ID">
+                  <input maxLength={100} className={fieldClass} value={form.memberId}
+                    onChange={(e) => setForm({ ...form, memberId: e.target.value })} />
+                </Field>
+                <Field label="Group number">
+                  <input maxLength={100} className={fieldClass} value={form.groupNumber}
+                    onChange={(e) => setForm({ ...form, groupNumber: e.target.value })} />
+                </Field>
+                <Field label="Policy holder">
+                  <input maxLength={160} className={fieldClass} value={form.policyHolder}
+                    onChange={(e) => setForm({ ...form, policyHolder: e.target.value })} />
+                </Field>
+                <Field label="Relationship to holder">
+                  <select className={fieldClass} value={form.policyHolderRelationship}
+                    onChange={(e) => setForm({ ...form, policyHolderRelationship: e.target.value })}>
+                    <option value="">Select relationship</option>
+                    <option>Self</option>
+                    <option>Spouse</option>
+                    <option>Parent</option>
+                    <option>Child</option>
+                    <option>Other</option>
+                  </select>
+                </Field>
+                <Field label="Policy start date">
+                  <input type="date" className={fieldClass} value={form.policyStartDate}
+                    onChange={(e) => setForm({ ...form, policyStartDate: e.target.value })} />
+                </Field>
+                <Field label="Policy end date">
+                  <input type="date" className={fieldClass} value={form.policyEndDate}
+                    onChange={(e) => setForm({ ...form, policyEndDate: e.target.value })} />
+                </Field>
+              </FormSection>
+
+              {canEditClinical && (
+              <FormSection title="Medical information">
+                <Field label="Medical history">
+                  <textarea rows={3} maxLength={3000} className={fieldClass} value={form.medicalHistory}
+                    onChange={(e) => setForm({ ...form, medicalHistory: e.target.value })} />
+                </Field>
+                <Field label="Allergies">
+                  <textarea rows={3} maxLength={2000} className={fieldClass} value={form.allergies}
+                    onChange={(e) => setForm({ ...form, allergies: e.target.value })} />
+                </Field>
+                <Field label="Current medications">
+                  <textarea rows={3} maxLength={2000} className={fieldClass} value={form.medications}
+                    onChange={(e) => setForm({ ...form, medications: e.target.value })} />
+                </Field>
+              </FormSection>
+              )}
+
+              <FormSection title="Emergency contact">
+                <Field label="Contact name">
+                  <input maxLength={160} className={fieldClass} value={form.emergencyContactName}
+                    onChange={(e) => setForm({ ...form, emergencyContactName: e.target.value })} />
+                </Field>
+                <Field label="Relationship">
+                  <input maxLength={80} className={fieldClass} value={form.emergencyContactRelationship}
+                    onChange={(e) => setForm({ ...form, emergencyContactRelationship: e.target.value })} />
+                </Field>
+                <Field label="Contact phone">
+                  <input type="tel" maxLength={30} className={fieldClass} value={form.emergencyContactPhone}
+                    onChange={(e) => setForm({ ...form, emergencyContactPhone: e.target.value })} />
+                </Field>
+              </FormSection>
+
+              {error && (
+                <p role="alert" className="rounded-md bg-red-50 p-3 text-sm text-red-700">
+                  {error}
+                </p>
+              )}
+
+              <div className="flex flex-wrap justify-end gap-3 border-t border-gray-200 pt-4">
+                <button type="button" onClick={() => setShowForm(false)}
+                  className="rounded-md border border-gray-300 px-4 py-2 text-sm hover:bg-gray-50">
+                  Cancel
+                </button>
+                <button type="submit" disabled={isSaving}
+                  className="rounded-md bg-blue-700 px-4 py-2 text-sm font-medium text-white hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-50">
+                  {isSaving ? "Saving..." : editingId ? "Save changes" : "Create patient"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function SummaryCard({ label, value }: { label: string; value: number }) {
+  return (
+    <div className="rounded-xl border border-gray-200 bg-white p-5">
+      <p className="text-sm text-gray-500">{label}</p>
+      <p className="mt-2 text-2xl font-semibold">{value}</p>
+    </div>
+  );
+}
+
+function FormSection({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section>
+      <h3 className="mb-3 text-sm font-semibold text-gray-900">{title}</h3>
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{children}</div>
+    </section>
+  );
+}
+
+function Field({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <label className="block">
+      <span className={labelClass}>{label}</span>
+      {children}
+    </label>
+  );
+}
