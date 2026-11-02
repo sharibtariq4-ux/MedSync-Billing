@@ -11,7 +11,8 @@
     "prisma:validate": "prisma validate",
     "prisma:migrate": "prisma migrate dev",
     "db:dev": "prisma dev --detach --name medsync-local",
-    "prisma:deploy": "prisma migrate deploy"
+    "prisma:deploy": "prisma migrate deploy",
+    "seed:demo": "node --env-file=.env scripts/seed-demo.cjs"
   },
   "dependencies": {
     "@nestjs/common": "^11.0.0",

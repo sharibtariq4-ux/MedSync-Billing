@@ -8,6 +8,7 @@ import Alert from "../ui/Alert";
 import Button from "../ui/Button";
 import TextField from "../ui/TextField";
 import { ApiError, login } from "../../lib/api-client";
+import type { DemoAccount } from "../../lib/demo-accounts";
 import { forgotPasswordPath, portalForRole, portalLoginPath, verifyEmailPath } from "../../lib/portals";
 import { safeNextPath, workspaceHome, type ApiRole, type WorkspaceRole } from "../../lib/roles";
 
@@ -22,6 +23,8 @@ type LoginFormProps = {
   subtitle?: string;
   /** Help text under the form. */
   footer?: ReactNode;
+  /** Local demo credentials for this portal; only passed in demo builds. */
+  demoAccount?: DemoAccount;
 };
 
 type Notice = { tone: "error" | "info" | "warning"; text: string; action?: ReactNode };
@@ -41,6 +44,7 @@ function LoginFormInner({
   title = "Welcome back",
   subtitle = "Sign in to continue to MedSync Billing.",
   footer,
+  demoAccount,
 }: LoginFormProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -52,8 +56,18 @@ function LoginFormInner({
   const sessionEnded = searchParams.get("next") !== null;
   const justReset = searchParams.get("reset") === "1";
 
-  async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
+  function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
+    void signIn(email, password);
+  }
+
+  function signInWithDemo(account: DemoAccount) {
+    setEmail(account.email);
+    setPassword(account.password);
+    void signIn(account.email, account.password);
+  }
+
+  async function signIn(email: string, password: string) {
     setNotice(null);
 
     const errors: typeof fieldErrors = {};
@@ -145,6 +159,28 @@ function LoginFormInner({
           Sign in securely
         </Button>
       </form>
+
+      {demoAccount && (
+        <div className="mt-5 rounded-2xl border border-dashed border-teal/50 bg-teal/5 p-4 text-sm">
+          <p className="font-semibold text-ink">Local demo account</p>
+          <p className="mt-1 text-xs leading-5 text-ink-muted">
+            For trying the app on a development database. Records you create are test data.
+          </p>
+          <p className="mt-2 font-mono text-xs text-ink-muted">
+            {demoAccount.email} · {demoAccount.password}
+          </p>
+          <Button
+            type="button"
+            variant="secondary"
+            fullWidth
+            className="mt-3"
+            disabled={submitting}
+            onClick={() => signInWithDemo(demoAccount)}
+          >
+            Sign in with demo account
+          </Button>
+        </div>
+      )}
 
       {footer && (
         <div className="mt-6 space-y-2 border-t border-line pt-5 text-center text-xs leading-5 text-ink-muted">{footer}</div>

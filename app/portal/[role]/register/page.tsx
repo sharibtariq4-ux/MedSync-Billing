@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Suspense } from "react";
 import { ShieldCheck } from "lucide-react";
 import PatientRegisterForm from "../../../components/auth/PatientRegisterForm";
 import StaffRegisterForm from "../../../components/auth/StaffRegisterForm";
 import { portalLoginPath } from "../../../lib/portals";
 import MedBotOrb from "../../../components/MedBotOrb";
-import { PortalAuthLayout, portalStaticParams, resolvePortal } from "../portal-page";
+import { PortalAuthLayout, PortalFallback, portalStaticParams, resolvePortal } from "../portal-page";
 
 type Props = { params: Promise<{ role: string }> };
 
@@ -16,7 +17,16 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return { title: `${portal.name} Sign Up` };
 }
 
-export default async function PortalRegisterPage({ params }: Props) {
+// The params read lives inside Suspense so the route's App Shell stays URL-independent.
+export default function PortalRegisterPage({ params }: Props) {
+  return (
+    <Suspense fallback={<PortalFallback />}>
+      <PortalRegister params={params} />
+    </Suspense>
+  );
+}
+
+async function PortalRegister({ params }: Props) {
   const portal = await resolvePortal(params);
   const loginLink = (
     <p className="mt-6 text-center text-sm text-ink-muted">

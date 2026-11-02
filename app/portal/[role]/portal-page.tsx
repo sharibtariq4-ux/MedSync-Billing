@@ -1,8 +1,21 @@
 import { notFound } from "next/navigation";
 import AuthLayout from "../../components/AuthLayout";
 import AuthTabs from "../../components/auth/AuthTabs";
+import Spinner from "../../components/ui/Spinner";
 import { PORTALS, findPortal, portalLoginPath, portalRegisterPath, type Portal } from "../../lib/portals";
 import type { ReactNode } from "react";
+
+/**
+ * Shown while a portal page's `params` resolve. Every portal is prerendered, so
+ * this only appears for the instant of a client navigation.
+ */
+export function PortalFallback() {
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-canvas text-brand-blue">
+      <Spinner label="Loading portal" />
+    </div>
+  );
+}
 
 /** Every portal is prerendered; any other segment is a 404. */
 export function portalStaticParams() {
@@ -14,15 +27,6 @@ export async function resolvePortal(params: Promise<{ role: string }>): Promise<
   const portal = findPortal(role);
   if (!portal) notFound();
   return portal;
-}
-
-export function PortalMark({ portal }: { portal: Portal }) {
-  const Icon = portal.icon;
-  return (
-    <span className="flex size-16 items-center justify-center rounded-2xl bg-linear-to-br from-teal to-brand-blue text-white shadow-lg shadow-brand-blue/25">
-      <Icon className="size-8" aria-hidden="true" />
-    </span>
-  );
 }
 
 /** The shared frame for a portal's Log in and Sign up pages. */

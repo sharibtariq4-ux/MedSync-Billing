@@ -1,8 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Suspense } from "react";
 import LoginForm from "../../../components/auth/LoginForm";
+import MedBotOrb from "../../../components/MedBotOrb";
+import { demoAccountFor } from "../../../lib/demo-accounts";
 import { portalRegisterPath } from "../../../lib/portals";
-import { PortalAuthLayout, PortalMark, portalStaticParams, resolvePortal } from "../portal-page";
+import { PortalAuthLayout, PortalFallback, portalStaticParams, resolvePortal } from "../portal-page";
 
 type Props = { params: Promise<{ role: string }> };
 
@@ -13,16 +16,26 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return { title: `${portal.name} Login` };
 }
 
-export default async function PortalLoginPage({ params }: Props) {
+// The params read lives inside Suspense so the route's App Shell stays URL-independent.
+export default function PortalLoginPage({ params }: Props) {
+  return (
+    <Suspense fallback={<PortalFallback />}>
+      <PortalLogin params={params} />
+    </Suspense>
+  );
+}
+
+async function PortalLogin({ params }: Props) {
   const portal = await resolvePortal(params);
 
   return (
     <PortalAuthLayout portal={portal} active="login">
       <LoginForm
         portal={{ role: portal.role, slug: portal.slug }}
-        mark={<PortalMark portal={portal} />}
+        mark={<MedBotOrb size={64} />}
         title={`${portal.name} login`}
         subtitle={`Sign in to your ${portal.name.toLowerCase()} workspace.`}
+        demoAccount={demoAccountFor(portal.role)}
         footer={
           <p>
             {portal.signUp === "self" ? "New to the portal?" : "New to the team?"}{" "}
