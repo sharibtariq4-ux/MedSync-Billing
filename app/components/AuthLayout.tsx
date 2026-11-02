@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ArrowLeft } from "lucide-react";
 import type { ReactNode } from "react";
 import MedSyncMark from "./MedSyncMark";
 import ThemeSync from "./ThemeSync";
@@ -16,6 +17,8 @@ export default function AuthLayout({
   intro,
   items,
   topAside,
+  backLink,
+  tabs,
   children,
 }: {
   badge: string;
@@ -25,6 +28,10 @@ export default function AuthLayout({
   items: PanelItem[];
   /** Small prompt above the card, e.g. "Already have an account? Sign in". */
   topAside?: ReactNode;
+  /** Link above the card, e.g. back to the portal selection. */
+  backLink?: { href: string; label: string };
+  /** Rendered at the top of the card, e.g. Login / Sign up tabs. */
+  tabs?: ReactNode;
   children: ReactNode;
 }) {
   return (
@@ -76,8 +83,24 @@ export default function AuthLayout({
 
       <section className="flex min-w-0 items-center justify-center px-4 py-10 sm:px-8 lg:px-10 xl:px-14">
         <div className="medsync-enter w-full max-w-xl">
-          {topAside && <div className="mb-6 flex items-center justify-end gap-2 text-sm">{topAside}</div>}
-          <div className="medsync-premium-card p-6 sm:p-9">{children}</div>
+          {(backLink || topAside) && (
+            <div className="mb-6 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-sm">
+              {backLink ? (
+                <Link
+                  href={backLink.href}
+                  className="group inline-flex items-center gap-1.5 font-semibold text-ink-muted transition hover:text-brand-blue"
+                >
+                  <ArrowLeft className="size-4 transition-transform group-hover:-translate-x-0.5" aria-hidden="true" />
+                  {backLink.label}
+                </Link>
+              ) : <span />}
+              {topAside && <div className="flex items-center gap-2">{topAside}</div>}
+            </div>
+          )}
+          <div className="medsync-premium-card p-6 sm:p-9">
+            {tabs}
+            {children}
+          </div>
           <p className="mt-6 text-center text-xs text-ink-muted">
             © 2026 MedSync Billing · Made by M.Shary ·{" "}
             <Link href="/" className="transition hover:text-brand-blue">Back to homepage</Link>

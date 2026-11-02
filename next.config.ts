@@ -27,6 +27,8 @@ const nextConfig: NextConfig = {
       { source: "/dashboard/patient/patients", destination: "/dashboard/patients", permanent: true },
       { source: "/dashboard/patient/patients/:id", destination: "/dashboard/patients/:id", permanent: true },
       { source: "/dashboard/settings", destination: "/dashboard/settings/account", permanent: false },
+      // Patient sign-up moved into the patient portal.
+      { source: "/register", destination: "/portal/patient/register", permanent: false },
     ];
   },
   async rewrites() {
