@@ -4,7 +4,8 @@ import { ShieldCheck } from "lucide-react";
 import PatientRegisterForm from "../../../components/auth/PatientRegisterForm";
 import StaffRegisterForm from "../../../components/auth/StaffRegisterForm";
 import { portalLoginPath } from "../../../lib/portals";
-import { PortalAuthLayout, PortalMark, portalStaticParams, resolvePortal } from "../portal-page";
+import MedBotOrb from "../../../components/MedBotOrb";
+import { PortalAuthLayout, portalStaticParams, resolvePortal } from "../portal-page";
 
 type Props = { params: Promise<{ role: string }> };
 
@@ -29,7 +30,7 @@ export default async function PortalRegisterPage({ params }: Props) {
   if (portal.role === "PATIENT") {
     return (
       <PortalAuthLayout portal={portal} active="register">
-        <PortalMark portal={portal} />
+        <MedBotOrb size={64} />
         <h2 className="mt-5 text-3xl font-bold tracking-tight text-ink">Create your patient account</h2>
         <p className="mt-2 text-sm leading-6 text-ink-muted">
           Book visits and see your record online. Already a patient at the clinic? Ask the front desk for a portal
@@ -43,7 +44,7 @@ export default async function PortalRegisterPage({ params }: Props) {
 
   return (
     <PortalAuthLayout portal={portal} active="register">
-      <PortalMark portal={portal} />
+      <MedBotOrb size={64} />
       <h2 className="mt-5 text-3xl font-bold tracking-tight text-ink">Request {portal.name.toLowerCase()} access</h2>
       <p className="mt-2 text-sm leading-6 text-ink-muted">
         Create your account and verify your email. An administrator then reviews and approves your access.

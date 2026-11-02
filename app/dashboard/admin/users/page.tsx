@@ -123,7 +123,7 @@ export default function UsersPage() {
       )}
 
       {users && tab === "users" && (
-        <section className="rounded-2xl border border-line bg-surface shadow-[var(--medsync-shadow)]">
+        <section className="rounded-2xl border border-line bg-surface shadow-(--medsync-shadow)">
           <div className="flex flex-col gap-3 border-b border-line p-4 md:flex-row md:items-center">
             <p className="text-sm text-ink-muted md:mr-auto">
               <strong className="text-ink">{counts.active}</strong> active · {counts.staff} staff · {counts.patients} patient portal accounts
@@ -141,7 +141,7 @@ export default function UsersPage() {
             </select>
           </div>
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[880px] text-left text-sm">
+            <table className="w-full min-w-220 text-left text-sm">
               <thead className="text-xs font-semibold uppercase tracking-wider text-ink-muted">
                 <tr className="border-b border-line">
                   <th scope="col" className="px-4 py-3">User</th>
@@ -213,7 +213,7 @@ export default function UsersPage() {
       )}
 
       {users && tab === "invitations" && (
-        <section className="rounded-2xl border border-line bg-surface p-4 shadow-[var(--medsync-shadow)]">
+        <section className="rounded-2xl border border-line bg-surface p-4 shadow-(--medsync-shadow)">
           {!invitations.length ? (
             <p className="py-8 text-center text-sm text-ink-muted">No pending invitations. Invite staff with the button above; patients are invited from their patient record.</p>
           ) : (

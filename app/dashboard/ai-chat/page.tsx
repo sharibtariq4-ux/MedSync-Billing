@@ -65,7 +65,7 @@ export default function AiChatPage() {
       </section>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
-        <section className="medsync-enter medsync-enter-delay-1 rounded-2xl border border-line bg-surface p-6 shadow-[var(--medsync-shadow)] sm:p-7">
+        <section className="medsync-enter medsync-enter-delay-1 rounded-2xl border border-line bg-surface p-6 shadow-(--medsync-shadow) sm:p-7">
           <h2 className="flex items-center gap-2 font-semibold text-ink">
             <MessageSquareText className="size-5 text-brand-blue" aria-hidden="true" />
             Planned for your workspace
@@ -77,7 +77,7 @@ export default function AiChatPage() {
           </ul>
         </section>
 
-        <section className="medsync-enter medsync-enter-delay-2 space-y-4 rounded-2xl border border-line bg-surface p-6 shadow-[var(--medsync-shadow)] sm:p-7">
+        <section className="medsync-enter medsync-enter-delay-2 space-y-4 rounded-2xl border border-line bg-surface p-6 shadow-(--medsync-shadow) sm:p-7">
           <h2 className="font-semibold text-ink">How it will protect your data</h2>
           <p className="flex items-start gap-3 text-sm leading-6 text-ink-muted">
             <ShieldCheck className="mt-0.5 size-5 shrink-0 text-teal" aria-hidden="true" />

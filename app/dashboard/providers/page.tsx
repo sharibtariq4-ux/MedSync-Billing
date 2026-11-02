@@ -193,7 +193,7 @@ function ProviderCard({
   }
 
   return (
-    <article className="flex h-full flex-col rounded-2xl border border-line bg-surface p-5 shadow-[var(--medsync-shadow)]">
+    <article className="flex h-full flex-col rounded-2xl border border-line bg-surface p-5 shadow-(--medsync-shadow)">
       <div className="flex items-start gap-4">
         <span className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-linear-to-br from-teal/15 to-brand-blue/15 text-brand-blue">
           <Stethoscope className="size-6" aria-hidden="true" />
@@ -277,7 +277,7 @@ function Row({ icon, label, children }: { icon: React.ReactNode; label: string; 
     <div className="flex items-start gap-2.5">
       <span aria-hidden="true" className="mt-0.5 text-ink-muted">{icon}</span>
       <dt className="sr-only">{label}</dt>
-      <dd className="min-w-0 break-words">{children}</dd>
+      <dd className="min-w-0 wrap-break-word">{children}</dd>
     </div>
   );
 }

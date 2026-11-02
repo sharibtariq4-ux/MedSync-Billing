@@ -88,7 +88,7 @@ export function Stat({
       {hint && <p className="mt-1 text-xs text-ink-muted">{hint}</p>}
     </>
   );
-  const className = "block rounded-2xl border border-line bg-surface p-5 shadow-[var(--medsync-shadow)]";
+  const className = "block rounded-2xl border border-line bg-surface p-5 shadow-(--medsync-shadow)";
   return href ? (
     <Link href={href} className={`${className} transition hover:-translate-y-0.5 hover:border-brand-blue/30`}>{body}</Link>
   ) : (

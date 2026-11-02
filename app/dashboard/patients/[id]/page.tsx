@@ -238,7 +238,7 @@ function Info({
       <p className="text-xs font-medium uppercase tracking-wide text-gray-500">
         {label}
       </p>
-      <p className="mt-1 whitespace-pre-wrap break-words text-sm">
+      <p className="mt-1 whitespace-pre-wrap wrap-break-word text-sm">
         {value?.trim() || "Not recorded"}
       </p>
     </div>

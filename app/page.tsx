@@ -150,7 +150,7 @@ export default function Home() {
       <ThemeSync />
       <a
         href="#main"
-        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[60] focus:rounded-lg focus:bg-surface focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:shadow-lg"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-60 focus:rounded-lg focus:bg-surface focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:shadow-lg"
       >
         Skip to main content
       </a>
@@ -424,7 +424,7 @@ export default function Home() {
                     aria-label={`${item.label} (opens in a new tab)`}
                     className="flex size-10 items-center justify-center rounded-xl border border-white/10 transition hover:-translate-y-0.5 hover:border-teal/50 hover:text-teal"
                   >
-                    <SocialIcon channel={item.channel} className="size-[18px]" />
+                    <SocialIcon channel={item.channel} className="size-4.5" />
                   </a>
                 </li>
               ))}

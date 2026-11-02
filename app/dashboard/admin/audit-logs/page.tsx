@@ -82,7 +82,7 @@ export default function AuditLogsPage() {
       title="Audit Logs"
       description="A record of sign-ins, patient lookups and changes in your organization. MedSync offers no way to edit or delete entries."
     >
-      <section className="rounded-2xl border border-line bg-surface shadow-[var(--medsync-shadow)]">
+      <section className="rounded-2xl border border-line bg-surface shadow-(--medsync-shadow)">
         <div className="flex flex-col gap-3 border-b border-line p-4 md:flex-row md:items-end">
           <div className="md:w-72">
             <label htmlFor="audit-action" className="mb-1 block text-xs font-semibold text-ink-muted">Action</label>
@@ -109,7 +109,7 @@ export default function AuditLogsPage() {
 
         {items && (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[900px] text-left text-sm">
+            <table className="w-full min-w-225 text-left text-sm">
               <thead className="text-xs font-semibold uppercase tracking-wider text-ink-muted">
                 <tr className="border-b border-line">
                   <th scope="col" className="px-4 py-3">When</th>

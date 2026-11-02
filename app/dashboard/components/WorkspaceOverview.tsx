@@ -106,7 +106,7 @@ function ModuleCard({ item, section }: { item: NavItem; section: string }) {
   return (
     <Link
       href={item.href!}
-      className="group flex h-full items-start gap-4 rounded-2xl border border-line bg-surface p-5 shadow-[var(--medsync-shadow)] transition hover:-translate-y-0.5 hover:border-brand-blue/30"
+      className="group flex h-full items-start gap-4 rounded-2xl border border-line bg-surface p-5 shadow-(--medsync-shadow) transition hover:-translate-y-0.5 hover:border-brand-blue/30"
     >
       <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-linear-to-br from-teal/15 to-brand-blue/15 text-brand-blue">
         <Icon aria-hidden="true" className="size-5" />

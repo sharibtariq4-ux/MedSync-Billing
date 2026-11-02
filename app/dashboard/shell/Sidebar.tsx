@@ -52,7 +52,7 @@ export default function Sidebar({
         id="medsync-sidebar"
         aria-label="Main navigation"
         className={`fixed inset-y-0 left-0 z-50 flex flex-col border-r border-white/5 bg-linear-to-b from-navy to-navy-deep text-slate-300 transition-[width,transform] duration-200 ease-out ${
-          compact ? "lg:w-[76px]" : "lg:w-64"
+          compact ? "lg:w-19" : "lg:w-64"
         } w-72 ${mobileOpen ? "translate-x-0 shadow-2xl" : "-translate-x-full lg:translate-x-0"}`}
       >
         <div className={`flex h-16 shrink-0 items-center gap-3 border-b border-white/5 ${compact ? "justify-center px-2" : "px-5"}`}>
@@ -79,7 +79,7 @@ export default function Sidebar({
           </button>
         </div>
 
-        <nav className="flex-1 overflow-y-auto overscroll-contain px-3 py-4 [scrollbar-width:thin]">
+        <nav className="flex-1 overflow-y-auto overscroll-contain px-3 py-4 scrollbar-thin">
           {sections.map((section, index) => (
             <div key={section.title} className={index ? "mt-5" : ""}>
               {compact ? (
@@ -102,7 +102,7 @@ export default function Sidebar({
 
         <div className={`shrink-0 border-t border-white/5 p-3 ${compact ? "flex justify-center" : ""}`}>
           {!compact && (
-            <div className="mb-2 rounded-xl bg-white/[0.04] px-3 py-2.5">
+            <div className="mb-2 rounded-xl bg-white/4 px-3 py-2.5">
               <p className="truncate text-xs font-semibold text-slate-200" title={user.organization.name}>
                 {user.organization.name}
               </p>
@@ -148,8 +148,8 @@ function NavLink({
 
   const content = (
     <>
-      {active && <span aria-hidden="true" className="absolute inset-y-1.5 left-0 w-[3px] rounded-full bg-teal" />}
-      <Icon aria-hidden="true" className={`size-[18px] shrink-0 ${active ? "text-teal" : planned ? "text-slate-600" : "text-slate-400 group-hover:text-slate-200"}`} />
+      {active && <span aria-hidden="true" className="absolute inset-y-1.5 left-0 w-0.75 rounded-full bg-teal" />}
+      <Icon aria-hidden="true" className={`size-4.5 shrink-0 ${active ? "text-teal" : planned ? "text-slate-600" : "text-slate-400 group-hover:text-slate-200"}`} />
       {compact ? (
         <span className="sr-only">{item.label}</span>
       ) : (
@@ -186,10 +186,10 @@ function NavLink({
       aria-current={active ? "page" : undefined}
       className={`${base} ${
         active
-          ? "bg-white/[0.08] font-semibold text-white"
+          ? "bg-white/8 font-semibold text-white"
           : planned
-            ? "text-slate-500 hover:bg-white/[0.04]"
-            : "text-slate-300 hover:bg-white/[0.05] hover:text-white"
+            ? "text-slate-500 hover:bg-white/4"
+            : "text-slate-300 hover:bg-white/5 hover:text-white"
       }`}
     >
       {content}

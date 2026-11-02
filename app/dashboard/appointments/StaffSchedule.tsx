@@ -176,7 +176,7 @@ export default function StaffSchedule() {
       )}
       {notice && <div className="mb-4"><Alert tone="success">{notice}</Alert></div>}
 
-      <section className="rounded-2xl border border-line bg-surface shadow-[var(--medsync-shadow)]">
+      <section className="rounded-2xl border border-line bg-surface shadow-(--medsync-shadow)">
         <div className="flex flex-col gap-3 border-b border-line p-4 xl:flex-row xl:items-center">
           <div className="flex items-center gap-2">
             <Button size="sm" variant="secondary" aria-label="Previous" onClick={() => move(-1)} icon={<ChevronLeft className="size-4" aria-hidden="true" />}>

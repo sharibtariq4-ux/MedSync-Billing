@@ -25,7 +25,7 @@ export default function PlannedModuleView({ slug }: { slug: string }) {
       <PageHeader eyebrow="Planned module" title={plannedModule.title} description={plannedModule.summary} />
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
-        <section className="medsync-enter rounded-2xl border border-line bg-surface p-6 shadow-[var(--medsync-shadow)] sm:p-7">
+        <section className="medsync-enter rounded-2xl border border-line bg-surface p-6 shadow-(--medsync-shadow) sm:p-7">
           <div className="flex items-start gap-4">
             <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-amber-500/10 text-amber-600">
               <CalendarClock className="size-5" aria-hidden="true" />
@@ -57,7 +57,7 @@ export default function PlannedModuleView({ slug }: { slug: string }) {
           )}
         </section>
 
-        <section className="medsync-enter medsync-enter-delay-1 rounded-2xl border border-line bg-surface p-6 shadow-[var(--medsync-shadow)] sm:p-7">
+        <section className="medsync-enter medsync-enter-delay-1 rounded-2xl border border-line bg-surface p-6 shadow-(--medsync-shadow) sm:p-7">
           <h2 className="font-semibold text-ink">What you can do today</h2>
           <ul className="mt-4 space-y-2">
             {related.map((link) => (
