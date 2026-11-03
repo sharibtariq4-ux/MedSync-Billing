@@ -21,8 +21,8 @@ const STAFF: WorkspaceRole[] = ["admin", "billing", "doctor", "receptionist"];
 
 const PATIENTS = { label: "Patients", href: "/dashboard/patients", roles: STAFF };
 const APPOINTMENTS = { label: "Appointments", href: "/dashboard/appointments", roles: ["admin", "doctor", "receptionist", "patient"] as WorkspaceRole[] };
-const CLAIMS = { label: "Claims (preview)", href: "/dashboard/billing/claims", roles: ["billing"] as WorkspaceRole[] };
-const PAYMENTS = { label: "Payments & Remittances (preview)", href: "/dashboard/billing/payments", roles: ["billing"] as WorkspaceRole[] };
+const CLAIMS = { label: "Claims", href: "/dashboard/billing/claims", roles: ["billing"] as WorkspaceRole[] };
+const PAYMENTS = { label: "Payments & Remittances", href: "/dashboard/billing/payments", roles: ["billing"] as WorkspaceRole[] };
 const ORGANIZATION = { label: "Organization Settings", href: "/dashboard/admin/organization", roles: ["admin"] as WorkspaceRole[] };
 const AUDIT = { label: "Audit Logs", href: "/dashboard/admin/audit-logs", roles: ["admin"] as WorkspaceRole[] };
 const PROFILE = { label: "My Profile", href: "/dashboard/profile", roles: ALL };
@@ -87,13 +87,6 @@ export const PLANNED_MODULES: PlannedModule[] = [
     summary: "Your record appears here once your portal account is linked to your chart at the clinic.",
     includes: ["Your contact and insurance details", "Medical history, allergies and medications", "Visit history"],
     related: [APPOINTMENTS, PROFILE],
-  },
-  {
-    slug: "billing-configuration",
-    title: "Billing Configuration",
-    summary: "Organization-wide billing defaults: fee schedules, payers and claim rules.",
-    includes: ["Fee schedules", "Payer list and settings", "Claim validation rules"],
-    related: [ORGANIZATION, CLAIMS],
   },
   {
     slug: "ai-assistant-settings",

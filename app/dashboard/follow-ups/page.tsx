@@ -6,6 +6,7 @@ import Alert from "../../components/ui/Alert";
 import Button from "../../components/ui/Button";
 import Card from "../../components/ui/Card";
 import EmptyState from "../../components/ui/EmptyState";
+import SegmentedTabs from "../../components/ui/SegmentedTabs";
 import Spinner from "../../components/ui/Spinner";
 import StatusBadge from "../../components/ui/StatusBadge";
 import { listFollowUps, listProviders, updateFollowUp, type FollowUp, type FollowUpStatus, type Provider } from "../../lib/api-client";
@@ -91,22 +92,15 @@ export default function FollowUpsPage() {
 
       <Card
         actions={
-          <div role="tablist" aria-label="Follow-up status" className="flex flex-wrap gap-1 rounded-xl bg-surface-muted p-1">
-            {TABS.map((item) => (
-              <button
-                key={item.key}
-                role="tab"
-                aria-selected={tab === item.key}
-                onClick={() => {
-                  setRows(null);
-                  setTab(item.key);
-                }}
-                className={`rounded-lg px-3 py-1.5 text-sm font-semibold transition ${tab === item.key ? "bg-surface text-ink shadow-sm" : "text-ink-muted hover:text-ink"}`}
-              >
-                {item.label}
-              </button>
-            ))}
-          </div>
+          <SegmentedTabs
+            label="Follow-up status"
+            value={tab}
+            options={TABS}
+            onChange={(next) => {
+              setRows(null);
+              setTab(next);
+            }}
+          />
         }
       >
         {!rows ? (

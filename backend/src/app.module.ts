@@ -5,6 +5,7 @@ import { ThrottlerGuard, ThrottlerModule } from "@nestjs/throttler";
 import { AppointmentModule } from "./appointments/appointment.module";
 import { AuditModule } from "./audit/audit.controller";
 import { AuthModule } from "./auth/auth.module";
+import { BillingModule } from "./billing/billing.module";
 import { ContactModule } from "./contact/contact.module";
 import { MailModule } from "./mail/mail.module";
 import { DashboardModule } from "./dashboard/dashboard.module";
@@ -39,6 +40,7 @@ import { UserModule } from "./users/user.module";
     ProviderModule,
     AppointmentModule,
     EncounterModule,
+    BillingModule,
     UserModule,
     AuditModule,
     DashboardModule,

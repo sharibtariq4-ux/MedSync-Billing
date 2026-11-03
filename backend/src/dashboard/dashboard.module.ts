@@ -210,7 +210,7 @@ export class DashboardService {
     const [completedVisits, claimRows, openDenials, patientsWithoutInsurance] = await Promise.all([
       this.prisma.appointment.count({ where: { organizationId: org, status: AppointmentStatus.COMPLETED, completedAt: { gte: since30 } } }),
       this.prisma.claim.groupBy({ by: ["status"], where: { organizationId: org }, _count: { _all: true } }),
-      this.prisma.denial.count({ where: { organizationId: org, appealStatus: { notIn: ["RESOLVED", "CLOSED"] } } }),
+      this.prisma.denial.count({ where: { organizationId: org, resolvedAt: null } }),
       this.prisma.patient.count({ where: { organizationId: org, status: "ACTIVE", policies: { none: { isPrimary: true } } } }),
     ]);
     return {

@@ -9,6 +9,7 @@ import Button from "../../components/ui/Button";
 import Card from "../../components/ui/Card";
 import Dialog from "../../components/ui/Dialog";
 import EmptyState from "../../components/ui/EmptyState";
+import SegmentedTabs from "../../components/ui/SegmentedTabs";
 import Spinner from "../../components/ui/Spinner";
 import { fieldControlClass } from "../../components/ui/TextField";
 import {
@@ -146,22 +147,15 @@ export default function EncountersPage() {
       <Card
         title="My encounters"
         actions={
-          <div role="tablist" aria-label="Filter encounters" className="flex gap-1 rounded-xl bg-surface-muted p-1">
-            {FILTERS.map((item) => (
-              <button
-                key={item.key}
-                role="tab"
-                aria-selected={filter === item.key}
-                onClick={() => {
-                  setEncounters(null);
-                  setFilter(item.key);
-                }}
-                className={`rounded-lg px-3 py-1.5 text-sm font-semibold transition ${filter === item.key ? "bg-surface text-ink shadow-sm" : "text-ink-muted hover:text-ink"}`}
-              >
-                {item.label}
-              </button>
-            ))}
-          </div>
+          <SegmentedTabs
+            label="Filter encounters"
+            value={filter}
+            options={FILTERS}
+            onChange={(next) => {
+              setEncounters(null);
+              setFilter(next);
+            }}
+          />
         }
       >
         {!encounters ? (

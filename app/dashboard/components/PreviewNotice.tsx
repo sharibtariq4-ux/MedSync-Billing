@@ -5,10 +5,6 @@ export type PreviewKind = "local" | "sample";
  * migrated to the database (Stage 6) so the notice can never outlive the gap.
  */
 const PREVIEW_ROUTES: Array<{ prefix: string; kind: PreviewKind }> = [
-  { prefix: "/dashboard/billing/claims", kind: "local" },
-  { prefix: "/dashboard/billing/payments", kind: "local" },
-  { prefix: "/dashboard/billing/denials", kind: "local" },
-  { prefix: "/dashboard/billing/receivables", kind: "local" },
   { prefix: "/dashboard/admin/reports", kind: "sample" },
 ];
 

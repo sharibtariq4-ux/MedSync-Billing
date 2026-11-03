@@ -39,6 +39,8 @@ type Form = {
   postalCode: string;
   timezone: string;
   claimPrefix: string;
+  billingNpi: string;
+  taxId: string;
   allowPatientSelfRegistration: boolean;
 };
 
@@ -53,6 +55,8 @@ function toForm(org: OrganizationSettings): Form {
     postalCode: org.postalCode ?? "",
     timezone: org.timezone,
     claimPrefix: org.claimPrefix,
+    billingNpi: org.billingNpi ?? "",
+    taxId: org.taxId ?? "",
     allowPatientSelfRegistration: org.allowPatientSelfRegistration,
   };
 }
@@ -78,7 +82,7 @@ export default function OrganizationPage() {
   return (
     <AdminSectionPage
       title="Organization Settings"
-      description="Your organization's details, scheduling time zone, claim numbering and patient portal access."
+      description="Your organization's details, scheduling time zone, claim numbering, billing identity and patient portal access."
     >
       {!organization && !loadError && (
         <p role="status" className="flex items-center gap-2 text-sm text-ink-muted">
@@ -118,6 +122,8 @@ function OrganizationForm({
       nextErrors.contactEmail = "Enter a valid email address, or leave it blank.";
     }
     if (!/^[A-Z0-9]{2,6}$/.test(form.claimPrefix)) nextErrors.claimPrefix = "Use 2–6 uppercase letters or numbers.";
+    if (form.billingNpi && !/^\d{10}$/.test(form.billingNpi)) nextErrors.billingNpi = "The NPI is 10 digits.";
+    if (form.taxId && !/^\d{2}-?\d{7}$/.test(form.taxId)) nextErrors.taxId = "Enter the tax ID as 12-3456789.";
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length) return;
 
@@ -175,6 +181,28 @@ function OrganizationForm({
             error={errors.claimPrefix}
           />
           <TextField label="Currency" value={`${organization.currency} — US dollar`} readOnly disabled hint="US healthcare billing uses USD." />
+        </div>
+      </Card>
+
+      <Card title="Billing identity" description="Printed on every claim as the billing provider. Claims can't be approved until both are set.">
+        <div className="grid gap-5 sm:grid-cols-2">
+          <TextField
+            label="Billing NPI (organization)"
+            inputMode="numeric"
+            maxLength={10}
+            value={form.billingNpi}
+            onChange={(e) => set("billingNpi", e.target.value.replace(/\D/g, ""))}
+            hint="Type 2 NPI from NPPES. The check digit is verified."
+            error={errors.billingNpi}
+          />
+          <TextField
+            label="Tax ID (EIN)"
+            maxLength={10}
+            value={form.taxId}
+            onChange={(e) => set("taxId", e.target.value.replace(/[^\d-]/g, ""))}
+            hint="e.g. 12-3456789"
+            error={errors.taxId}
+          />
         </div>
       </Card>
 

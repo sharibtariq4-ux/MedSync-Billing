@@ -1,7 +1,12 @@
 import type { StatusTone } from "../components/ui/StatusBadge";
 import type {
+  AppealStatus,
   AppointmentStatus,
+  ClaimStatus,
   CodingStatus,
+  PayerType,
+  PaymentMethod,
+  PaymentStatus,
   EligibilityStatus,
   EncounterStatus,
   FollowUpStatus,
@@ -150,6 +155,74 @@ export const FOLLOW_UP_STATUS: Record<FollowUpStatus, { label: string; tone: Sta
   SCHEDULED: { label: "Booked", tone: "info" },
   COMPLETED: { label: "Done", tone: "success" },
   CANCELLED: { label: "Cancelled", tone: "neutral" },
+};
+
+/* ---------- Billing ---------- */
+
+/** "1234.5" → "$1,234.50". Amounts come from the API as exact decimal strings. */
+export function formatMoney(value: string | number | null | undefined): string {
+  return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(Number(value ?? 0));
+}
+
+export const CLAIM_STATUS: Record<ClaimStatus, { label: string; tone: StatusTone }> = {
+  DRAFT: { label: "Draft", tone: "neutral" },
+  VALIDATION_FAILED: { label: "Needs fixes", tone: "danger" },
+  READY_FOR_REVIEW: { label: "Ready for review", tone: "info" },
+  APPROVED: { label: "Approved · not submitted", tone: "pending" },
+  SUBMITTED: { label: "Submitted", tone: "info" },
+  ACKNOWLEDGED: { label: "Received by payer", tone: "info" },
+  REJECTED: { label: "Rejected", tone: "danger" },
+  IN_ADJUDICATION: { label: "In adjudication", tone: "pending" },
+  DENIED: { label: "Denied", tone: "danger" },
+  PARTIALLY_PAID: { label: "Partially paid", tone: "warning" },
+  PAID: { label: "Paid", tone: "success" },
+  CORRECTED: { label: "Being corrected", tone: "warning" },
+  CLOSED: { label: "Closed", tone: "neutral" },
+};
+
+export const PAYMENT_STATUS: Record<PaymentStatus, { label: string; tone: StatusTone }> = {
+  RECEIVED: { label: "Not posted", tone: "warning" },
+  POSTED: { label: "Posted", tone: "success" },
+  RECONCILED: { label: "Reconciled", tone: "success" },
+  EXCEPTION: { label: "Exception", tone: "danger" },
+  REVERSED: { label: "Reversed", tone: "neutral" },
+};
+
+export const PAYMENT_METHOD_LABEL: Record<PaymentMethod, string> = {
+  EFT: "EFT / ACH",
+  CHECK: "Check",
+  VIRTUAL_CARD: "Virtual card",
+  CARD: "Card",
+  CASH: "Cash",
+  OTHER: "Other",
+};
+
+export const APPEAL_STATUS: Record<AppealStatus, { label: string; tone: StatusTone }> = {
+  NOT_STARTED: { label: "Not started", tone: "warning" },
+  IN_PROGRESS: { label: "Appeal in progress", tone: "pending" },
+  SUBMITTED: { label: "Appeal submitted", tone: "info" },
+  WON: { label: "Won", tone: "success" },
+  LOST: { label: "Upheld by payer", tone: "danger" },
+  WRITTEN_OFF: { label: "Written off", tone: "neutral" },
+};
+
+export const PAYER_TYPE_LABEL: Record<PayerType, string> = {
+  COMMERCIAL: "Commercial",
+  MEDICARE: "Medicare",
+  MEDICAID: "Medicaid",
+  OTHER_GOVERNMENT: "Other government",
+  WORKERS_COMP: "Workers' comp",
+  OTHER: "Other",
+};
+
+/** Where a claim status change came from, as shown in its history. */
+export const CLAIM_EVENT_SOURCE: Record<string, string> = {
+  SYSTEM: "MedSync",
+  VALIDATION: "Validation",
+  USER: "Staff",
+  MANUAL: "Recorded by staff",
+  PAYMENT: "Payment posting",
+  CLEARINGHOUSE: "Clearinghouse",
 };
 
 /* ---------- Scheduling ---------- */

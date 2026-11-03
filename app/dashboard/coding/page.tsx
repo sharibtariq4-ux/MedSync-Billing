@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Alert from "../../components/ui/Alert";
 import Card from "../../components/ui/Card";
 import EmptyState from "../../components/ui/EmptyState";
+import SegmentedTabs from "../../components/ui/SegmentedTabs";
 import Spinner from "../../components/ui/Spinner";
 import { getCodingSummary, listEncounters, type CodingStatus, type CodingSummary, type EncounterSummary } from "../../lib/api-client";
 import { useAuth } from "../../lib/auth/AuthProvider";
@@ -75,23 +76,15 @@ export default function CodingPage() {
       <Card
         title={CODING_STATUS[tab].label}
         actions={
-          <div role="tablist" aria-label="Coding status" className="flex flex-wrap gap-1 rounded-xl bg-surface-muted p-1">
-            {QUEUE.map((status) => (
-              <button
-                key={status}
-                role="tab"
-                aria-selected={tab === status}
-                onClick={() => {
-                  setRows(null);
-                  setTab(status);
-                }}
-                className={`rounded-lg px-3 py-1.5 text-sm font-semibold transition ${tab === status ? "bg-surface text-ink shadow-sm" : "text-ink-muted hover:text-ink"}`}
-              >
-                {CODING_STATUS[status].label}
-                {summary && <span className="ml-1.5 text-xs font-normal text-ink-muted">{summary.counts[status]}</span>}
-              </button>
-            ))}
-          </div>
+          <SegmentedTabs
+            label="Coding status"
+            value={tab}
+            options={QUEUE.map((status) => ({ key: status, label: CODING_STATUS[status].label, count: summary?.counts[status] }))}
+            onChange={(next) => {
+              setRows(null);
+              setTab(next);
+            }}
+          />
         }
       >
         {!rows ? (

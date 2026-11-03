@@ -585,6 +585,8 @@ export type OrganizationSettings = {
   postalCode: string | null;
   currency: string;
   claimPrefix: string;
+  billingNpi: string | null;
+  taxId: string | null;
   createdAt: string;
   updatedAt: string;
 };
@@ -918,6 +920,351 @@ export const createFollowUp = (input: { encounterId?: string; patientId?: string
   apiRequest<FollowUp>("/follow-ups", { method: "POST", body: JSON.stringify(input) });
 export const updateFollowUp = (id: string, status: FollowUpStatus, appointmentId?: string) =>
   apiRequest<FollowUp>(`/follow-ups/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify({ status, appointmentId }) });
+
+/* ---------- Billing: configuration, claims, payments, denials, A/R ---------- */
+
+/** Money arrives as exact two-decimal strings ("150.00"); format for display only. */
+export type MoneyString = string;
+
+export type PayerType = "COMMERCIAL" | "MEDICARE" | "MEDICAID" | "OTHER_GOVERNMENT" | "WORKERS_COMP" | "OTHER";
+export type Payer = {
+  id: string;
+  name: string;
+  type: PayerType;
+  payerCode: string | null;
+  phone: string | null;
+  claimsAddress: string | null;
+  timelyFilingDays: number;
+  active: boolean;
+  policyCount: number;
+  claimCount: number;
+};
+export type PayerInput = Partial<Pick<Payer, "name" | "type" | "timelyFilingDays" | "active">> & {
+  payerCode?: string;
+  phone?: string;
+  claimsAddress?: string;
+};
+
+export type FeeScheduleItem = { id: string; codeSystem: ProcedureSystem; code: string; description: string; amount: MoneyString; active: boolean };
+
+export const listPayers = () => apiRequest<Payer[]>("/payers");
+export const createPayer = (input: PayerInput) => apiRequest<Payer>("/payers", { method: "POST", body: JSON.stringify(input) });
+export const updatePayer = (id: string, input: PayerInput) =>
+  apiRequest<Payer>(`/payers/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(input) });
+export const listFeeSchedule = () => apiRequest<FeeScheduleItem[]>("/fee-schedule");
+export const createFee = (input: { codeSystem: ProcedureSystem; code: string; description: string; amount: number }) =>
+  apiRequest<FeeScheduleItem>("/fee-schedule", { method: "POST", body: JSON.stringify(input) });
+export const updateFee = (id: string, input: { description?: string; amount?: number; active?: boolean }) =>
+  apiRequest<FeeScheduleItem>(`/fee-schedule/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(input) });
+
+export type ClaimStatus =
+  | "DRAFT"
+  | "VALIDATION_FAILED"
+  | "READY_FOR_REVIEW"
+  | "APPROVED"
+  | "SUBMITTED"
+  | "ACKNOWLEDGED"
+  | "REJECTED"
+  | "IN_ADJUDICATION"
+  | "DENIED"
+  | "PARTIALLY_PAID"
+  | "PAID"
+  | "CORRECTED"
+  | "CLOSED";
+export type ClaimIssue = { level: "error" | "warning"; field: string; message: string };
+export type PayerResponseType = "ACKNOWLEDGED" | "IN_ADJUDICATION" | "REJECTED" | "DENIED";
+
+export type ChargeQueueItem = {
+  encounterId: string;
+  serviceAt: string;
+  codedAt: string | null;
+  patient: { id: string; firstName: string; lastName: string };
+  provider: { id: string; fullName: string };
+  policies: Array<{ id: string; payerName: string; memberId: string | null; isPrimary: boolean; payerId: string | null; linkedPayerName: string | null }>;
+  procedureCount: number;
+  estimatedCharges: MoneyString;
+  missingFees: string[];
+};
+
+export type ClaimSummary = {
+  id: string;
+  claimNumber: string;
+  status: ClaimStatus;
+  serviceDate: string;
+  payerName: string;
+  billedAmount: MoneyString;
+  paid: MoneyString;
+  insuranceBalance: MoneyString;
+  submittedAt: string | null;
+  updatedAt: string;
+  errorCount: number;
+  warningCount: number;
+  patient: { id: string; firstName: string; lastName: string };
+  provider: { fullName: string };
+};
+
+export type ClaimDenial = {
+  id: string;
+  reasonCode: string | null;
+  groupCode: string | null;
+  payerReason: string;
+  deniedAmount: MoneyString | null;
+  appealStatus: AppealStatus;
+  appealDueAt: string | null;
+  resolvedAt: string | null;
+  assignedTo: { id: string; name: string | null } | null;
+  createdAt: string;
+};
+
+export type Claim = {
+  id: string;
+  claimNumber: string;
+  status: ClaimStatus;
+  serviceDate: string;
+  payerName: string;
+  payer: { id: string; name: string; payerCode: string | null } | null;
+  patient: { id: string; firstName: string; lastName: string; dateOfBirth: string | null };
+  provider: { id: string; fullName: string; npi: string | null };
+  encounterId: string | null;
+  policy: { id: string; memberId: string | null; payerName: string } | null;
+  diagnoses: Array<{ sequence: number; code: string; display: string }>;
+  lines: Array<{
+    id: string;
+    lineNumber: number;
+    codeSystem: string;
+    code: string;
+    description: string;
+    units: number;
+    modifiers: string[];
+    placeOfService: string | null;
+    chargeAmount: MoneyString;
+    diagnosisCodes: string[];
+  }>;
+  billedAmount: MoneyString;
+  financials: {
+    payerPaid: MoneyString;
+    adjustments: MoneyString;
+    patientResponsibility: MoneyString;
+    patientPaid: MoneyString;
+    insuranceBalance: MoneyString;
+    patientBalance: MoneyString;
+  };
+  issues: ClaimIssue[];
+  validatedAt: string | null;
+  approvedAt: string | null;
+  approvedBy: string | null;
+  submissionMethod: string | null;
+  submittedAt: string | null;
+  externalReference: string | null;
+  closedReason: string | null;
+  events: Array<{
+    id: string;
+    fromStatus: ClaimStatus | null;
+    toStatus: ClaimStatus;
+    source: string;
+    externalReference: string | null;
+    details: Record<string, unknown>;
+    by: string | null;
+    createdAt: string;
+  }>;
+  payments: Array<{
+    id: string;
+    paymentId: string;
+    reference: string;
+    source: "PAYER" | "PATIENT";
+    status: PaymentStatus;
+    paymentDate: string;
+    payerName: string;
+    amount: MoneyString;
+    adjustment: MoneyString;
+    adjustmentGroup: string | null;
+    adjustmentReason: string | null;
+    patientResponsibility: MoneyString;
+  }>;
+  denials: ClaimDenial[];
+  electronicSubmission: { available: boolean; reason: string };
+  can: {
+    editLines: boolean;
+    validate: boolean;
+    approve: boolean;
+    recordSubmission: boolean;
+    recordResponse: PayerResponseType[];
+    correct: boolean;
+    close: boolean;
+  };
+};
+
+const claimPath = (id: string) => `/claims/${encodeURIComponent(id)}`;
+
+export const getChargeQueue = () => apiRequest<ChargeQueueItem[]>("/claims/charge-queue");
+export const listClaims = (query: { status?: ClaimStatus[]; q?: string; patientId?: string; limit?: number } = {}) =>
+  apiRequest<ClaimSummary[]>(`/claims${queryString(query)}`);
+export const getClaim = (id: string) => apiRequest<Claim>(claimPath(id));
+export const createClaim = (input: { encounterId: string; insurancePolicyId?: string; payerId?: string }) =>
+  apiRequest<Claim>("/claims", { method: "POST", body: JSON.stringify(input) });
+export const updateClaimLines = (
+  id: string,
+  lines: Array<{ id: string; chargeAmount: number; units: number; modifiers: string[]; placeOfService?: string }>,
+) => apiRequest<Claim>(`${claimPath(id)}/lines`, { method: "PUT", body: JSON.stringify({ lines }) });
+export const validateClaim = (id: string) => apiRequest<Claim>(`${claimPath(id)}/validate`, { method: "POST" });
+export const approveClaim = (id: string) => apiRequest<Claim>(`${claimPath(id)}/approve`, { method: "POST" });
+export const recordClaimSubmission = (id: string, input: { channel: "PAYER_PORTAL" | "PAPER" | "OTHER"; submittedOn: string; reference?: string; note?: string }) =>
+  apiRequest<Claim>(`${claimPath(id)}/submission`, { method: "POST", body: JSON.stringify(input) });
+export const recordClaimResponse = (
+  id: string,
+  input: {
+    type: PayerResponseType;
+    receivedOn: string;
+    source: string;
+    payerClaimNumber?: string;
+    reason?: string;
+    reasonCode?: string;
+    groupCode?: string;
+    deniedAmount?: number;
+    appealDueOn?: string;
+  },
+) => apiRequest<Claim>(`${claimPath(id)}/responses`, { method: "POST", body: JSON.stringify(input) });
+export const correctClaim = (id: string) => apiRequest<Claim>(`${claimPath(id)}/correct`, { method: "POST" });
+export const closeClaim = (id: string, reason: string) =>
+  apiRequest<Claim>(`${claimPath(id)}/close`, { method: "POST", body: JSON.stringify({ reason }) });
+
+export type PaymentStatus = "RECEIVED" | "POSTED" | "RECONCILED" | "EXCEPTION" | "REVERSED";
+export type PaymentMethod = "EFT" | "CHECK" | "VIRTUAL_CARD" | "CARD" | "CASH" | "OTHER";
+export type PaymentSummary = {
+  id: string;
+  reference: string;
+  source: "PAYER" | "PATIENT";
+  payerName: string;
+  paymentDate: string;
+  method: PaymentMethod;
+  status: PaymentStatus;
+  amount: MoneyString;
+  applied: MoneyString;
+  unapplied: MoneyString;
+  claimCount: number;
+  createdAt: string;
+};
+export type AllocationInput = {
+  claimId: string;
+  amount: number;
+  adjustment?: number;
+  adjustmentGroup?: string;
+  adjustmentReason?: string;
+  patientResponsibility?: number;
+};
+export type Payment = Omit<PaymentSummary, "claimCount"> & {
+  payer: { id: string; name: string } | null;
+  patient: { id: string; firstName: string; lastName: string } | null;
+  notes: string | null;
+  postedAt: string | null;
+  postedBy: string | null;
+  reversedAt: string | null;
+  reversalReason: string | null;
+  allocations: Array<{
+    id: string;
+    claimId: string;
+    claimNumber: string;
+    claimStatus: ClaimStatus;
+    patient: { firstName: string; lastName: string };
+    amount: MoneyString;
+    adjustment: MoneyString;
+    adjustmentGroup: string | null;
+    adjustmentReason: string | null;
+    patientResponsibility: MoneyString;
+  }>;
+  can: { allocate: boolean; post: boolean; reverse: boolean };
+};
+export type ClaimOption = {
+  id: string;
+  claimNumber: string;
+  status: ClaimStatus;
+  serviceDate: string;
+  patient: { firstName: string; lastName: string };
+  billedAmount: MoneyString;
+  insuranceBalance: MoneyString;
+  patientBalance: MoneyString;
+};
+
+const paymentPath = (id: string) => `/payments/${encodeURIComponent(id)}`;
+
+export const listPayments = (query: { status?: "RECEIVED" | "POSTED" | "REVERSED"; source?: "PAYER" | "PATIENT" } = {}) =>
+  apiRequest<PaymentSummary[]>(`/payments${queryString(query)}`);
+export const getPayment = (id: string) => apiRequest<Payment>(paymentPath(id));
+export const getPaymentClaimOptions = (id: string) => apiRequest<ClaimOption[]>(`${paymentPath(id)}/claim-options`);
+export const createPayment = (input: {
+  source: "PAYER" | "PATIENT";
+  payerId?: string;
+  patientId?: string;
+  reference: string;
+  paymentDate: string;
+  method: PaymentMethod;
+  amount: number;
+  notes?: string;
+}) => apiRequest<Payment>("/payments", { method: "POST", body: JSON.stringify(input) });
+export const setPaymentAllocations = (id: string, allocations: AllocationInput[]) =>
+  apiRequest<Payment>(`${paymentPath(id)}/allocations`, { method: "PUT", body: JSON.stringify({ allocations }) });
+export const postPayment = (id: string) => apiRequest<Payment>(`${paymentPath(id)}/post`, { method: "POST" });
+export const reversePayment = (id: string, reason: string) =>
+  apiRequest<Payment>(`${paymentPath(id)}/reverse`, { method: "POST", body: JSON.stringify({ reason }) });
+
+export type AppealStatus = "NOT_STARTED" | "IN_PROGRESS" | "SUBMITTED" | "WON" | "LOST" | "WRITTEN_OFF";
+export type Denial = ClaimDenial & {
+  notes: string | null;
+  appealSubmittedAt: string | null;
+  claim: {
+    id: string;
+    claimNumber: string;
+    status: ClaimStatus;
+    payerName: string;
+    serviceDate: string;
+    billedAmount: MoneyString;
+    patient: { id: string; firstName: string; lastName: string };
+  };
+};
+export type DenialList = { denials: Denial[]; byReason: Array<{ reasonCode: string | null; count: number; amount: MoneyString }> };
+
+export const listDenials = (state: "open" | "resolved" | "all" = "open") => apiRequest<DenialList>(`/denials${queryString({ state })}`);
+export const listDenialAssignees = () =>
+  apiRequest<Array<{ id: string; firstName: string | null; lastName: string | null; role: ApiRole }>>("/denials/assignees");
+export const updateDenial = (id: string, input: { appealStatus?: AppealStatus; assignedToId?: string; appealDueOn?: string; notes?: string }) =>
+  apiRequest<Denial>(`/denials/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(input) });
+
+export type AgingBucket = { key: "0-30" | "31-60" | "61-90" | "91-120" | "120+"; amount: MoneyString };
+export type Receivables = {
+  asOf: string;
+  insurance: {
+    total: MoneyString;
+    buckets: AgingBucket[];
+    byPayer: Array<{ payerName: string; claims: number; total: MoneyString; buckets: AgingBucket[] }>;
+    claims: Array<{
+      id: string;
+      claimNumber: string;
+      status: ClaimStatus;
+      serviceDate: string;
+      submittedAt: string | null;
+      payerName: string;
+      patient: { id: string; firstName: string; lastName: string };
+      billed: MoneyString;
+      paid: MoneyString;
+      balance: MoneyString;
+      ageDays: number;
+      bucket: AgingBucket["key"];
+    }>;
+  };
+  patient: {
+    total: MoneyString;
+    claims: Array<{
+      id: string;
+      claimNumber: string;
+      serviceDate: string;
+      patient: { id: string; firstName: string; lastName: string };
+      patientResponsibility: MoneyString;
+      patientPaid: MoneyString;
+      balance: MoneyString;
+    }>;
+  };
+};
+export const getReceivables = () => apiRequest<Receivables>("/receivables");
 
 /* ---------- Users & invitations ---------- */
 

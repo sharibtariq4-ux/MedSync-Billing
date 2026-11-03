@@ -113,6 +113,11 @@ model Organization {
   currency                     String                  @default("USD")
   /// Prefix for generated claim numbers, e.g. MSC-000123.
   claimPrefix                  String                  @default("MSC")
+  /// Last claim number issued; incremented atomically per claim.
+  claimSequence                Int                     @default(0)
+  /// Billing provider identifiers printed on claims (CMS-1500 boxes 25 and 33a).
+  taxId                        String?
+  billingNpi                   String?
   createdAt                    DateTime                @default(now())
   updatedAt                    DateTime                @updatedAt
   users                        User[]
@@ -138,6 +143,8 @@ model Organization {
   encounterAmendments          EncounterAmendment[]
   codingQueries                CodingQuery[]
   followUps                    FollowUp[]
+  payers                       Payer[]
+  feeScheduleItems             FeeScheduleItem[]
 }
 
 model User {
@@ -178,6 +185,8 @@ model User {
   codingQueriesAsked    CodingQuery[]           @relation("CodingQueryAskedBy")
   codingQueriesAnswered CodingQuery[]           @relation("CodingQueryAnsweredBy")
   followUpsCreated      FollowUp[]              @relation("FollowUpCreatedBy")
+  approvedClaims        Claim[]                 @relation("ClaimApprovedBy")
+  postedPayments        Payment[]               @relation("PaymentPostedBy")
 
   @@unique([id, organizationId])
   @@index([organizationId, role, status])
@@ -214,6 +223,7 @@ model Patient {
   claims                       Claim[]
   invitations                  Invitation[]
   followUps                    FollowUp[]
+  payments                     Payment[]
 
   @@unique([id, organizationId])
   @@unique([userId, organizationId])
@@ -226,6 +236,8 @@ model InsurancePolicy {
   organizationId    String
   patientId         String
   payerName         String
+  /// The organization payer this policy bills; matched by name when not set.
+  payerId           String?
   planName          String?
   memberId          String?
   groupNumber       String?
@@ -239,6 +251,8 @@ model InsurancePolicy {
   updatedAt         DateTime           @updatedAt
   organization      Organization       @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   patient           Patient            @relation(fields: [patientId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  payer             Payer?             @relation(fields: [payerId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  claims            Claim[]
   eligibilityChecks EligibilityCheck[]
 
   @@unique([id, organizationId])
@@ -525,25 +539,42 @@ model CodeSetEntry {
   @@index([system, billable])
 }
 
+/// A bill to one payer for one encounter. Status changes only through recorded
+/// events: validation, approval, a recorded submission, a recorded payer response,
+/// or posted payments (PAID and PARTIALLY_PAID are never set by hand).
 model Claim {
   id                String              @id @default(cuid())
   organizationId    String
   patientId         String
   providerId        String
   encounterId       String?
+  insurancePolicyId String?
+  payerId           String?
   claimNumber       String
   payerName         String
   serviceDate       DateTime
   status            ClaimStatus         @default(DRAFT)
   billedAmount      Decimal             @db.Decimal(12, 2)
+  /// Latest scrubber result: [{ level, field, message }].
+  validationIssues  Json?
+  validatedAt       DateTime?
+  approvedAt        DateTime?
+  approvedById      String?
+  /// MANUAL (portal or paper, recorded by staff) or CLEARINGHOUSE.
+  submissionMethod  String?
   submittedAt       DateTime?
+  /// Payer's claim number or submission confirmation.
   externalReference String?
+  closedReason      String?
   createdAt         DateTime            @default(now())
   updatedAt         DateTime            @updatedAt
   organization      Organization        @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   patient           Patient             @relation(fields: [patientId, organizationId], references: [id, organizationId], onDelete: Restrict)
   provider          Provider            @relation(fields: [providerId, organizationId], references: [id, organizationId], onDelete: Restrict)
   encounter         Encounter?          @relation(fields: [encounterId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  insurancePolicy   InsurancePolicy?    @relation(fields: [insurancePolicyId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  payer             Payer?              @relation(fields: [payerId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  approvedBy        User?               @relation("ClaimApprovedBy", fields: [approvedById, organizationId], references: [id, organizationId], onDelete: Restrict)
   lines             ClaimLine[]
   statusEvents      ClaimStatusEvent[]
   allocations       PaymentAllocation[]
@@ -553,12 +584,14 @@ model Claim {
   @@unique([organizationId, claimNumber])
   @@index([organizationId, status, updatedAt])
   @@index([organizationId, payerName, serviceDate])
+  @@index([organizationId, encounterId])
 }
 
 model ClaimLine {
   id                String       @id @default(cuid())
   organizationId    String
   claimId           String
+  lineNumber        Int          @default(1)
   serviceCodeSystem String
   serviceCode       String
   description       String
@@ -591,19 +624,32 @@ model ClaimStatusEvent {
   @@index([organizationId, claimId, createdAt])
 }
 
+/// Money received from a payer (remittance) or a patient. RECEIVED payments can be
+/// edited and allocated; POSTED ones are applied to claims and change only by reversal.
 model Payment {
   id             String              @id @default(cuid())
   organizationId String
   reference      String
   payerName      String
+  payerId        String?
+  patientId      String?
   paymentDate    DateTime
   method         String
   status         PaymentStatus       @default(RECEIVED)
   amount         Decimal             @db.Decimal(12, 2)
+  /// PAYER or PATIENT.
   source         String
+  notes          String?
+  postedAt       DateTime?
+  postedById     String?
+  reversedAt     DateTime?
+  reversalReason String?
   createdAt      DateTime            @default(now())
   updatedAt      DateTime            @updatedAt
   organization   Organization        @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  payer          Payer?              @relation(fields: [payerId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  patient        Patient?            @relation(fields: [patientId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  postedBy       User?               @relation("PaymentPostedBy", fields: [postedById, organizationId], references: [id, organizationId], onDelete: Restrict)
   allocations    PaymentAllocation[]
 
   @@unique([id, organizationId])
@@ -619,6 +665,9 @@ model PaymentAllocation {
   amount                Decimal      @db.Decimal(12, 2)
   adjustment            Decimal      @default(0) @db.Decimal(12, 2)
   patientResponsibility Decimal      @default(0) @db.Decimal(12, 2)
+  /// Claim adjustment group (CO, PR, OA, PI, CR) and reason code (CARC) from the remittance.
+  adjustmentGroup       String?
+  adjustmentReason      String?
   createdAt             DateTime     @default(now())
   organization          Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   payment               Payment      @relation(fields: [paymentId, organizationId], references: [id, organizationId], onDelete: Restrict)
@@ -629,20 +678,26 @@ model PaymentAllocation {
 }
 
 model Denial {
-  id             String       @id @default(cuid())
-  organizationId String
-  claimId        String
-  reasonCode     String?
-  payerReason    String
-  deniedAmount   Decimal?     @db.Decimal(12, 2)
-  appealDueAt    DateTime?
-  appealStatus   String       @default("NOT_STARTED")
-  assignedToId   String?
-  createdAt      DateTime     @default(now())
-  updatedAt      DateTime     @updatedAt
-  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  claim          Claim        @relation(fields: [claimId, organizationId], references: [id, organizationId], onDelete: Restrict)
-  assignedTo     User?        @relation("DenialAssignee", fields: [assignedToId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  id                String       @id @default(cuid())
+  organizationId    String
+  claimId           String
+  reasonCode        String?
+  payerReason       String
+  deniedAmount      Decimal?     @db.Decimal(12, 2)
+  appealDueAt       DateTime?
+  appealStatus      String       @default("NOT_STARTED")
+  /// Claim adjustment group code from the remittance (usually CO or PR).
+  groupCode         String?
+  notes             String?
+  appealSubmittedAt DateTime?
+  resolvedAt        DateTime?
+  recordedById      String?
+  assignedToId      String?
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
+  organization      Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  claim             Claim        @relation(fields: [claimId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  assignedTo        User?        @relation("DenialAssignee", fields: [assignedToId, organizationId], references: [id, organizationId], onDelete: Restrict)
 
   @@index([organizationId, appealDueAt, appealStatus])
   @@index([organizationId, claimId])
@@ -788,4 +843,54 @@ model PasswordResetToken {
   user           User      @relation(fields: [userId, organizationId], references: [id, organizationId], onDelete: Cascade)
 
   @@index([userId, createdAt])
+}
+
+enum PayerType {
+  COMMERCIAL
+  MEDICARE
+  MEDICAID
+  OTHER_GOVERNMENT
+  WORKERS_COMP
+  OTHER
+}
+
+/// An insurance company or plan the organization bills.
+model Payer {
+  id               String            @id @default(cuid())
+  organizationId   String
+  name             String
+  type             PayerType         @default(COMMERCIAL)
+  /// Electronic payer ID used by clearinghouses (not needed for manual submission).
+  payerCode        String?
+  phone            String?
+  claimsAddress    String?
+  /// Days after the date of service that a claim may still be filed.
+  timelyFilingDays Int               @default(365)
+  active           Boolean           @default(true)
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+  organization     Organization      @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  policies         InsurancePolicy[]
+  claims           Claim[]
+  payments         Payment[]
+
+  @@unique([id, organizationId])
+  @@unique([organizationId, name])
+}
+
+/// The practice's standard charge for a service; claim lines are priced from it.
+model FeeScheduleItem {
+  id             String       @id @default(cuid())
+  organizationId String
+  /// CPT or HCPCS.
+  codeSystem     String
+  code           String
+  description    String
+  amount         Decimal      @db.Decimal(12, 2)
+  active         Boolean      @default(true)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+
+  @@unique([organizationId, codeSystem, code])
 }

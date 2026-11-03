@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import { AuthenticatedUser } from "../auth/auth.types";
+import { isValidNpi } from "../billing/billing-rules";
 import { isValidTimeZone } from "../me/preferences";
 import { PrismaService } from "../prisma/prisma.service";
 import { UpdateOrganizationDto } from "./dto/update-organization.dto";
@@ -20,6 +21,8 @@ const organizationSelect = {
   postalCode: true,
   currency: true,
   claimPrefix: true,
+  billingNpi: true,
+  taxId: true,
   createdAt: true,
   updatedAt: true,
 } as const;
@@ -41,6 +44,10 @@ export class OrganizationService {
     if (dto.timezone !== undefined && !isValidTimeZone(dto.timezone)) {
       throw new BadRequestException("Choose a valid time zone.");
     }
+    if (dto.billingNpi && !isValidNpi(dto.billingNpi)) {
+      throw new BadRequestException("That billing NPI fails the NPI check digit. Check it against NPPES.");
+    }
+    if (dto.taxId) dto.taxId = `${dto.taxId.replace(/-/g, "").slice(0, 2)}-${dto.taxId.replace(/-/g, "").slice(2)}`;
 
     const data: Prisma.OrganizationUpdateInput = {};
     for (const [key, value] of Object.entries(dto) as Array<[keyof UpdateOrganizationDto, unknown]>) {

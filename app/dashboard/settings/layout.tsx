@@ -29,7 +29,7 @@ const TABS: Tab[] = [
   { label: "Notifications", href: "/dashboard/settings/notifications", icon: Bell },
   { label: "Security & sessions", href: "/dashboard/settings/security", icon: ShieldCheck },
   { label: "Organization", href: "/dashboard/admin/organization", icon: Building2, roles: ["admin"] },
-  { label: "Billing configuration", href: plannedPath("billing-configuration"), icon: Receipt, roles: ["admin", "billing"], planned: true },
+  { label: "Billing configuration", href: "/dashboard/settings/billing", icon: Receipt, roles: ["admin", "billing"] },
   { label: "AI assistant", href: plannedPath("ai-assistant-settings"), icon: Bot, planned: true },
   { label: "Integrations", href: plannedPath("integrations"), icon: Plug, roles: ["admin"], planned: true },
   { label: "Data management", href: plannedPath("data-management"), icon: Database, roles: ["admin"], planned: true },

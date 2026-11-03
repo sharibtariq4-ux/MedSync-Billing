@@ -3,10 +3,39 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
-import type { Patient } from "../../../lib/local-patient-records";
 import { useAuth } from "../../../lib/auth/AuthProvider";
 import { InviteToPortalButton, PatientAppointmentsCard } from "./RecordExtras";
 import { getPatientFromApi, type ApiPatientRecord } from "../../../lib/api-client";
+
+/** The chart as this page displays it, flattened from the API record and its primary policy. */
+type Patient = {
+  id: string;
+  firstName: string;
+  lastName: string;
+  dateOfBirth: string;
+  sex: string;
+  phone: string;
+  email: string;
+  address: string;
+  city: string;
+  state: string;
+  zipCode: string;
+  status: "Active" | "Inactive";
+  insuranceCompany: string;
+  memberId: string;
+  groupNumber: string;
+  policyHolder: string;
+  policyHolderRelationship: string;
+  policyStartDate: string;
+  policyEndDate: string;
+  medicalHistory: string;
+  allergies: string;
+  medications: string;
+  emergencyContactName: string;
+  emergencyContactRelationship: string;
+  emergencyContactPhone: string;
+  createdAt: string;
+};
 
 const DIRECTORY_URL = "/dashboard/patients";
 

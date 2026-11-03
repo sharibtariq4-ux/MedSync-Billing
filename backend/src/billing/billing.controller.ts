@@ -1,0 +1,245 @@
+import { Body, Controller, ForbiddenException, Get, HttpCode, Param, Patch, Post, Put, Query, Req, UseGuards } from "@nestjs/common";
+import { Request } from "express";
+import { AccessTokenGuard } from "../auth/access-token.guard";
+import { AuthenticatedUser } from "../auth/auth.types";
+import { CurrentUser } from "../auth/current-user.decorator";
+import { Permission } from "../auth/permissions";
+import { RequirePermissions } from "../auth/permissions.decorator";
+import { PermissionsGuard } from "../auth/permissions.guard";
+import { BillingConfigService } from "./billing-config.service";
+import { ClaimService } from "./claim.service";
+import { DenialService } from "./denial.service";
+import {
+  CloseClaimDto,
+  CreateClaimDto,
+  CreatePaymentDto,
+  FeeDto,
+  ListClaimsDto,
+  ListDenialsDto,
+  ListPaymentsDto,
+  PayerDto,
+  RecordResponseDto,
+  RecordSubmissionDto,
+  ReversePaymentDto,
+  SetAllocationsDto,
+  UpdateClaimLinesDto,
+  UpdateDenialDto,
+  UpdateFeeDto,
+  UpdatePayerDto,
+} from "./dto/billing.dto";
+import { PaymentService } from "./payment.service";
+import { ReceivablesService } from "./receivables.service";
+
+function requireAny(user: AuthenticatedUser, permissions: Permission[], message: string) {
+  if (!permissions.some((permission) => user.permissions.includes(permission))) throw new ForbiddenException(message);
+}
+
+/** Payers and fee schedule: billing maintains them; administrators may too. */
+@Controller()
+@UseGuards(AccessTokenGuard, PermissionsGuard)
+export class BillingConfigController {
+  constructor(private readonly config: BillingConfigService) {}
+
+  private read(user: AuthenticatedUser) {
+    requireAny(user, [Permission.ClaimsRead, Permission.OrganizationManage], "You do not have access to billing configuration.");
+  }
+
+  private write(user: AuthenticatedUser) {
+    requireAny(user, [Permission.ChargesWrite, Permission.OrganizationManage], "You do not have permission to change billing configuration.");
+  }
+
+  @Get("payers")
+  listPayers(@CurrentUser() user: AuthenticatedUser) {
+    this.read(user);
+    return this.config.listPayers(user);
+  }
+
+  @Post("payers")
+  createPayer(@Body() dto: PayerDto, @CurrentUser() user: AuthenticatedUser, @Req() request: Request) {
+    this.write(user);
+    return this.config.createPayer(dto, user, request.ip);
+  }
+
+  @Patch("payers/:id")
+  updatePayer(@Param("id") id: string, @Body() dto: UpdatePayerDto, @CurrentUser() user: AuthenticatedUser, @Req() request: Request) {
+    this.write(user);
+    return this.config.updatePayer(id, dto, user, request.ip);
+  }
+
+  @Get("fee-schedule")
+  listFees(@CurrentUser() user: AuthenticatedUser) {
+    this.read(user);
+    return this.config.listFees(user);
+  }
+
+  @Post("fee-schedule")
+  createFee(@Body() dto: FeeDto, @CurrentUser() user: AuthenticatedUser, @Req() request: Request) {
+    this.write(user);
+    return this.config.createFee(dto, user, request.ip);
+  }
+
+  @Patch("fee-schedule/:id")
+  updateFee(@Param("id") id: string, @Body() dto: UpdateFeeDto, @CurrentUser() user: AuthenticatedUser, @Req() request: Request) {
+    this.write(user);
+    return this.config.updateFee(id, dto, user, request.ip);
+  }
+}
+
+@Controller("claims")
+@UseGuards(AccessTokenGuard, PermissionsGuard)
+@RequirePermissions(Permission.ClaimsRead)
+export class ClaimController {
+  constructor(private readonly claims: ClaimService) {}
+
+  @Get()
+  list(@Query() query: ListClaimsDto, @CurrentUser() user: AuthenticatedUser) {
+    return this.claims.list(query, user);
+  }
+
+  @Get("charge-queue")
+  @RequirePermissions(Permission.ClaimsRead, Permission.ChargesWrite)
+  chargeQueue(@CurrentUser() user: AuthenticatedUser) {
+    return this.claims.chargeQueue(user);
+  }
+
+  @Get(":id")
+  get(@Param("id") id: string, @CurrentUser() user: AuthenticatedUser) {
+    return this.claims.get(id, user);
+  }
+
+  @Post()
+  @RequirePermissions(Permission.ChargesWrite, Permission.ClaimsWrite)
+  create(@Body() dto: CreateClaimDto, @CurrentUser() user: AuthenticatedUser, @Req() request: Request) {
+    return this.claims.create(dto, user, request.ip);
+  }
+
+  @Put(":id/lines")
+  @RequirePermissions(Permission.ClaimsWrite)
+  updateLines(@Param("id") id: string, @Body() dto: UpdateClaimLinesDto, @CurrentUser() user: AuthenticatedUser, @Req() request: Request) {
+    return this.claims.updateLines(id, dto, user, request.ip);
+  }
+
+  @Post(":id/validate")
+  @HttpCode(200)
+  @RequirePermissions(Permission.ClaimsWrite)
+  validate(@Param("id") id: string, @CurrentUser() user: AuthenticatedUser) {
+    return this.claims.validate(id, user);
+  }
+
+  @Post(":id/approve")
+  @HttpCode(200)
+  @RequirePermissions(Permission.ClaimsSubmit)
+  approve(@Param("id") id: string, @CurrentUser() user: AuthenticatedUser, @Req() request: Request) {
+    return this.claims.approve(id, user, request.ip);
+  }
+
+  @Post(":id/submission")
+  @HttpCode(200)
+  @RequirePermissions(Permission.ClaimsSubmit)
+  recordSubmission(@Param("id") id: string, @Body() dto: RecordSubmissionDto, @CurrentUser() user: AuthenticatedUser, @Req() request: Request) {
+    return this.claims.recordSubmission(id, dto, user, request.ip);
+  }
+
+  @Post(":id/responses")
+  @HttpCode(200)
+  @RequirePermissions(Permission.ClaimsSubmit)
+  recordResponse(@Param("id") id: string, @Body() dto: RecordResponseDto, @CurrentUser() user: AuthenticatedUser, @Req() request: Request) {
+    return this.claims.recordResponse(id, dto, user, request.ip);
+  }
+
+  @Post(":id/correct")
+  @HttpCode(200)
+  @RequirePermissions(Permission.ClaimsWrite)
+  correct(@Param("id") id: string, @CurrentUser() user: AuthenticatedUser, @Req() request: Request) {
+    return this.claims.correct(id, user, request.ip);
+  }
+
+  @Post(":id/close")
+  @HttpCode(200)
+  @RequirePermissions(Permission.ClaimsWrite)
+  close(@Param("id") id: string, @Body() dto: CloseClaimDto, @CurrentUser() user: AuthenticatedUser, @Req() request: Request) {
+    return this.claims.close(id, dto, user, request.ip);
+  }
+}
+
+@Controller("payments")
+@UseGuards(AccessTokenGuard, PermissionsGuard)
+@RequirePermissions(Permission.PaymentsRead)
+export class PaymentController {
+  constructor(private readonly payments: PaymentService) {}
+
+  @Get()
+  list(@Query() query: ListPaymentsDto, @CurrentUser() user: AuthenticatedUser) {
+    return this.payments.list(query, user);
+  }
+
+  @Get(":id")
+  get(@Param("id") id: string, @CurrentUser() user: AuthenticatedUser) {
+    return this.payments.get(id, user);
+  }
+
+  @Get(":id/claim-options")
+  @RequirePermissions(Permission.PaymentsRead, Permission.PaymentsPost)
+  claimOptions(@Param("id") id: string, @CurrentUser() user: AuthenticatedUser) {
+    return this.payments.claimOptions(id, user);
+  }
+
+  @Post()
+  @RequirePermissions(Permission.PaymentsRead, Permission.PaymentsPost)
+  create(@Body() dto: CreatePaymentDto, @CurrentUser() user: AuthenticatedUser, @Req() request: Request) {
+    return this.payments.create(dto, user, request.ip);
+  }
+
+  @Put(":id/allocations")
+  @RequirePermissions(Permission.PaymentsRead, Permission.PaymentsPost)
+  setAllocations(@Param("id") id: string, @Body() dto: SetAllocationsDto, @CurrentUser() user: AuthenticatedUser, @Req() request: Request) {
+    return this.payments.setAllocations(id, dto.allocations, user, request.ip);
+  }
+
+  @Post(":id/post")
+  @HttpCode(200)
+  @RequirePermissions(Permission.PaymentsRead, Permission.PaymentsPost)
+  post(@Param("id") id: string, @CurrentUser() user: AuthenticatedUser, @Req() request: Request) {
+    return this.payments.post(id, user, request.ip);
+  }
+
+  @Post(":id/reverse")
+  @HttpCode(200)
+  @RequirePermissions(Permission.PaymentsRead, Permission.PaymentsPost)
+  reverse(@Param("id") id: string, @Body() dto: ReversePaymentDto, @CurrentUser() user: AuthenticatedUser, @Req() request: Request) {
+    return this.payments.reverse(id, dto.reason, user, request.ip);
+  }
+}
+
+@Controller()
+@UseGuards(AccessTokenGuard, PermissionsGuard)
+export class DenialController {
+  constructor(
+    private readonly denials: DenialService,
+    private readonly receivables: ReceivablesService,
+  ) {}
+
+  @Get("denials")
+  @RequirePermissions(Permission.ClaimsRead)
+  list(@Query() query: ListDenialsDto, @CurrentUser() user: AuthenticatedUser) {
+    return this.denials.list(query, user);
+  }
+
+  @Get("denials/assignees")
+  @RequirePermissions(Permission.DenialsManage)
+  assignees(@CurrentUser() user: AuthenticatedUser) {
+    return this.denials.assignees(user);
+  }
+
+  @Patch("denials/:id")
+  @RequirePermissions(Permission.ClaimsRead, Permission.DenialsManage)
+  update(@Param("id") id: string, @Body() dto: UpdateDenialDto, @CurrentUser() user: AuthenticatedUser, @Req() request: Request) {
+    return this.denials.update(id, dto, user, request.ip);
+  }
+
+  @Get("receivables")
+  @RequirePermissions(Permission.ClaimsRead, Permission.PaymentsRead)
+  aging(@CurrentUser() user: AuthenticatedUser) {
+    return this.receivables.aging(user);
+  }
+}

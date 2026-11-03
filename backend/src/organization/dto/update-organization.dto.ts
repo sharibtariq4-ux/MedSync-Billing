@@ -27,4 +27,10 @@ export class UpdateOrganizationDto {
   claimPrefix?: string;
 
   @IsOptional() @IsBoolean() allowPatientSelfRegistration?: boolean;
+
+  /** Billing NPI (10 digits, check digit verified in the service). Empty clears it. */
+  @IsOptional() @Matches(/^(\d{10})?$/, { message: "The billing NPI is 10 digits." }) billingNpi?: string;
+
+  /** Employer Identification Number, e.g. 12-3456789. Empty clears it. */
+  @IsOptional() @Matches(/^(\d{2}-?\d{7})?$/, { message: "Enter the tax ID as 12-3456789." }) taxId?: string;
 }
