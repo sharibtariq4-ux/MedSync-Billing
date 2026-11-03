@@ -1,32 +1,38 @@
 "use client";
 
 import { useEffect } from "react";
-import type { Density, Theme } from "../lib/api-client";
-import { applyAppearance, readCachedAppearance } from "../lib/theme";
+import { applyAppearance, readCachedAppearance, type Appearance } from "../lib/theme";
 
 /**
- * Applies an appearance to <html> and keeps "system" in step with the OS.
- * With no props it re-applies the device cache (sign-in pages, after client navigation).
+ * Applies an appearance to <html> and keeps "system" theme and the OS reduced-motion
+ * setting in step. With no appearance it re-applies the device cache (landing and
+ * sign-in pages, which have no session).
  */
-export default function ThemeSync({ theme, density }: { theme?: Theme; density?: Density }) {
+export default function ThemeSync({ appearance }: { appearance?: Appearance }) {
+  const key = appearance ? JSON.stringify(appearance) : "";
+
   useEffect(() => {
-    const appearance = theme && density ? { theme, density } : readCachedAppearance();
-    applyAppearance(appearance, { cache: Boolean(theme && density) });
+    const current: Appearance = key ? (JSON.parse(key) as Appearance) : readCachedAppearance();
+    applyAppearance(current, { cache: Boolean(key) });
 
-    if (appearance.theme !== "system") return;
-    const media = window.matchMedia("(prefers-color-scheme: dark)");
-    const onChange = () => applyAppearance(appearance, { cache: false });
-    media.addEventListener("change", onChange);
-    return () => media.removeEventListener("change", onChange);
-  }, [theme, density]);
+    const reapply = () => applyAppearance(current, { cache: false });
+    const scheme = window.matchMedia("(prefers-color-scheme: dark)");
+    const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    scheme.addEventListener("change", reapply);
+    motion.addEventListener("change", reapply);
 
-  return null;
-}
+    // Background animation stops while the tab is hidden, saving battery and CPU.
+    const visibility = () => {
+      document.documentElement.dataset.hidden = document.visibilityState === "hidden" ? "true" : "false";
+    };
+    visibility();
+    document.addEventListener("visibilitychange", visibility);
+    return () => {
+      scheme.removeEventListener("change", reapply);
+      motion.removeEventListener("change", reapply);
+      document.removeEventListener("visibilitychange", visibility);
+    };
+  }, [key]);
 
-/** The marketing page is designed for light only. */
-export function ForceLightTheme() {
-  useEffect(() => {
-    document.documentElement.dataset.theme = "light";
-  }, []);
   return null;
 }

@@ -8,7 +8,7 @@ const PatientsClient = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="p-8 text-sm text-gray-500">
+      <div className="p-8 text-sm text-ink-muted">
         Loading patients...
       </div>
     ),

@@ -51,7 +51,7 @@ export default function Sidebar({
       <aside
         id="medsync-sidebar"
         aria-label="Main navigation"
-        className={`fixed inset-y-0 left-0 z-50 flex flex-col border-r border-white/5 bg-linear-to-b from-navy to-navy-deep text-slate-300 transition-[width,transform] duration-200 ease-out ${
+        className={`medsync-sidebar fixed inset-y-0 left-0 z-50 flex flex-col border-r border-white/5 bg-linear-to-b from-navy to-navy-deep text-slate-300 transition-[width,transform] duration-200 ease-out ${
           compact ? "lg:w-19" : "lg:w-64"
         } w-72 ${mobileOpen ? "translate-x-0 shadow-2xl" : "-translate-x-full lg:translate-x-0"}`}
       >

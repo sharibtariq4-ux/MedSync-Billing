@@ -30,12 +30,15 @@ export type SessionUser = {
 };
 
 export type Theme = "light" | "dark" | "system";
-export type Density = "comfortable" | "compact";
+export type Density = "comfortable" | "compact" | "spacious";
+export type Skin = "none" | "cyberpunk" | "robotic" | "anime" | "galaxy" | "gaming";
+export type Motion = "full" | "subtle" | "reduced" | "none";
+export type Accent = "blue" | "teal" | "violet" | "emerald" | "amber";
 export type NotificationCategory = "appointments" | "patients" | "billing" | "team" | "security";
 
 /** Always fully resolved by the server (defaults merged in). */
 export type Preferences = {
-  appearance: { theme: Theme; density: Density; sidebarCollapsed: boolean };
+  appearance: { theme: Theme; density: Density; sidebarCollapsed: boolean; skin: Skin; motion: Motion; accent: Accent; companion: boolean };
   general: { timeZone: string | null };
   notifications: Record<NotificationCategory, { inApp: boolean; email: boolean }>;
 };

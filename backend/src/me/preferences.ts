@@ -4,23 +4,39 @@
  * and malformed stored data can never break the UI.
  */
 export const THEMES = ["light", "dark", "system"] as const;
-export const DENSITIES = ["comfortable", "compact"] as const;
+export const DENSITIES = ["comfortable", "compact", "spacious"] as const;
+/** Visual themes layered over light/dark. "none" is the classic MedSync look. */
+export const SKINS = ["none", "cyberpunk", "robotic", "anime", "galaxy", "gaming"] as const;
+export const MOTIONS = ["full", "subtle", "reduced", "none"] as const;
+export const ACCENTS = ["blue", "teal", "violet", "emerald", "amber"] as const;
 export const NOTIFICATION_CATEGORIES = ["appointments", "patients", "billing", "team", "security"] as const;
 
 export type Theme = (typeof THEMES)[number];
 export type Density = (typeof DENSITIES)[number];
+export type Skin = (typeof SKINS)[number];
+export type Motion = (typeof MOTIONS)[number];
+export type Accent = (typeof ACCENTS)[number];
 export type NotificationCategory = (typeof NOTIFICATION_CATEGORIES)[number];
 export type ChannelPreference = { inApp: boolean; email: boolean };
 
 export type Preferences = {
-  appearance: { theme: Theme; density: Density; sidebarCollapsed: boolean };
+  appearance: {
+    theme: Theme;
+    density: Density;
+    sidebarCollapsed: boolean;
+    skin: Skin;
+    motion: Motion;
+    accent: Accent;
+    /** Show the theme's character companion, where the theme has one. */
+    companion: boolean;
+  };
   /** null means "use the organization's time zone". */
   general: { timeZone: string | null };
   notifications: Record<NotificationCategory, ChannelPreference>;
 };
 
 export const DEFAULT_PREFERENCES: Preferences = {
-  appearance: { theme: "system", density: "comfortable", sidebarCollapsed: false },
+  appearance: { theme: "system", density: "comfortable", sidebarCollapsed: false, skin: "none", motion: "subtle", accent: "blue", companion: true },
   general: { timeZone: null },
   notifications: {
     appointments: { inApp: true, email: true },
@@ -98,6 +114,10 @@ export function resolvePreferences(raw: unknown): Preferences {
         typeof appearance.sidebarCollapsed === "boolean"
           ? appearance.sidebarCollapsed
           : DEFAULT_PREFERENCES.appearance.sidebarCollapsed,
+      skin: pick(appearance.skin, SKINS, DEFAULT_PREFERENCES.appearance.skin),
+      motion: pick(appearance.motion, MOTIONS, DEFAULT_PREFERENCES.appearance.motion),
+      accent: pick(appearance.accent, ACCENTS, DEFAULT_PREFERENCES.appearance.accent),
+      companion: typeof appearance.companion === "boolean" ? appearance.companion : DEFAULT_PREFERENCES.appearance.companion,
     },
     general: {
       timeZone:

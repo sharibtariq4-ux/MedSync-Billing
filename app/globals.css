@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./styles/themes.css";
 
 /* The API lives in ./backend; keep Tailwind's class scanner out of it. */
 @source not "../backend";
@@ -10,13 +11,8 @@
    MEDSYNC BILLING — DESIGN TOKENS
    ======================================== */
 
-/* Brand palette: fixed in every theme. */
+/* Fonts are fixed; brand colors come from the active theme (styles/themes.css). */
 @theme {
-  --color-navy: #14283f;
-  --color-navy-deep: #0c1929;
-  --color-teal: #16c7b7;
-  --color-brand-blue: #438bff;
-
   --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, monospace;
 }
@@ -32,6 +28,12 @@
   --color-ink: var(--foreground);
   --color-ink-muted: var(--medsync-muted);
   --color-line: var(--medsync-line);
+  /* Brand colors resolve per theme: classic MedSync by default, visual themes override them.
+     brand-blue is the interface accent, so the accent setting changes it too. */
+  --color-navy: var(--medsync-navy);
+  --color-navy-deep: var(--medsync-navy-deep);
+  --color-teal: var(--medsync-teal);
+  --color-brand-blue: var(--medsync-accent);
 }
 
 :root {
@@ -45,7 +47,16 @@
   --medsync-navy-deep: #0c1929;
 
   --medsync-blue: #438bff;
+  --medsync-accent: #438bff;
+  /* Primary-button fill; differs from the accent where the accent is a light text shade. */
+  --medsync-action: #438bff;
+  /* Second stop of the primary-action gradient. */
+  --medsync-accent-2: #16c7b7;
   --medsync-cyan: #67e8f9;
+  --medsync-orb-light: #5fe6da;
+  --medsync-orb-a: #16c7b7;
+  --medsync-orb-b: #438bff;
+  --medsync-orb-deep: #2a5fd0;
   --medsync-teal: #16c7b7;
 
   --medsync-page: #f4f7fb;
@@ -134,11 +145,11 @@
   }
 
   ::selection {
-    background: rgba(67, 139, 255, 0.22);
+    background: color-mix(in oklab, var(--medsync-accent) 24%, transparent);
   }
 
   :focus-visible {
-    outline: 3px solid #438bff;
+    outline: 3px solid var(--medsync-accent);
     outline-offset: 3px;
   }
 }
@@ -180,8 +191,8 @@
 }
 
 .medsync-premium-card:hover {
-  border-color: rgba(67, 139, 255, 0.22);
-  box-shadow: 0 28px 75px -38px rgba(67, 139, 255, 0.28);
+  border-color: color-mix(in oklab, var(--medsync-accent) 24%, transparent);
+  box-shadow: 0 28px 75px -38px color-mix(in oklab, var(--medsync-accent) 30%, transparent);
 }
 
 /* ========================================
@@ -192,12 +203,12 @@
   color: #ffffff;
   background: linear-gradient(
     110deg,
-    #438bff 0%,
-    #2f9fe0 50%,
-    #16c7b7 100%
+    var(--medsync-action) 0%,
+    color-mix(in oklab, var(--medsync-action), var(--medsync-accent-2)) 50%,
+    var(--medsync-accent-2) 100%
   );
 
-  box-shadow: 0 10px 26px -12px rgba(67, 139, 255, 0.6);
+  box-shadow: 0 10px 26px -12px color-mix(in oklab, var(--medsync-action) 60%, transparent);
 
   transition:
     transform 220ms ease,
@@ -208,7 +219,7 @@
 .medsync-primary-action:hover {
   transform: translateY(-2px);
   filter: saturate(1.12);
-  box-shadow: 0 15px 32px -12px rgba(22, 199, 183, 0.4);
+  box-shadow: 0 15px 32px -12px color-mix(in oklab, var(--medsync-accent-2) 45%, transparent);
 }
 
 .medsync-primary-action:active {
@@ -235,9 +246,9 @@
 }
 
 .medsync-field:focus {
-  border-color: var(--medsync-blue);
+  border-color: var(--medsync-accent);
   outline: none;
-  box-shadow: 0 0 0 4px rgba(67, 139, 255, 0.14);
+  box-shadow: 0 0 0 4px color-mix(in oklab, var(--medsync-accent) 16%, transparent);
 }
 
 /* ========================================
@@ -252,12 +263,12 @@
   background:
     radial-gradient(
       ellipse at 15% 15%,
-      rgba(22, 199, 183, 0.13),
+      color-mix(in oklab, var(--medsync-teal) 13%, transparent),
       transparent 35%
     ),
     radial-gradient(
       ellipse at 85% 80%,
-      rgba(67, 139, 255, 0.19),
+      color-mix(in oklab, var(--medsync-accent) 19%, transparent),
       transparent 40%
     ),
     var(--medsync-navy);
@@ -275,7 +286,7 @@
   height: 340px;
 
   border-radius: 50%;
-  background: rgba(22, 199, 183, 0.13);
+  background: color-mix(in oklab, var(--medsync-teal) 13%, transparent);
   filter: blur(75px);
 
   pointer-events: none;
@@ -396,11 +407,11 @@
   border-radius: 50%;
   background:
     radial-gradient(circle at 32% 28%, #ffffff 0 9%, transparent 26%),
-    radial-gradient(circle at 50% 50%, #5fe6da 0%, #16c7b7 38%, #438bff 78%, #2a5fd0 100%);
+    radial-gradient(circle at 50% 50%, var(--medsync-orb-light) 0%, var(--medsync-orb-a) 38%, var(--medsync-orb-b) 78%, var(--medsync-orb-deep) 100%);
   box-shadow:
     0 0 0 1px rgba(255, 255, 255, 0.35) inset,
-    0 0 22px rgba(22, 199, 183, 0.55),
-    0 0 44px rgba(67, 139, 255, 0.35);
+    0 0 22px color-mix(in oklab, var(--medsync-orb-a) 55%, transparent),
+    0 0 44px color-mix(in oklab, var(--medsync-orb-b) 35%, transparent);
   animation: medsync-orb-breathe 5.5s ease-in-out infinite;
 }
 
@@ -409,16 +420,16 @@
   inset: 0;
   border-radius: 50%;
   border: 1.5px solid transparent;
-  border-top-color: rgba(22, 199, 183, 0.75);
-  border-right-color: rgba(67, 139, 255, 0.45);
+  border-top-color: color-mix(in oklab, var(--medsync-orb-a) 75%, transparent);
+  border-right-color: color-mix(in oklab, var(--medsync-orb-b) 45%, transparent);
   animation: medsync-orb-spin 9s linear infinite;
 }
 
 .medsync-ai-orb__ring--two {
   inset: 9%;
-  border-top-color: rgba(67, 139, 255, 0.7);
+  border-top-color: color-mix(in oklab, var(--medsync-orb-b) 70%, transparent);
   border-right-color: transparent;
-  border-bottom-color: rgba(22, 199, 183, 0.4);
+  border-bottom-color: color-mix(in oklab, var(--medsync-orb-a) 40%, transparent);
   animation-duration: 13s;
   animation-direction: reverse;
 }
@@ -431,7 +442,7 @@
   min-height: 4px;
   border-radius: 50%;
   background: #b6fff7;
-  box-shadow: 0 0 8px #16c7b7;
+  box-shadow: 0 0 8px var(--medsync-orb-a);
 }
 
 .medsync-ai-orb__spark--one {
@@ -443,7 +454,7 @@
   bottom: 14%;
   left: 14%;
   background: #cfe0ff;
-  box-shadow: 0 0 8px #438bff;
+  box-shadow: 0 0 8px var(--medsync-orb-b);
 }
 
 @keyframes medsync-orb-breathe {
@@ -472,114 +483,77 @@
   font-size: 93.75%;
 }
 
-/* ========================================
-   DARK MODE BRIDGE FOR PRE-TOKEN PAGES
-   ========================================
-   Older pages use fixed light utilities (bg-white, text-gray-900, ...). Inside the
-   dashboard content area those are mapped onto theme tokens so they stay legible
-   in dark mode. New components should use bg-surface / text-ink / border-line
-   directly; remove entries here as pages are rebuilt. */
+[data-density="spacious"] {
+  font-size: 106.25%;
+}
 
-[data-theme="dark"] #main-content .bg-white,
-[data-theme="dark"] #main-content .hover\:bg-white:hover {
-  background-color: var(--medsync-surface);
-}
-[data-theme="dark"] #main-content .bg-gray-50,
-[data-theme="dark"] #main-content .bg-slate-50,
-[data-theme="dark"] #main-content .bg-gray-100,
-[data-theme="dark"] #main-content .bg-slate-100,
-[data-theme="dark"] #main-content .bg-slate-50\/60,
-[data-theme="dark"] #main-content .bg-slate-50\/50,
-[data-theme="dark"] #main-content .hover\:bg-gray-50:hover,
-[data-theme="dark"] #main-content .hover\:bg-slate-50:hover,
-[data-theme="dark"] #main-content .hover\:bg-gray-100:hover,
-[data-theme="dark"] #main-content .hover\:bg-slate-100:hover {
-  background-color: var(--medsync-surface-muted);
-}
-[data-theme="dark"] #main-content .text-gray-900,
-[data-theme="dark"] #main-content .text-slate-900,
-[data-theme="dark"] #main-content .text-gray-800,
-[data-theme="dark"] #main-content .text-slate-800,
-[data-theme="dark"] #main-content .text-gray-700,
-[data-theme="dark"] #main-content .text-slate-700,
-[data-theme="dark"] #main-content .text-\[\#101a33\],
-[data-theme="dark"] #main-content .hover\:text-slate-900:hover {
-  color: var(--foreground);
-}
-[data-theme="dark"] #main-content .text-gray-600,
-[data-theme="dark"] #main-content .text-slate-600,
-[data-theme="dark"] #main-content .text-gray-500,
-[data-theme="dark"] #main-content .text-slate-500,
-[data-theme="dark"] #main-content .text-gray-400,
-[data-theme="dark"] #main-content .text-slate-400 {
-  color: var(--medsync-muted);
-}
-[data-theme="dark"] #main-content .border-gray-100,
-[data-theme="dark"] #main-content .border-slate-100,
-[data-theme="dark"] #main-content .border-gray-200,
-[data-theme="dark"] #main-content .border-slate-200,
-[data-theme="dark"] #main-content .border-gray-300,
-[data-theme="dark"] #main-content .border-slate-300,
-[data-theme="dark"] #main-content .border-slate-200\/80,
-[data-theme="dark"] #main-content .divide-gray-100 > * + *,
-[data-theme="dark"] #main-content .divide-slate-100 > * + *,
-[data-theme="dark"] #main-content .divide-gray-200 > * + *,
-[data-theme="dark"] #main-content .divide-slate-200 > * + * {
-  border-color: var(--medsync-line);
-}
-[data-theme="dark"] #main-content .bg-blue-50,
-[data-theme="dark"] #main-content .hover\:bg-blue-50:hover {
-  background-color: rgba(67, 139, 255, 0.14);
-}
-[data-theme="dark"] #main-content .text-blue-700,
-[data-theme="dark"] #main-content .text-blue-800,
-[data-theme="dark"] #main-content .text-blue-900,
-[data-theme="dark"] #main-content .text-blue-600 {
-  color: #8db8ff;
-}
-[data-theme="dark"] #main-content .bg-red-50 {
-  background-color: rgba(239, 68, 68, 0.14);
-}
-[data-theme="dark"] #main-content .text-red-700,
-[data-theme="dark"] #main-content .text-red-800 {
-  color: #fca5a5;
-}
-[data-theme="dark"] #main-content .bg-emerald-50,
-[data-theme="dark"] #main-content .bg-green-50 {
-  background-color: rgba(16, 185, 129, 0.14);
-}
-[data-theme="dark"] #main-content .text-emerald-700,
-[data-theme="dark"] #main-content .text-green-700 {
-  color: #6ee7b7;
-}
-[data-theme="dark"] #main-content .bg-amber-50,
-[data-theme="dark"] #main-content .bg-yellow-50 {
-  background-color: rgba(245, 158, 11, 0.14);
-}
-[data-theme="dark"] #main-content .text-amber-700,
-[data-theme="dark"] #main-content .text-amber-800,
-[data-theme="dark"] #main-content .text-amber-900 {
-  color: #fcd34d;
-}
-[data-theme="dark"] #main-content .bg-violet-50 {
-  background-color: rgba(139, 92, 246, 0.16);
-}
-[data-theme="dark"] #main-content .text-violet-700 {
-  color: #c4b5fd;
-}
-[data-theme="dark"] #main-content input,
-[data-theme="dark"] #main-content select,
-[data-theme="dark"] #main-content textarea {
+/* Native form controls (date pickers, scrollbars) follow the dark base. */
+[data-theme="dark"] input,
+[data-theme="dark"] select,
+[data-theme="dark"] textarea {
   color-scheme: dark;
 }
-[data-theme="dark"] #main-content input::placeholder,
-[data-theme="dark"] #main-content textarea::placeholder {
+
+[data-theme="dark"] input::placeholder,
+[data-theme="dark"] textarea::placeholder {
   color: color-mix(in oklab, var(--medsync-muted) 75%, transparent);
 }
 
 /* ========================================
-   REDUCED MOTION ACCESSIBILITY
-   ======================================== */
+   MOTION LEVELS
+   ========================================
+   full:    everything, including animated theme backgrounds (styles/themes.css)
+   subtle:  the default; transitions and small effects, backgrounds stay still
+   reduced: fades only, nothing travels or spins
+   none:    no animation or transition at all */
+
+[data-motion="none"] *,
+[data-motion="none"] *::before,
+[data-motion="none"] *::after {
+  animation: none !important;
+  transition: none !important;
+}
+
+[data-motion="reduced"] html,
+[data-motion="none"] html {
+  scroll-behavior: auto;
+}
+
+[data-motion="reduced"] .medsync-glow,
+[data-motion="reduced"] .medsync-drift,
+[data-motion="reduced"] .medsync-atmosphere::before,
+[data-motion="reduced"] .medsync-ai-orb__core,
+[data-motion="reduced"] .medsync-ai-orb__ring {
+  animation: none !important;
+}
+
+[data-motion="reduced"] .medsync-enter,
+[data-motion="reduced"] .medsync-page-enter {
+  animation-name: medsync-fade !important;
+}
+
+[data-motion="reduced"] .medsync-interactive:hover,
+[data-motion="reduced"] .medsync-premium-card:hover,
+[data-motion="reduced"] .medsync-primary-action:hover,
+[data-motion="reduced"] .medsync-lift:hover {
+  transform: none;
+  translate: none;
+}
+
+@keyframes medsync-fade {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+/* Page change inside the app: a short fade and rise. */
+.medsync-page-enter {
+  animation: medsync-enter 320ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
 
 @media (prefers-reduced-motion: reduce) {
   html {

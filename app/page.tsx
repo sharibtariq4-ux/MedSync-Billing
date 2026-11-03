@@ -86,19 +86,19 @@ function ProductPreview() {
   return (
     <div className="relative mx-auto w-full max-w-xl" aria-label="Illustrative preview of the MedSync workspace" role="img">
       <div aria-hidden="true" className="medsync-glow absolute -inset-10 rounded-full bg-linear-to-br from-brand-blue/30 via-cyan-400/10 to-teal/30 blur-3xl" />
-      <div aria-hidden="true" className="medsync-drift relative overflow-hidden rounded-2xl border border-white/10 bg-white text-slate-800 shadow-2xl shadow-navy-deep/60">
-        <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
+      <div aria-hidden="true" className="medsync-drift relative overflow-hidden rounded-2xl border border-white/10 bg-surface text-ink shadow-2xl shadow-navy-deep/60">
+        <div className="flex items-center justify-between border-b border-line px-5 py-4">
           <div className="flex items-center gap-2.5">
             <MedSyncMark compact />
             <div>
-              <p className="text-sm font-bold text-slate-800">MedSync</p>
-              <p className="text-xs text-slate-400">Billing workspace</p>
+              <p className="text-sm font-bold text-ink">MedSync</p>
+              <p className="text-xs text-ink-muted">Billing workspace</p>
             </div>
           </div>
           <span className="rounded-full bg-amber-50 px-3 py-1 text-[11px] font-semibold text-amber-700">Illustrative</span>
         </div>
         <div className="grid grid-cols-[96px_1fr] sm:grid-cols-[124px_1fr]">
-          <div className="border-r border-slate-100 bg-navy p-3">
+          <div className="border-r border-line bg-navy p-3">
             {["Overview", "Patients", "Schedule", "Claims", "Payments", "Reports"].map((item, index) => (
               <div
                 key={item}
@@ -109,32 +109,32 @@ function ProductPreview() {
             ))}
           </div>
           <div className="min-w-0 p-4 sm:p-5">
-            <p className="text-[11px] text-slate-400">Revenue overview</p>
+            <p className="text-[11px] text-ink-muted">Revenue overview</p>
             <div className="mt-3 grid grid-cols-3 gap-2">
               {[
                 ["Claims", "248"],
                 ["In review", "32"],
                 ["Paid", "216"],
               ].map(([label, value]) => (
-                <div key={label} className="rounded-xl border border-slate-100 p-2.5">
-                  <p className="truncate text-[10px] text-slate-500">{label}</p>
-                  <p className="mt-1 text-lg font-bold text-slate-900 sm:text-xl">{value}</p>
+                <div key={label} className="rounded-xl border border-line p-2.5">
+                  <p className="truncate text-[10px] text-ink-muted">{label}</p>
+                  <p className="mt-1 text-lg font-bold text-ink sm:text-xl">{value}</p>
                 </div>
               ))}
             </div>
-            <div className="mt-3 rounded-xl border border-slate-100 p-3">
-              <p className="text-xs font-semibold text-slate-700">Billing activity</p>
+            <div className="mt-3 rounded-xl border border-line p-3">
+              <p className="text-xs font-semibold text-ink">Billing activity</p>
               <div className="mt-3 flex h-24 items-end gap-1.5">
                 {bars.map((height, index) => (
                   <div key={index} className="flex-1 rounded-t bg-linear-to-t from-brand-blue to-teal" style={{ height: `${height}%` }} />
                 ))}
               </div>
             </div>
-            <div className="mt-3 flex items-center gap-3 rounded-xl bg-slate-50 p-3">
+            <div className="mt-3 flex items-center gap-3 rounded-xl bg-surface-muted p-3">
               <MedBotOrb size={34} />
               <div className="min-w-0">
-                <p className="text-xs font-semibold text-slate-800">MedBot</p>
-                <p className="truncate text-[11px] text-slate-500">Ask about claims, schedules or balances.</p>
+                <p className="text-xs font-semibold text-ink">MedBot</p>
+                <p className="truncate text-[11px] text-ink-muted">Ask about claims, schedules or balances.</p>
               </div>
             </div>
           </div>

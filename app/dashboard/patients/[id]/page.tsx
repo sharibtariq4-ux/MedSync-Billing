@@ -76,8 +76,8 @@ export default function PatientDetailsPage() {
   return (
     <Suspense
       fallback={
-        <div className="text-gray-900">
-          <p className="text-sm text-gray-600">Loading patient profile...</p>
+        <div className="text-ink">
+          <p className="text-sm text-ink-muted">Loading patient profile...</p>
         </div>
       }
     >
@@ -122,22 +122,22 @@ function PatientDetailsContent() {
 
   if (!hasLoaded) {
     return (
-      <div className="text-gray-900">
-        <p className="text-sm text-gray-600">Loading patient profile...</p>
+      <div className="text-ink">
+        <p className="text-sm text-ink-muted">Loading patient profile...</p>
       </div>
     );
   }
 
   if (!patient) {
     return (
-      <div className="text-gray-900">
+      <div className="text-ink">
         <h1 className="text-xl font-semibold">{loadError ? "Patient record unavailable" : "Patient not found"}</h1>
-        <p className="mt-2 text-sm text-gray-600">
+        <p className="mt-2 text-sm text-ink-muted">
           {loadError || "This record may be unavailable to your account."}
         </p>
         <Link
           href={backHref}
-          className="mt-4 inline-block text-blue-700 hover:underline"
+          className="mt-4 inline-block text-brand-blue hover:underline"
         >
           ← {isPatient ? "Back to overview" : "Back to patients"}
         </Link>
@@ -146,20 +146,20 @@ function PatientDetailsContent() {
   }
 
   return (
-    <div className="text-gray-900">
+    <div className="text-ink">
       <div className="mx-auto max-w-5xl space-y-6">
         <Link href={backHref} className="inline-flex text-sm font-semibold text-brand-blue hover:text-teal">
           ← {isPatient ? "Back to overview" : "Back to patients"}
         </Link>
 
-        <section className="rounded-xl border border-gray-200 bg-white p-6">
+        <section className="rounded-xl border border-line bg-surface p-6">
           <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
             <div>
-              <p className="text-sm text-gray-500">{patient.id}</p>
+              <p className="text-sm text-ink-muted">{patient.id}</p>
               <h1 className="mt-1 text-2xl font-semibold">
                 {patient.firstName} {patient.lastName}
               </h1>
-              <p className="mt-2 text-sm text-gray-600">
+              <p className="mt-2 text-sm text-ink-muted">
                 {patient.dateOfBirth || "DOB not recorded"}
                 {" · "}
                 {patient.sex || "Sex not specified"}
@@ -178,7 +178,7 @@ function PatientDetailsContent() {
                 />
                 <Link
                   href={DIRECTORY_URL}
-                  className="rounded-md border border-gray-300 px-4 py-2 text-center text-sm hover:bg-gray-50"
+                  className="rounded-md border border-line px-4 py-2 text-center text-sm hover:bg-surface-muted"
                 >
                   Edit in directory
                 </Link>
@@ -209,7 +209,7 @@ function PatientDetailsContent() {
             <Info label="Policy start date" value={patient.policyStartDate} />
             <Info label="Policy end date" value={patient.policyEndDate} />
 
-            <p className="text-xs text-amber-700">
+            <p className="text-xs text-amber-700 dark:text-amber-300">
               Insurance coverage has not been verified with an insurer.
             </p>
           </InfoSection>
@@ -234,7 +234,7 @@ function PatientDetailsContent() {
 
         <VisitHistoryCard patientId={patient.id} />
 
-        <p className="text-xs text-gray-500">
+        <p className="text-xs text-ink-muted">
           Provided by your organization&apos;s secure API. Fields your role is not
           permitted to view are not sent to this browser.
         </p>
@@ -251,7 +251,7 @@ function InfoSection({
   children: React.ReactNode;
 }) {
   return (
-    <section className="space-y-4 rounded-xl border border-gray-200 bg-white p-5">
+    <section className="space-y-4 rounded-xl border border-line bg-surface p-5">
       <h2 className="font-semibold">{title}</h2>
       <div className="space-y-4">{children}</div>
     </section>
@@ -267,7 +267,7 @@ function Info({
 }) {
   return (
     <div>
-      <p className="text-xs font-medium uppercase tracking-wide text-gray-500">
+      <p className="text-xs font-medium uppercase tracking-wide text-ink-muted">
         {label}
       </p>
       <p className="mt-1 whitespace-pre-wrap wrap-break-word text-sm">

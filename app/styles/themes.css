@@ -1,0 +1,246 @@
+/* ========================================
+   MEDSYNC THEMES
+   ========================================
+   <html> carries the appearance as data attributes (lib/theme.ts):
+     data-theme   light | dark          base palette; Tailwind dark: follows it
+     data-skin    none | cyberpunk | …  visual theme layered on top
+     data-accent  blue | teal | …       interface accent (classic theme only)
+     data-motion  full | subtle | reduced | none
+   Themes only change tokens and decoration. Layout, sizes and behavior are
+   identical in every theme, so no workflow depends on the look. */
+
+/* ---------- Accent (classic MedSync) ----------
+   Light-mode shades are darkened for 4.5:1 text contrast on white; dark-mode
+   shades are lightened for the navy surfaces. Status colors never change. */
+
+[data-skin="none"][data-accent="teal"] {
+  --medsync-accent: #0f766e;
+  --medsync-action: #0f766e;
+  --medsync-accent-2: #0e7490;
+}
+[data-skin="none"][data-accent="violet"] {
+  --medsync-accent: #7c3aed;
+  --medsync-action: #7c3aed;
+  --medsync-accent-2: #6d28d9;
+}
+[data-skin="none"][data-accent="emerald"] {
+  --medsync-accent: #047857;
+  --medsync-action: #047857;
+  --medsync-accent-2: #0f766e;
+}
+[data-skin="none"][data-accent="amber"] {
+  --medsync-accent: #b45309;
+  --medsync-action: #b45309;
+  --medsync-accent-2: #c2410c;
+}
+[data-theme="dark"][data-skin="none"][data-accent="teal"] {
+  --medsync-accent: #2dd4bf;
+}
+[data-theme="dark"][data-skin="none"][data-accent="violet"] {
+  --medsync-accent: #a78bfa;
+}
+[data-theme="dark"][data-skin="none"][data-accent="emerald"] {
+  --medsync-accent: #34d399;
+}
+[data-theme="dark"][data-skin="none"][data-accent="amber"] {
+  --medsync-accent: #fbbf24;
+}
+
+/* ---------- Shared visual-theme plumbing ----------
+   The app shell is transparent in visual themes so the theme backdrop (painted on
+   body::before) shows behind content; cards and panels keep solid surfaces. */
+
+:root:not([data-skin="none"]) .medsync-shell {
+  background: transparent;
+}
+
+:root:not([data-skin="none"]) body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+
+/* Theme backgrounds animate only at Full motion, and pause in hidden tabs. */
+:root:not([data-motion="full"]) body::before,
+:root[data-hidden="true"] body::before {
+  animation-play-state: paused !important;
+}
+
+/* ========================================
+   THEME A — CYBERPUNK AI
+   Neon cyan and magenta over a violet-black perspective grid.
+   ======================================== */
+
+:root[data-skin="cyberpunk"] {
+  color-scheme: dark;
+  --background: #070512;
+  --foreground: #ece9ff;
+  --medsync-page: #070512;
+  --medsync-surface: #110c24;
+  --medsync-surface-muted: #181133;
+  --medsync-card: #110c24;
+  --medsync-line: #2c2154;
+  --medsync-muted: #a79fd0;
+  --medsync-navy: #0c0820;
+  --medsync-navy-deep: #06040f;
+  --medsync-teal: #22d3ee;
+  --medsync-accent: #22d3ee;
+  --medsync-action: #22d3ee;
+  --medsync-accent-2: #e879f9;
+  --medsync-orb-light: #a5f3fc;
+  --medsync-orb-a: #22d3ee;
+  --medsync-orb-b: #d946ef;
+  --medsync-orb-deep: #7e22ce;
+  --medsync-shadow: 0 0 0 1px rgba(34, 211, 238, 0.06), 0 18px 40px -28px rgba(217, 70, 239, 0.45);
+}
+
+:root[data-skin="cyberpunk"] body::before {
+  /* A horizon glow and a receding neon grid; the grid layer drifts toward the viewer. */
+  inset: -50% 0 0;
+  background:
+    radial-gradient(ellipse 80% 40% at 50% 100%, rgba(217, 70, 239, 0.18), transparent 70%),
+    radial-gradient(ellipse 60% 35% at 15% 10%, rgba(34, 211, 238, 0.12), transparent 70%),
+    linear-gradient(rgba(34, 211, 238, 0.07) 1px, transparent 1px) 0 0 / 56px 56px,
+    linear-gradient(90deg, rgba(217, 70, 239, 0.06) 1px, transparent 1px) 0 0 / 56px 56px,
+    #070512;
+  animation: medsync-grid-drift 18s linear infinite;
+}
+
+@keyframes medsync-grid-drift {
+  to {
+    transform: translate3d(0, 56px, 0);
+  }
+}
+
+:root[data-skin="cyberpunk"] .medsync-card {
+  border-color: rgba(34, 211, 238, 0.18);
+  background:
+    linear-gradient(180deg, rgba(34, 211, 238, 0.04), transparent 40%),
+    var(--medsync-surface);
+  transition: border-color 250ms ease, box-shadow 250ms ease;
+}
+
+:root[data-skin="cyberpunk"] .medsync-card:hover {
+  border-color: rgba(34, 211, 238, 0.4);
+  box-shadow: 0 0 0 1px rgba(34, 211, 238, 0.12), 0 0 28px -8px rgba(34, 211, 238, 0.35);
+}
+
+:root[data-skin="cyberpunk"] .medsync-primary-action {
+  color: #05030c;
+  box-shadow: 0 0 18px -4px rgba(34, 211, 238, 0.7), 0 0 34px -10px rgba(217, 70, 239, 0.6);
+}
+
+:root[data-skin="cyberpunk"] .medsync-primary-action:hover {
+  box-shadow: 0 0 24px -2px rgba(34, 211, 238, 0.85), 0 0 44px -8px rgba(217, 70, 239, 0.75);
+}
+
+:root[data-skin="cyberpunk"] .medsync-sidebar {
+  border-right-color: rgba(34, 211, 238, 0.14);
+  background: linear-gradient(180deg, #0e0926, #06040f);
+}
+
+:root[data-skin="cyberpunk"] .medsync-sidebar a[aria-current="page"] {
+  background: linear-gradient(90deg, rgba(34, 211, 238, 0.16), rgba(217, 70, 239, 0.08));
+  box-shadow: inset 0 0 0 1px rgba(34, 211, 238, 0.28), 0 0 18px -6px rgba(34, 211, 238, 0.6);
+}
+
+:root[data-skin="cyberpunk"] .medsync-field:focus {
+  box-shadow: 0 0 0 3px rgba(34, 211, 238, 0.18), 0 0 16px -4px rgba(34, 211, 238, 0.5);
+}
+
+:root[data-skin="cyberpunk"] .medsync-atmosphere {
+  background:
+    radial-gradient(ellipse at 10% 10%, rgba(34, 211, 238, 0.22), transparent 40%),
+    radial-gradient(ellipse at 90% 90%, rgba(217, 70, 239, 0.26), transparent 45%),
+    linear-gradient(rgba(34, 211, 238, 0.06) 1px, transparent 1px) 0 0 / 32px 32px,
+    #0c0820;
+}
+
+/* ========================================
+   THEME D — AI GALAXY
+   Deep space with a slow starfield and violet-blue nebulae.
+   ======================================== */
+
+:root[data-skin="galaxy"] {
+  color-scheme: dark;
+  --background: #060818;
+  --foreground: #eceefe;
+  --medsync-page: #060818;
+  /* Slightly translucent panels let the starfield breathe through without hurting contrast. */
+  --medsync-surface: rgba(16, 20, 52, 0.92);
+  --medsync-surface-muted: rgba(27, 32, 74, 0.9);
+  --medsync-card: rgba(16, 20, 52, 0.92);
+  --medsync-line: rgba(139, 152, 255, 0.2);
+  --medsync-muted: #a9b0dc;
+  --medsync-navy: #0b0e2a;
+  --medsync-navy-deep: #05061a;
+  --medsync-teal: #38bdf8;
+  --medsync-accent: #a78bfa;
+  --medsync-action: #7c3aed;
+  --medsync-accent-2: #0369a1;
+  --medsync-orb-light: #e0e7ff;
+  --medsync-orb-a: #a78bfa;
+  --medsync-orb-b: #38bdf8;
+  --medsync-orb-deep: #4c1d95;
+  --medsync-shadow: 0 20px 50px -30px rgba(139, 92, 246, 0.55);
+}
+
+:root[data-skin="galaxy"] body::before {
+  /* Two star layers of different sizes and two nebulae; the whole field drifts slowly. */
+  inset: -10%;
+  background:
+    radial-gradient(1.5px 1.5px at 20px 30px, rgba(255, 255, 255, 0.9), transparent 60%) 0 0 / 180px 180px,
+    radial-gradient(1px 1px at 90px 120px, rgba(196, 210, 255, 0.8), transparent 60%) 0 0 / 180px 180px,
+    radial-gradient(1px 1px at 150px 60px, rgba(255, 255, 255, 0.6), transparent 60%) 0 0 / 220px 220px,
+    radial-gradient(2px 2px at 60px 200px, rgba(167, 139, 250, 0.9), transparent 60%) 0 0 / 260px 260px,
+    radial-gradient(ellipse 50% 40% at 80% 20%, rgba(139, 92, 246, 0.22), transparent 70%),
+    radial-gradient(ellipse 45% 40% at 15% 85%, rgba(56, 189, 248, 0.16), transparent 70%),
+    #060818;
+  animation: medsync-starfield 120s linear infinite;
+}
+
+@keyframes medsync-starfield {
+  to {
+    transform: translate3d(-4%, -4%, 0);
+  }
+}
+
+:root[data-skin="galaxy"] .medsync-card {
+  transition: border-color 300ms ease, box-shadow 300ms ease;
+}
+
+:root[data-skin="galaxy"] .medsync-card:hover {
+  border-color: rgba(167, 139, 250, 0.38);
+  box-shadow: 0 0 36px -14px rgba(167, 139, 250, 0.55);
+}
+
+:root[data-skin="galaxy"] .medsync-sidebar {
+  border-right-color: rgba(139, 152, 255, 0.14);
+  background: linear-gradient(180deg, #0d1035, #05061a);
+}
+
+:root[data-skin="galaxy"] .medsync-sidebar a[aria-current="page"] {
+  background: linear-gradient(90deg, rgba(167, 139, 250, 0.2), rgba(56, 189, 248, 0.06));
+  box-shadow: 0 0 20px -8px rgba(167, 139, 250, 0.7);
+}
+
+:root[data-skin="galaxy"] .medsync-atmosphere {
+  background:
+    radial-gradient(1.5px 1.5px at 30px 40px, rgba(255, 255, 255, 0.85), transparent 60%) 0 0 / 120px 120px,
+    radial-gradient(1px 1px at 80px 90px, rgba(196, 210, 255, 0.7), transparent 60%) 0 0 / 120px 120px,
+    radial-gradient(ellipse at 85% 20%, rgba(139, 92, 246, 0.35), transparent 50%),
+    radial-gradient(ellipse at 10% 90%, rgba(56, 189, 248, 0.25), transparent 50%),
+    #0b0e2a;
+}
+
+/* Subtle and above: the AI orb gains a soft halo in visual themes. */
+:root:not([data-skin="none"]):not([data-motion="none"]) .medsync-ai-orb::after {
+  content: "";
+  position: absolute;
+  inset: -18%;
+  border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in oklab, var(--medsync-orb-a) 22%, transparent), transparent 70%);
+  pointer-events: none;
+}

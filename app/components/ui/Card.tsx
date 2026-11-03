@@ -13,7 +13,7 @@ export default function Card({
   actions?: ReactNode;
 }) {
   return (
-    <section className={`rounded-2xl border border-line bg-surface p-5 shadow-(--medsync-shadow) sm:p-6 ${className}`} {...props}>
+    <section className={`medsync-card rounded-2xl border border-line bg-surface p-5 shadow-(--medsync-shadow) sm:p-6 ${className}`} {...props}>
       {(title || actions) && (
         <header className="mb-4 flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">

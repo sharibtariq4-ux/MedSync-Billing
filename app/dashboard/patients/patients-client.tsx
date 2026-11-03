@@ -132,9 +132,9 @@ const emptyPatient: Omit<Patient, "id" | "createdAt"> = {
 };
 
 const fieldClass =
-  "w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100";
+  "w-full rounded-md border border-line bg-surface px-3 py-2 text-sm text-ink outline-none focus:border-brand-blue focus:ring-2 focus:ring-brand-blue/20";
 
-const labelClass = "mb-1 block text-sm font-medium text-gray-700";
+const labelClass = "mb-1 block text-sm font-medium text-ink";
 
 export default function PatientsPage() {
   const { can } = useAuth();
@@ -316,7 +316,7 @@ export default function PatientsPage() {
   const activeCount = patients.filter((p) => p.status === "Active").length;
 
   return (
-    <div className="text-gray-900">
+    <div className="text-ink">
       <div className="space-y-6">
         <PageHeader
           title="Patients"
@@ -325,7 +325,7 @@ export default function PatientsPage() {
               <button
                 onClick={openCreateForm}
                 disabled={dataSource === "loading" || dataSource === "error" || isSaving}
-                className="rounded-md bg-blue-700 px-4 py-2.5 text-sm font-medium text-white hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-50"
+                className="rounded-md bg-brand-blue px-4 py-2.5 text-sm font-medium text-white hover:bg-brand-blue disabled:cursor-not-allowed disabled:opacity-50"
               >
                 + Add patient
               </button>
@@ -333,24 +333,24 @@ export default function PatientsPage() {
         />
 
         {dataSource === "loading" && (
-          <p role="status" className="rounded-lg border border-slate-200 bg-white p-4 text-sm text-slate-600">
+          <p role="status" className="rounded-lg border border-line bg-surface p-4 text-sm text-ink-muted">
             Loading patients...
           </p>
         )}
         {dataSource === "error" && (
-          <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+          <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-red-500/30 bg-red-500/10 p-4 text-sm text-ink">
             <p>{error || "Patient records could not be loaded."}</p>
             <button
               type="button"
               onClick={() => window.location.reload()}
-              className="rounded-md border border-red-300 bg-white px-3 py-2 font-semibold text-red-800 hover:bg-red-100"
+              className="rounded-md border border-red-500/40 bg-surface px-3 py-2 font-semibold text-red-700 hover:bg-red-500/10 dark:text-red-300"
             >
               Retry
             </button>
           </div>
         )}
         {dataSource === "api" && !canManagePatients && (
-          <p className="rounded-lg border border-blue-100 bg-blue-50 p-4 text-sm text-blue-900">
+          <p className="rounded-lg border border-brand-blue/20 bg-brand-blue/10 p-4 text-sm text-ink">
             Read-only patient access. Patient data returned by the server is limited to your role.
           </p>
         )}
@@ -361,8 +361,8 @@ export default function PatientsPage() {
           <SummaryCard label="Inactive patients" value={patients.length - activeCount} />
         </div>
 
-        <section className="rounded-xl border border-gray-200 bg-white">
-          <div className="flex flex-col gap-3 border-b border-gray-200 p-4 sm:flex-row">
+        <section className="rounded-xl border border-line bg-surface">
+          <div className="flex flex-col gap-3 border-b border-line p-4 sm:flex-row">
             <input
               value={search}
               onChange={(event) => setSearch(event.target.value)}
@@ -385,7 +385,7 @@ export default function PatientsPage() {
 
           <div className="overflow-x-auto">
             <table className="w-full min-w-212.5 text-left text-sm">
-              <thead className="bg-gray-50 text-xs uppercase text-gray-500">
+              <thead className="bg-surface-muted text-xs uppercase text-ink-muted">
                 <tr>
                   <th className="px-4 py-3">Patient</th>
                   <th className="px-4 py-3">Contact</th>
@@ -394,27 +394,27 @@ export default function PatientsPage() {
                   <th className="px-4 py-3">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-gray-100">
+              <tbody className="divide-y divide-line">
                 {filteredPatients.map((patient) => (
-                  <tr key={patient.id} className="hover:bg-gray-50">
+                  <tr key={patient.id} className="hover:bg-surface-muted">
                     <td className="px-4 py-4">
                       <Link
                         href={`/dashboard/patients/${patient.id}`}
-                        className="font-medium text-blue-700 hover:underline"
+                        className="font-medium text-brand-blue hover:underline"
                       >
                         {patient.firstName} {patient.lastName}
                       </Link>
-                      <div className="mt-1 text-xs text-gray-500">{patient.id}</div>
+                      <div className="mt-1 text-xs text-ink-muted">{patient.id}</div>
                     </td>
                     <td className="px-4 py-4">
                       <div>{patient.email || "No email"}</div>
-                      <div className="mt-1 text-xs text-gray-500">
+                      <div className="mt-1 text-xs text-ink-muted">
                         {patient.phone || "No phone"}
                       </div>
                     </td>
                     <td className="px-4 py-4">
                       {patient.insuranceCompany || "Not recorded"}
-                      <div className="mt-1 text-xs text-gray-500">
+                      <div className="mt-1 text-xs text-ink-muted">
                         {patient.memberId || "No member ID"}
                       </div>
                     </td>
@@ -422,7 +422,7 @@ export default function PatientsPage() {
                       <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${
                         patient.status === "Active"
                           ? "bg-green-100 text-green-800"
-                          : "bg-gray-100 text-gray-600"
+                          : "bg-surface-muted text-ink-muted"
                       }`}>
                         {patient.status}
                       </span>
@@ -431,7 +431,7 @@ export default function PatientsPage() {
                       <div className="flex flex-wrap gap-3">
                         <Link
                           href={`/dashboard/patients/${patient.id}`}
-                          className="text-blue-700 hover:underline"
+                          className="text-brand-blue hover:underline"
                         >
                           View
                         </Link>
@@ -439,13 +439,13 @@ export default function PatientsPage() {
                           <>
                             <button
                               onClick={() => openEditForm(patient)}
-                              className="text-blue-700 hover:underline"
+                              className="text-brand-blue hover:underline"
                             >
                               Edit
                             </button>
                             <button
                               onClick={() => void toggleStatus(patient)}
-                              className="text-gray-600 hover:underline"
+                              className="text-ink-muted hover:underline"
                             >
                               {patient.status === "Active" ? "Archive" : "Reactivate"}
                             </button>
@@ -457,7 +457,7 @@ export default function PatientsPage() {
                 ))}
                 {filteredPatients.length === 0 && (
                   <tr>
-                    <td colSpan={5} className="px-4 py-12 text-center text-gray-500">
+                    <td colSpan={5} className="px-4 py-12 text-center text-ink-muted">
                       No patients match your search.
                     </td>
                   </tr>
@@ -466,7 +466,7 @@ export default function PatientsPage() {
             </table>
           </div>
 
-          <div className="border-t border-gray-200 px-4 py-3 text-xs text-gray-500">
+          <div className="border-t border-line px-4 py-3 text-xs text-ink-muted">
             Showing {filteredPatients.length} of {patients.length} patients.
             {dataSource === "api" && " Records are provided by your organization's secure API."}
           </div>
@@ -479,21 +479,21 @@ export default function PatientsPage() {
             role="dialog"
             aria-modal="true"
             aria-labelledby="patient-form-title"
-            className="mx-auto my-4 max-w-4xl rounded-xl bg-white shadow-xl"
+            className="mx-auto my-4 max-w-4xl rounded-xl bg-surface shadow-xl"
           >
-            <div className="flex items-center justify-between border-b border-gray-200 p-5">
+            <div className="flex items-center justify-between border-b border-line p-5">
               <div>
                 <h2 id="patient-form-title" className="text-lg font-semibold">
                   {editingId ? "Edit patient" : "Register patient"}
                 </h2>
-                <p className="mt-1 text-sm text-gray-500">
+                <p className="mt-1 text-sm text-ink-muted">
                   Fields marked * are required.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setShowForm(false)}
-                className="rounded-md px-3 py-2 text-gray-500 hover:bg-gray-100"
+                className="rounded-md px-3 py-2 text-ink-muted hover:bg-surface-muted"
                 aria-label="Close form"
               >
                 ✕
@@ -622,18 +622,18 @@ export default function PatientsPage() {
               </FormSection>
 
               {error && (
-                <p role="alert" className="rounded-md bg-red-50 p-3 text-sm text-red-700">
+                <p role="alert" className="rounded-md bg-red-500/10 p-3 text-sm text-red-700 dark:text-red-300">
                   {error}
                 </p>
               )}
 
-              <div className="flex flex-wrap justify-end gap-3 border-t border-gray-200 pt-4">
+              <div className="flex flex-wrap justify-end gap-3 border-t border-line pt-4">
                 <button type="button" onClick={() => setShowForm(false)}
-                  className="rounded-md border border-gray-300 px-4 py-2 text-sm hover:bg-gray-50">
+                  className="rounded-md border border-line px-4 py-2 text-sm hover:bg-surface-muted">
                   Cancel
                 </button>
                 <button type="submit" disabled={isSaving}
-                  className="rounded-md bg-blue-700 px-4 py-2 text-sm font-medium text-white hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-50">
+                  className="rounded-md bg-brand-blue px-4 py-2 text-sm font-medium text-white hover:bg-brand-blue disabled:cursor-not-allowed disabled:opacity-50">
                   {isSaving ? "Saving..." : editingId ? "Save changes" : "Create patient"}
                 </button>
               </div>
@@ -647,8 +647,8 @@ export default function PatientsPage() {
 
 function SummaryCard({ label, value }: { label: string; value: number }) {
   return (
-    <div className="rounded-xl border border-gray-200 bg-white p-5">
-      <p className="text-sm text-gray-500">{label}</p>
+    <div className="rounded-xl border border-line bg-surface p-5">
+      <p className="text-sm text-ink-muted">{label}</p>
       <p className="mt-2 text-2xl font-semibold">{value}</p>
     </div>
   );
@@ -657,7 +657,7 @@ function SummaryCard({ label, value }: { label: string; value: number }) {
 function FormSection({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section>
-      <h3 className="mb-3 text-sm font-semibold text-gray-900">{title}</h3>
+      <h3 className="mb-3 text-sm font-semibold text-ink">{title}</h3>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{children}</div>
     </section>
   );

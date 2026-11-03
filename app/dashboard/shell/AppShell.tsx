@@ -18,14 +18,14 @@ export default function AppShell({ children }: { children: ReactNode }) {
   const { user } = useAuth();
   const sections = useMemo(() => navigationFor(user), [user]);
   const { preferences, update } = usePreferences();
-  const { theme, density, sidebarCollapsed: collapsed } = preferences.appearance;
+  const { theme, density, skin, motion, accent, sidebarCollapsed: collapsed } = preferences.appearance;
   const [mobileOpen, setMobileOpen] = useState(false);
   const closeMobile = useCallback(() => setMobileOpen(false), []);
   const allowed = canAccessRoute(pathname, user);
 
   return (
-    <div className="min-h-screen bg-canvas text-ink">
-      <ThemeSync theme={theme} density={density} />
+    <div className="medsync-shell min-h-screen bg-canvas text-ink">
+      <ThemeSync appearance={{ theme, density, skin, motion, accent }} />
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-60 focus:rounded-lg focus:bg-surface focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:shadow-lg"
@@ -47,7 +47,10 @@ export default function AppShell({ children }: { children: ReactNode }) {
       <div className={`flex min-h-screen flex-col transition-[padding] duration-200 print:pl-0 ${collapsed ? "lg:pl-[76px]" : "lg:pl-64"}`}>
         <Topbar sections={sections} onOpenMobile={() => setMobileOpen(true)} mobileOpen={mobileOpen} />
         <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-6 focus:outline-none sm:px-6 sm:py-8 lg:px-8">
-          {allowed ? children : <AccessDenied home={workspaceHome(user.role)} />}
+          {/* Keyed by path so each page gets a short entry transition (motion settings permitting). */}
+          <div key={pathname} className="medsync-page-enter">
+            {allowed ? children : <AccessDenied home={workspaceHome(user.role)} />}
+          </div>
         </main>
         <footer className="mx-auto w-full print:hidden max-w-[1440px] px-4 pb-6 text-xs text-ink-muted sm:px-6 lg:px-8">
           © 2026 MedSync Billing · Made by M.Shary

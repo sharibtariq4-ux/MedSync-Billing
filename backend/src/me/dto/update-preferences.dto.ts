@@ -8,7 +8,7 @@ import {
   ValidateIf,
   ValidateNested,
 } from "class-validator";
-import { DENSITIES, THEMES } from "../preferences";
+import { ACCENTS, DENSITIES, MOTIONS, SKINS, THEMES } from "../preferences";
 
 class AppearanceDto {
   @IsOptional()
@@ -22,6 +22,22 @@ class AppearanceDto {
   @IsOptional()
   @IsBoolean()
   sidebarCollapsed?: boolean;
+
+  @IsOptional()
+  @IsIn(SKINS)
+  skin?: (typeof SKINS)[number];
+
+  @IsOptional()
+  @IsIn(MOTIONS)
+  motion?: (typeof MOTIONS)[number];
+
+  @IsOptional()
+  @IsIn(ACCENTS)
+  accent?: (typeof ACCENTS)[number];
+
+  @IsOptional()
+  @IsBoolean()
+  companion?: boolean;
 }
 
 class GeneralDto {
