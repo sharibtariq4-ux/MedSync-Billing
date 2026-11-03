@@ -8,6 +8,8 @@ import { AuthModule } from "./auth/auth.module";
 import { BillingModule } from "./billing/billing.module";
 import { ContactModule } from "./contact/contact.module";
 import { MailModule } from "./mail/mail.module";
+import { MessageModule } from "./messages/message.module";
+import { OperationsModule } from "./operations/operations.module";
 import { DashboardModule } from "./dashboard/dashboard.module";
 import { EncounterModule } from "./encounters/encounter.module";
 import { HealthController } from "./health/health.controller";
@@ -41,6 +43,8 @@ import { UserModule } from "./users/user.module";
     AppointmentModule,
     EncounterModule,
     BillingModule,
+    MessageModule,
+    OperationsModule,
     UserModule,
     AuditModule,
     DashboardModule,

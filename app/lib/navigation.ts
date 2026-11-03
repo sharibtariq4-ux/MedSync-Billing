@@ -6,6 +6,7 @@ import {
   CalendarDays,
   Clock,
   ClipboardList,
+  Database,
   CreditCard,
   FileCode2,
   FileText,
@@ -79,8 +80,9 @@ function navForRole(role: WorkspaceRole, user: CurrentUser): NavSection[] {
             { label: "User Management", href: "/dashboard/admin/users", icon: UserCog, status: "ready" },
             { label: "Organization Settings", href: "/dashboard/admin/organization", icon: Building2, status: "ready" },
             { label: "Audit Logs", href: "/dashboard/admin/audit-logs", icon: ScrollText, status: "ready" },
-            { label: "Integrations", href: plannedPath("integrations"), icon: Plug, status: "planned", plannedStage: 8 },
-            { label: "System Monitoring", href: plannedPath("system-monitoring"), icon: Activity, status: "planned", plannedStage: 8 },
+            { label: "Integrations", href: "/dashboard/admin/integrations", icon: Plug, status: "ready" },
+            { label: "System Monitoring", href: "/dashboard/admin/system", icon: Activity, status: "ready" },
+            { label: "Data Management", href: "/dashboard/admin/data", icon: Database, status: "ready" },
           ],
         },
       ];
@@ -92,6 +94,7 @@ function navForRole(role: WorkspaceRole, user: CurrentUser): NavSection[] {
           items: [
             { label: "Overview", href: "/dashboard/billing", icon: LayoutDashboard, status: "ready" },
             { label: "Patients", href: "/dashboard/patients", icon: Users, status: "ready" },
+            { label: "Messages", href: "/dashboard/messages", icon: MessageSquare, status: "ready" },
           ],
         },
         {
@@ -122,6 +125,7 @@ function navForRole(role: WorkspaceRole, user: CurrentUser): NavSection[] {
             { label: "Patients", href: "/dashboard/patients", icon: Users, status: "ready" },
             { label: "Encounters & Notes", href: "/dashboard/encounters", icon: ClipboardList, status: "ready" },
             { label: "Follow-ups", href: "/dashboard/follow-ups", icon: CalendarClock, status: "ready" },
+            { label: "Messages", href: "/dashboard/messages", icon: MessageSquare, status: "ready" },
           ],
         },
         {
@@ -141,7 +145,8 @@ function navForRole(role: WorkspaceRole, user: CurrentUser): NavSection[] {
             { label: "Appointments", href: "/dashboard/appointments", icon: CalendarDays, status: "ready" },
             { label: "Provider Availability", href: "/dashboard/providers", icon: Stethoscope, status: "ready" },
             { label: "Follow-ups", href: "/dashboard/follow-ups", icon: CalendarClock, status: "ready" },
-            { label: "Insurance & Eligibility", href: plannedPath("insurance-eligibility"), icon: ShieldCheck, status: "planned", plannedStage: 8 },
+            { label: "Insurance & Eligibility", href: "/dashboard/eligibility", icon: ShieldCheck, status: "ready" },
+            { label: "Messages", href: "/dashboard/messages", icon: MessageSquare, status: "ready" },
           ],
         },
         { title: "Intelligence", items: [AI_CHAT] },
@@ -157,7 +162,7 @@ function navForRole(role: WorkspaceRole, user: CurrentUser): NavSection[] {
             user.patientId
               ? { label: "My Health Record", href: `/dashboard/patients/${user.patientId}`, icon: FolderHeart, status: "ready" }
               : { label: "My Health Record", href: plannedPath("health-record"), icon: FolderHeart, status: "planned", plannedStage: 5 },
-            { label: "Messages", href: plannedPath("messages"), icon: MessageSquare, status: "planned", plannedStage: 7 },
+            { label: "Messages", href: "/dashboard/messages", icon: MessageSquare, status: "ready" },
           ],
         },
         {
@@ -212,6 +217,8 @@ const ROUTE_RULES: Array<{ match: (pathname: string) => boolean; allow: Workspac
   { match: (p) => under(p, "/dashboard/providers"), allow: ["admin", "receptionist", "doctor"] },
   { match: (p) => under(p, "/dashboard/encounters"), allow: ["doctor", "billing"] },
   { match: (p) => under(p, "/dashboard/settings/billing"), allow: ["admin", "billing"] },
+  { match: (p) => under(p, "/dashboard/messages"), allow: ["patient", "receptionist", "doctor", "billing"] },
+  { match: (p) => under(p, "/dashboard/eligibility"), allow: ["admin", "receptionist", "billing"] },
   { match: (p) => under(p, "/dashboard/coding"), allow: ["doctor", "billing"] },
   { match: (p) => under(p, "/dashboard/follow-ups"), allow: ["admin", "receptionist", "doctor"] },
   { match: (p) => under(p, "/dashboard/appointments"), allow: ["admin", "receptionist", "doctor", "patient"] },

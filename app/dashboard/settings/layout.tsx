@@ -31,8 +31,8 @@ const TABS: Tab[] = [
   { label: "Organization", href: "/dashboard/admin/organization", icon: Building2, roles: ["admin"] },
   { label: "Billing configuration", href: "/dashboard/settings/billing", icon: Receipt, roles: ["admin", "billing"] },
   { label: "AI assistant", href: plannedPath("ai-assistant-settings"), icon: Bot, planned: true },
-  { label: "Integrations", href: plannedPath("integrations"), icon: Plug, roles: ["admin"], planned: true },
-  { label: "Data management", href: plannedPath("data-management"), icon: Database, roles: ["admin"], planned: true },
+  { label: "Integrations", href: "/dashboard/admin/integrations", icon: Plug, roles: ["admin"] },
+  { label: "Data management", href: "/dashboard/admin/data", icon: Database, roles: ["admin"] },
 ];
 
 export default function SettingsLayout({ children }: { children: ReactNode }) {

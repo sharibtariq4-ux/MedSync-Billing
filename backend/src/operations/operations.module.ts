@@ -1,0 +1,91 @@
+import { BadRequestException, Body, Controller, Get, HttpCode, Module, Param, Post, Req, Res, UseGuards } from "@nestjs/common";
+import { Request, Response } from "express";
+import { AccessTokenGuard } from "../auth/access-token.guard";
+import { AuthModule } from "../auth/auth.module";
+import { AuthenticatedUser } from "../auth/auth.types";
+import { CurrentUser } from "../auth/current-user.decorator";
+import { Permission } from "../auth/permissions";
+import { RequirePermissions } from "../auth/permissions.decorator";
+import { PermissionsGuard } from "../auth/permissions.guard";
+import { DataService } from "./data.service";
+import { EXPORT_DATASETS, ExportDataset, RecordEligibilityDto } from "./dto/operations.dto";
+import { EligibilityService } from "./eligibility.service";
+import { PlatformService } from "./platform.service";
+
+@Controller("eligibility")
+@UseGuards(AccessTokenGuard, PermissionsGuard)
+@RequirePermissions(Permission.PatientsRead)
+export class EligibilityController {
+  constructor(private readonly eligibility: EligibilityService) {}
+
+  @Get("worklist")
+  worklist(@CurrentUser() user: AuthenticatedUser) {
+    return this.eligibility.worklist(user);
+  }
+
+  @Get("policies/:policyId")
+  history(@Param("policyId") policyId: string, @CurrentUser() user: AuthenticatedUser) {
+    return this.eligibility.history(policyId, user);
+  }
+
+  @Post("checks")
+  @RequirePermissions(Permission.PatientsRead, Permission.PatientsWrite)
+  record(@Body() dto: RecordEligibilityDto, @CurrentUser() user: AuthenticatedUser, @Req() request: Request) {
+    return this.eligibility.record(dto, user, request.ip);
+  }
+}
+
+@Controller()
+@UseGuards(AccessTokenGuard, PermissionsGuard)
+export class PlatformController {
+  constructor(
+    private readonly platform: PlatformService,
+    private readonly data: DataService,
+  ) {}
+
+  @Get("integrations")
+  @RequirePermissions(Permission.IntegrationsManage)
+  integrations(@CurrentUser() user: AuthenticatedUser) {
+    return this.platform.integrations(user);
+  }
+
+  @Post("integrations/email/test")
+  @HttpCode(200)
+  @RequirePermissions(Permission.IntegrationsManage)
+  testEmail(@CurrentUser() user: AuthenticatedUser, @Req() request: Request) {
+    return this.platform.sendTestEmail(user, request.ip);
+  }
+
+  @Get("system/status")
+  @RequirePermissions(Permission.SystemMonitor)
+  status(@CurrentUser() user: AuthenticatedUser) {
+    return this.platform.systemStatus(user);
+  }
+
+  @Get("data/duplicates")
+  @RequirePermissions(Permission.OrganizationManage, Permission.PatientsRead)
+  duplicates(@CurrentUser() user: AuthenticatedUser) {
+    return this.data.duplicates(user);
+  }
+
+  /** CSV download; no-store so exports aren't cached by the browser or proxies. */
+  @Get("data/export/:dataset")
+  @RequirePermissions(Permission.OrganizationManage, Permission.PatientsRead)
+  async export(@Param("dataset") dataset: string, @CurrentUser() user: AuthenticatedUser, @Req() request: Request, @Res() response: Response) {
+    if (!(EXPORT_DATASETS as readonly string[]).includes(dataset)) throw new BadRequestException("Unknown dataset.");
+    const file = await this.data.export(dataset as ExportDataset, user, request.ip);
+    response
+      .status(200)
+      .setHeader("Content-Type", "text/csv; charset=utf-8")
+      .setHeader("Content-Disposition", `attachment; filename="${file.filename}"`)
+      .setHeader("Cache-Control", "no-store")
+      .send(`﻿${file.body}`);
+  }
+}
+
+@Module({
+  imports: [AuthModule],
+  controllers: [EligibilityController, PlatformController],
+  providers: [EligibilityService, PlatformService, DataService],
+})
+export class OperationsModule {}

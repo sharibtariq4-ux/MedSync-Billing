@@ -105,9 +105,9 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
       { label: "User management", status: "available" },
       { label: "Role-based access control", status: "available" },
       { label: "Organization management", status: "available" },
-      { label: "Operational monitoring", status: "preview" },
+      { label: "Operational monitoring", status: "available" },
       { label: "Reports and analytics", status: "available" },
-      { label: "System and integration management", status: "planned" },
+      { label: "System and integration management", status: "available" },
     ],
   },
 ];

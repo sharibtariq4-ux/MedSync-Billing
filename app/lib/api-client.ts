@@ -214,6 +214,16 @@ export async function apiRequest<T>(path: string, init: RequestOptions = {}): Pr
   return (await response.json()) as T;
 }
 
+/** Downloads a file response (CSV exports), refreshing the session once like apiRequest. */
+export async function apiDownload(path: string): Promise<{ blob: Blob; filename: string }> {
+  let response = await send(path, { headers: { Accept: "text/csv" } });
+  if (response.status === 401 && (await refreshSession())) response = await send(path, { headers: { Accept: "text/csv" } });
+  if (!response.ok) throw await toApiError(response);
+  const disposition = response.headers.get("Content-Disposition") ?? "";
+  const filename = /filename="([^"]+)"/.exec(disposition)?.[1] ?? "export.csv";
+  return { blob: await response.blob(), filename };
+}
+
 /* ---------- Authentication ---------- */
 
 /** With a portal, the server refuses accounts whose role doesn't match it. */
@@ -1442,6 +1452,108 @@ export type MyVisit = {
 export const getMyBilling = () => apiRequest<MyBilling>("/portal/billing");
 export const getMyStatement = (id: string) => apiRequest<StatementDocument>("/portal/statements/" + encodeURIComponent(id));
 export const getMyVisits = () => apiRequest<MyVisit[]>("/portal/visits");
+
+/* ---------- Secure messages ---------- */
+
+export type MessageCategory = "GENERAL" | "APPOINTMENTS" | "CLINICAL" | "BILLING";
+export type ThreadSummary = {
+  id: string;
+  subject: string;
+  category: MessageCategory;
+  status: "OPEN" | "CLOSED";
+  lastMessageAt: string;
+  patient: { id: string; firstName: string; lastName: string };
+  preview: string;
+  lastFromPatient: boolean;
+  unread: boolean;
+};
+export type MessageThread = Omit<ThreadSummary, "preview" | "lastFromPatient" | "unread"> & {
+  createdAt: string;
+  messages: Array<{ id: string; body: string; fromPatient: boolean; createdAt: string; sender: string }>;
+};
+const threadPath = (id: string) => "/messages/" + encodeURIComponent(id);
+export const listThreads = (status: "OPEN" | "CLOSED" = "OPEN") => apiRequest<ThreadSummary[]>("/messages" + queryString({ status }));
+export const getUnreadMessageCount = () => apiRequest<{ count: number }>("/messages/unread-count");
+export const getThread = (id: string) => apiRequest<MessageThread>(threadPath(id));
+export const startThread = (input: { patientId?: string; category: MessageCategory; subject: string; body: string }) =>
+  apiRequest<MessageThread>("/messages", { method: "POST", body: JSON.stringify(input) });
+export const replyToThread = (id: string, body: string) =>
+  apiRequest<MessageThread>(threadPath(id) + "/replies", { method: "POST", body: JSON.stringify({ body }) });
+export const updateThread = (id: string, input: { status?: "OPEN" | "CLOSED"; category?: MessageCategory }) =>
+  apiRequest<MessageThread | { id: string; movedTo: MessageCategory }>(threadPath(id), { method: "PATCH", body: JSON.stringify(input) });
+
+/* ---------- Eligibility ---------- */
+
+export type EligibilityRow = {
+  patient: { id: string; firstName: string; lastName: string; dateOfBirth: string | null };
+  nextAppointment: { id: string; startsAt: string } | null;
+  policy: {
+    id: string;
+    payerName: string;
+    memberId: string | null;
+    groupNumber: string | null;
+    effectiveFrom: string | null;
+    effectiveTo: string | null;
+    eligibilityStatus: EligibilityStatus;
+  } | null;
+  lastCheck: { status: EligibilityStatus; checkedAt: string; source: string; reference: string | null } | null;
+  due: boolean;
+};
+export type EligibilityCheckRecord = {
+  id: string;
+  status: EligibilityStatus;
+  source: string;
+  checkedAt: string;
+  reference: string | null;
+  summary: { notes?: string; copay?: string; deductibleRemaining?: string; coinsurancePercent?: number } | null;
+};
+export type EligibilityInput = {
+  policyId: string;
+  status: "VERIFIED_ACTIVE" | "INACTIVE" | "INFORMATION_REQUIRED" | "MANUAL_REVIEW" | "FAILED";
+  method: "PAYER_PORTAL" | "PHONE" | "OTHER";
+  reference?: string;
+  notes?: string;
+  copay?: number;
+  deductibleRemaining?: number;
+  coinsurancePercent?: number;
+};
+export const getEligibilityWorklist = () => apiRequest<EligibilityRow[]>("/eligibility/worklist");
+export const getEligibilityHistory = (policyId: string) => apiRequest<EligibilityCheckRecord[]>("/eligibility/policies/" + encodeURIComponent(policyId));
+export const recordEligibility = (input: EligibilityInput) =>
+  apiRequest<EligibilityCheckRecord[]>("/eligibility/checks", { method: "POST", body: JSON.stringify(input) });
+
+/* ---------- Integrations, system status, data management ---------- */
+
+export type IntegrationState = "CONNECTED" | "CONFIGURED" | "NOT_CONFIGURED" | "ERROR";
+export type IntegrationStatus = {
+  key: string;
+  name: string;
+  purpose: string;
+  state: IntegrationState;
+  environment: "PRODUCTION" | "TEST" | null;
+  detail: string;
+  requirements: string[];
+};
+export type SystemStatus = {
+  checkedAt: string;
+  api: { status: string; startedAt: string; uptimeSeconds: number; nodeVersion: string; environment: string; memoryMb: number };
+  database: { status: "ok" | "down"; latencyMs: number | null };
+  records: { users: Record<string, number>; patients: number; claims: number; activeSessions: number; unreadNotifications: number };
+  security: { failedLogins24h: number; lockouts24h: number };
+  activity24h: Array<{ action: string; count: number }>;
+  integrations: Array<{ key: string; name: string; state: IntegrationState }>;
+  notes: string[];
+};
+export type DuplicateGroup = {
+  reason: string;
+  patients: Array<{ id: string; firstName: string; lastName: string; dateOfBirth: string | null; email: string | null; phone: string | null; createdAt: string; hasPortal: boolean }>;
+};
+export type ExportDataset = "patients" | "appointments" | "claims" | "payments" | "audit";
+export const listIntegrations = () => apiRequest<IntegrationStatus[]>("/integrations");
+export const sendTestEmail = () => apiRequest<{ sentTo: string }>("/integrations/email/test", { method: "POST" });
+export const getSystemStatus = () => apiRequest<SystemStatus>("/system/status");
+export const listDuplicatePatients = () => apiRequest<DuplicateGroup[]>("/data/duplicates");
+export const downloadExport = (dataset: ExportDataset) => apiDownload("/data/export/" + dataset);
 
 /* ---------- Users & invitations ---------- */
 

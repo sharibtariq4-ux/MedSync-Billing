@@ -149,6 +149,8 @@ model Organization {
   feeScheduleItems             FeeScheduleItem[]
   statements                   PatientStatement[]
   refunds                      Refund[]
+  messageThreads               MessageThread[]
+  messages                     Message[]
 }
 
 model User {
@@ -193,6 +195,8 @@ model User {
   postedPayments        Payment[]               @relation("PaymentPostedBy")
   issuedStatements      PatientStatement[]      @relation("StatementCreatedBy")
   issuedRefunds         Refund[]                @relation("RefundCreatedBy")
+  sentMessages          Message[]               @relation("MessageSender")
+  startedThreads        MessageThread[]         @relation("ThreadStartedBy")
 
   @@unique([id, organizationId])
   @@index([organizationId, role, status])
@@ -232,6 +236,7 @@ model Patient {
   payments                     Payment[]
   statements                   PatientStatement[]
   refunds                      Refund[]
+  messageThreads               MessageThread[]
 
   @@unique([id, organizationId])
   @@unique([userId, organizationId])
@@ -967,4 +972,58 @@ model Refund {
 
   @@index([organizationId, patientId])
   @@index([organizationId, claimId])
+}
+
+/// Who on the care team a conversation goes to. Each staff role sees its own categories.
+enum MessageCategory {
+  GENERAL
+  APPOINTMENTS
+  CLINICAL
+  BILLING
+}
+
+enum ThreadStatus {
+  OPEN
+  CLOSED
+}
+
+/// A secure conversation between one patient and the practice.
+model MessageThread {
+  id             String          @id @default(cuid())
+  organizationId String
+  patientId      String
+  subject        String
+  category       MessageCategory
+  status         ThreadStatus    @default(OPEN)
+  startedById    String
+  lastMessageAt  DateTime        @default(now())
+  /// Unread tracking: the latest message time each side has seen.
+  patientReadAt  DateTime?
+  staffReadAt    DateTime?
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+  organization   Organization    @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  patient        Patient         @relation(fields: [patientId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  startedBy      User            @relation("ThreadStartedBy", fields: [startedById, organizationId], references: [id, organizationId], onDelete: Restrict)
+  messages       Message[]
+
+  @@unique([id, organizationId])
+  @@index([organizationId, category, status, lastMessageAt])
+  @@index([organizationId, patientId, lastMessageAt])
+}
+
+model Message {
+  id             String        @id @default(cuid())
+  organizationId String
+  threadId       String
+  senderId       String
+  /// True when sent by the patient; false for staff replies.
+  fromPatient    Boolean
+  body           String
+  createdAt      DateTime      @default(now())
+  organization   Organization  @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  thread         MessageThread @relation(fields: [threadId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  sender         User          @relation("MessageSender", fields: [senderId, organizationId], references: [id, organizationId], onDelete: Restrict)
+
+  @@index([organizationId, threadId, createdAt])
 }

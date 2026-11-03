@@ -17,44 +17,11 @@ export type PlannedModule = {
 };
 
 const ALL: WorkspaceRole[] = ["admin", "billing", "doctor", "receptionist", "patient"];
-const STAFF: WorkspaceRole[] = ["admin", "billing", "doctor", "receptionist"];
 
-const PATIENTS = { label: "Patients", href: "/dashboard/patients", roles: STAFF };
 const APPOINTMENTS = { label: "Appointments", href: "/dashboard/appointments", roles: ["admin", "doctor", "receptionist", "patient"] as WorkspaceRole[] };
-const ORGANIZATION = { label: "Organization Settings", href: "/dashboard/admin/organization", roles: ["admin"] as WorkspaceRole[] };
-const AUDIT = { label: "Audit Logs", href: "/dashboard/admin/audit-logs", roles: ["admin"] as WorkspaceRole[] };
 const PROFILE = { label: "My Profile", href: "/dashboard/profile", roles: ALL };
 
 export const PLANNED_MODULES: PlannedModule[] = [
-  {
-    slug: "insurance-eligibility",
-    title: "Insurance & Eligibility",
-    summary: "Check coverage before the visit so claims start out clean.",
-    includes: ["Real-time eligibility checks", "Coverage and copay details", "Verification history on the patient record"],
-    dependsOn: "A clearinghouse or payer eligibility (270/271) integration.",
-    related: [PATIENTS, APPOINTMENTS],
-  },
-  {
-    slug: "integrations",
-    title: "Integrations",
-    summary: "Connect MedSync to clearinghouses, payers, payments, messaging and AI providers.",
-    includes: ["Connection status for each service", "Test and production environments", "Credential management through server-side secrets"],
-    related: [ORGANIZATION, AUDIT],
-  },
-  {
-    slug: "system-monitoring",
-    title: "System Monitoring",
-    summary: "See the health of the platform and its integrations at a glance.",
-    includes: ["Service and database health", "Integration error tracking", "Usage and activity trends"],
-    related: [AUDIT, { label: "User Management", href: "/dashboard/admin/users", roles: ["admin"] }],
-  },
-  {
-    slug: "messages",
-    title: "Secure Messages",
-    summary: "Message your care team securely from the patient portal.",
-    includes: ["Conversations with your clinic", "Notifications when someone replies", "Attachments for documents"],
-    related: [APPOINTMENTS, PROFILE],
-  },
   {
     slug: "health-record",
     title: "My Health Record",
@@ -68,13 +35,6 @@ export const PLANNED_MODULES: PlannedModule[] = [
     summary: "Control how MedBot works for you and your organization.",
     includes: ["Turn MedBot on or off", "Choose what it can help with", "Review conversation history"],
     related: [{ label: "AI Chat", href: "/dashboard/ai-chat", roles: ALL }, PROFILE],
-  },
-  {
-    slug: "data-management",
-    title: "Data Management",
-    summary: "Export, retention and data-quality tools for administrators.",
-    includes: ["Data exports", "Retention policies", "Duplicate patient review"],
-    related: [AUDIT, PATIENTS],
   },
 ];
 
