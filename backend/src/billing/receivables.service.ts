@@ -32,6 +32,7 @@ export class ReceivablesService {
         id: true, claimNumber: true, status: true, serviceDate: true, submittedAt: true, payerName: true, payerId: true, billedAmount: true,
         patient: { select: { id: true, firstName: true, lastName: true } },
         allocations: { select: { amount: true, adjustment: true, patientResponsibility: true, payment: { select: { source: true, status: true } } } },
+        refunds: { select: { amount: true, status: true } },
       },
     });
 
@@ -45,7 +46,7 @@ export class ReceivablesService {
     let patientTotal = ZERO;
 
     for (const claim of claims) {
-      const financials = claimFinancials(claim.billedAmount, claim.allocations);
+      const financials = claimFinancials(claim.billedAmount, claim.allocations, claim.refunds);
       const from = (claim.submittedAt ?? claim.serviceDate).getTime();
       const days = Math.max(0, Math.floor((now - from) / 86_400_000));
 

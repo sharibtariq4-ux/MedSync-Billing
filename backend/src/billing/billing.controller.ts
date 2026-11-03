@@ -17,7 +17,12 @@ import {
   ListClaimsDto,
   ListDenialsDto,
   ListPaymentsDto,
+  CreateRefundDto,
+  IssueStatementDto,
   PayerDto,
+  ReconcilePaymentDto,
+  ReportPeriodDto,
+  VoidDto,
   RecordResponseDto,
   RecordSubmissionDto,
   ReversePaymentDto,
@@ -29,6 +34,8 @@ import {
 } from "./dto/billing.dto";
 import { PaymentService } from "./payment.service";
 import { ReceivablesService } from "./receivables.service";
+import { ReportService } from "./report.service";
+import { StatementService } from "./statement.service";
 
 function requireAny(user: AuthenticatedUser, permissions: Permission[], message: string) {
   if (!permissions.some((permission) => user.permissions.includes(permission))) throw new ForbiddenException(message);
@@ -173,9 +180,22 @@ export class PaymentController {
     return this.payments.list(query, user);
   }
 
+  @Get("reconciliation")
+  @RequirePermissions(Permission.PaymentsRead, Permission.PaymentsPost)
+  reconciliation(@CurrentUser() user: AuthenticatedUser) {
+    return this.payments.reconciliationQueue(user);
+  }
+
   @Get(":id")
   get(@Param("id") id: string, @CurrentUser() user: AuthenticatedUser) {
     return this.payments.get(id, user);
+  }
+
+  @Post(":id/reconcile")
+  @HttpCode(200)
+  @RequirePermissions(Permission.PaymentsRead, Permission.PaymentsPost)
+  reconcile(@Param("id") id: string, @Body() dto: ReconcilePaymentDto, @CurrentUser() user: AuthenticatedUser, @Req() request: Request) {
+    return this.payments.reconcile(id, dto.depositReference, user, request.ip);
   }
 
   @Get(":id/claim-options")
@@ -241,5 +261,103 @@ export class DenialController {
   @RequirePermissions(Permission.ClaimsRead, Permission.PaymentsRead)
   aging(@CurrentUser() user: AuthenticatedUser) {
     return this.receivables.aging(user);
+  }
+}
+
+/** Patient balances, statements and refunds (staff). */
+@Controller()
+@UseGuards(AccessTokenGuard, PermissionsGuard)
+export class StatementController {
+  constructor(private readonly statements: StatementService) {}
+
+  @Get("patient-balances")
+  @RequirePermissions(Permission.InvoicesRead)
+  balances(@CurrentUser() user: AuthenticatedUser) {
+    return this.statements.balances(user);
+  }
+
+  @Get("statements")
+  @RequirePermissions(Permission.InvoicesRead)
+  list(@Query("patientId") patientId: string | undefined, @CurrentUser() user: AuthenticatedUser) {
+    return this.statements.listStatements(user, patientId || undefined);
+  }
+
+  @Get("statements/:id")
+  @RequirePermissions(Permission.InvoicesRead)
+  get(@Param("id") id: string, @CurrentUser() user: AuthenticatedUser) {
+    return this.statements.getStatement(id, user);
+  }
+
+  @Post("statements")
+  @RequirePermissions(Permission.InvoicesRead, Permission.ChargesWrite)
+  issue(@Body() dto: IssueStatementDto, @CurrentUser() user: AuthenticatedUser, @Req() request: Request) {
+    return this.statements.issue(dto.patientId, user, request.ip);
+  }
+
+  @Post("statements/:id/void")
+  @HttpCode(200)
+  @RequirePermissions(Permission.InvoicesRead, Permission.ChargesWrite)
+  void(@Param("id") id: string, @Body() dto: VoidDto, @CurrentUser() user: AuthenticatedUser, @Req() request: Request) {
+    return this.statements.voidStatement(id, dto.reason, user, request.ip);
+  }
+
+  @Get("patient-credits")
+  @RequirePermissions(Permission.PaymentsRead)
+  credits(@CurrentUser() user: AuthenticatedUser) {
+    return this.statements.credits(user);
+  }
+
+  @Get("refunds")
+  @RequirePermissions(Permission.PaymentsRead)
+  refunds(@CurrentUser() user: AuthenticatedUser) {
+    return this.statements.listRefunds(user);
+  }
+
+  @Post("refunds")
+  @RequirePermissions(Permission.PaymentsRead, Permission.RefundsIssue)
+  createRefund(@Body() dto: CreateRefundDto, @CurrentUser() user: AuthenticatedUser, @Req() request: Request) {
+    return this.statements.createRefund(dto, user, request.ip);
+  }
+
+  @Post("refunds/:id/void")
+  @HttpCode(200)
+  @RequirePermissions(Permission.PaymentsRead, Permission.RefundsIssue)
+  voidRefund(@Param("id") id: string, @Body() dto: VoidDto, @CurrentUser() user: AuthenticatedUser, @Req() request: Request) {
+    return this.statements.voidRefund(id, dto.reason, user, request.ip);
+  }
+}
+
+/** The patient's own bills and visit notes. */
+@Controller("portal")
+@UseGuards(AccessTokenGuard, PermissionsGuard)
+@RequirePermissions(Permission.SelfPortal)
+export class PortalController {
+  constructor(private readonly statements: StatementService) {}
+
+  @Get("billing")
+  billing(@CurrentUser() user: AuthenticatedUser) {
+    return this.statements.myBilling(user);
+  }
+
+  @Get("statements/:id")
+  statement(@Param("id") id: string, @CurrentUser() user: AuthenticatedUser) {
+    return this.statements.myStatement(id, user);
+  }
+
+  @Get("visits")
+  visits(@CurrentUser() user: AuthenticatedUser) {
+    return this.statements.myVisits(user);
+  }
+}
+
+@Controller("reports")
+@UseGuards(AccessTokenGuard, PermissionsGuard)
+@RequirePermissions(Permission.ReportsFinancial)
+export class ReportController {
+  constructor(private readonly reports: ReportService) {}
+
+  @Get("revenue")
+  revenue(@Query() query: ReportPeriodDto, @CurrentUser() user: AuthenticatedUser) {
+    return this.reports.revenue(query.from, query.to, user);
   }
 }

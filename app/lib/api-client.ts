@@ -1046,9 +1046,11 @@ export type Claim = {
     adjustments: MoneyString;
     patientResponsibility: MoneyString;
     patientPaid: MoneyString;
+    refunded: MoneyString;
     insuranceBalance: MoneyString;
     patientBalance: MoneyString;
   };
+  refunds: Array<{ id: string; amount: MoneyString; reason: string; method: string; reference: string | null; status: "ISSUED" | "VOID"; issuedAt: string }>;
   issues: ClaimIssue[];
   validatedAt: string | null;
   approvedAt: string | null;
@@ -1160,6 +1162,8 @@ export type Payment = Omit<PaymentSummary, "claimCount"> & {
   postedBy: string | null;
   reversedAt: string | null;
   reversalReason: string | null;
+  reconciledAt: string | null;
+  depositReference: string | null;
   allocations: Array<{
     id: string;
     claimId: string;
@@ -1172,7 +1176,7 @@ export type Payment = Omit<PaymentSummary, "claimCount"> & {
     adjustmentReason: string | null;
     patientResponsibility: MoneyString;
   }>;
-  can: { allocate: boolean; post: boolean; reverse: boolean };
+  can: { allocate: boolean; post: boolean; reverse: boolean; reconcile: boolean };
 };
 export type ClaimOption = {
   id: string;
@@ -1265,6 +1269,179 @@ export type Receivables = {
   };
 };
 export const getReceivables = () => apiRequest<Receivables>("/receivables");
+
+/* ---------- Patient statements, refunds, reconciliation, reports, portal ---------- */
+
+export type StatementItem = {
+  claimId: string;
+  claimNumber: string;
+  serviceDate: string;
+  provider: string;
+  payerName: string;
+  billed: MoneyString;
+  insurancePaid: MoneyString;
+  adjustments: MoneyString;
+  patientResponsibility: MoneyString;
+  patientPaid: MoneyString;
+  balance: MoneyString;
+};
+export type Statement = {
+  id: string;
+  statementNumber: string;
+  statementDate: string;
+  dueDate: string;
+  amountDue: MoneyString;
+  items: StatementItem[];
+  status: "ISSUED" | "VOID";
+  voidReason: string | null;
+  viewedAt: string | null;
+  patient: { id: string; firstName: string; lastName: string };
+};
+export type PracticeContact = {
+  name: string;
+  phone: string | null;
+  contactEmail: string | null;
+  streetAddress: string | null;
+  city: string | null;
+  region: string | null;
+  postalCode: string | null;
+};
+export type StatementDocument = Omit<Statement, "patient"> & {
+  patient: { id: string; firstName: string; lastName: string; address: string | null; city: string | null; region: string | null; postalCode: string | null };
+  practice: PracticeContact | null;
+};
+export type PatientBalance = {
+  patient: { id: string; firstName: string; lastName: string; hasPortal: boolean };
+  balance: MoneyString;
+  credit: MoneyString;
+  claims: number;
+  oldestServiceDate: string;
+  lastStatementDate: string | null;
+};
+export type PatientCredit = {
+  claimId: string;
+  claimNumber: string;
+  serviceDate: string;
+  patient: { id: string; firstName: string; lastName: string };
+  patientPaid: MoneyString;
+  patientResponsibility: MoneyString;
+  refunded: MoneyString;
+  credit: MoneyString;
+};
+export type Refund = {
+  id: string;
+  amount: MoneyString;
+  reason: string;
+  method: string;
+  reference: string | null;
+  status: "ISSUED" | "VOID";
+  issuedAt: string;
+  voidReason: string | null;
+  patient: { id: string; firstName: string; lastName: string };
+  claim: { id: string; claimNumber: string };
+  recordedBy: string;
+};
+export type RefundMethod = "CHECK" | "CARD" | "CASH" | "OTHER";
+
+const statementPath = (id: string) => "/statements/" + encodeURIComponent(id);
+
+export const listPatientBalances = () => apiRequest<PatientBalance[]>("/patient-balances");
+export const listStatements = (patientId?: string) => apiRequest<Statement[]>("/statements" + queryString({ patientId }));
+export const getStatement = (id: string) => apiRequest<StatementDocument>(statementPath(id));
+export const issueStatement = (patientId: string) => apiRequest<Statement>("/statements", { method: "POST", body: JSON.stringify({ patientId }) });
+export const voidStatement = (id: string, reason: string) =>
+  apiRequest<StatementDocument>(statementPath(id) + "/void", { method: "POST", body: JSON.stringify({ reason }) });
+export const listPatientCredits = () => apiRequest<PatientCredit[]>("/patient-credits");
+export const listRefunds = () => apiRequest<Refund[]>("/refunds");
+export const createRefund = (input: { claimId: string; amount: number; reason: string; method: RefundMethod; reference?: string; issuedOn: string }) =>
+  apiRequest<{ id: string }>("/refunds", { method: "POST", body: JSON.stringify(input) });
+export const voidRefund = (id: string, reason: string) =>
+  apiRequest<{ id: string }>("/refunds/" + encodeURIComponent(id) + "/void", { method: "POST", body: JSON.stringify({ reason }) });
+
+export type ReconciliationRow = {
+  id: string;
+  reference: string;
+  source: "PAYER" | "PATIENT";
+  payerName: string;
+  paymentDate: string;
+  method: PaymentMethod;
+  status: PaymentStatus;
+  amount: MoneyString;
+  unapplied: MoneyString;
+};
+export type ReconciliationQueue = {
+  unposted: ReconciliationRow[];
+  unapplied: ReconciliationRow[];
+  unreconciled: ReconciliationRow[];
+  expectedDeposits: Array<{ date: string; method: PaymentMethod; count: number; total: MoneyString; paymentIds: string[] }>;
+};
+export const getReconciliationQueue = () => apiRequest<ReconciliationQueue>("/payments/reconciliation");
+export const reconcilePayment = (id: string, depositReference: string) =>
+  apiRequest<Payment>(paymentPath(id) + "/reconcile", { method: "POST", body: JSON.stringify({ depositReference }) });
+
+export type RevenueReport = {
+  period: { from: string; to: string };
+  totals: {
+    claims: number;
+    charges: MoneyString;
+    payerPayments: MoneyString;
+    patientPayments: MoneyString;
+    refunds: MoneyString;
+    collected: MoneyString;
+    contractualAdjustments: MoneyString;
+    otherAdjustments: MoneyString;
+    claimsSubmitted: number;
+    claimsDenied: number;
+    deniedAmount: MoneyString;
+    openDenials: number;
+  };
+  rates: { denialRate: string | null; netCollectionRate: string | null; daysInAr: string | null };
+  receivables: { insurance: MoneyString; patient: MoneyString; buckets: AgingBucket[] };
+  byPayer: Array<{ payerName: string; claims: number; billed: MoneyString; paid: MoneyString; denied: number }>;
+  byProvider: Array<{ provider: string; claims: number; billed: MoneyString }>;
+  denialReasons: Array<{ code: string; label: string; count: number; amount: MoneyString }>;
+  monthly: Array<{ month: string; charges: MoneyString; collected: MoneyString }>;
+  definitions: Record<string, string>;
+};
+export const getRevenueReport = (from: string, to: string) => apiRequest<RevenueReport>("/reports/revenue" + queryString({ from, to }));
+
+export type MyBilling = {
+  balance: MoneyString;
+  onlinePayment: { available: boolean; reason: string };
+  practice: PracticeContact | null;
+  visits: Array<{
+    claimNumber: string;
+    serviceDate: string;
+    provider: string;
+    insurance: string;
+    status: string;
+    billed: MoneyString;
+    insurancePaid: MoneyString;
+    adjustments: MoneyString;
+    yourShare: MoneyString;
+    youPaid: MoneyString;
+    youOwe: MoneyString;
+  }>;
+  statements: Statement[];
+  payments: Array<{ id: string; reference: string; paymentDate: string; method: PaymentMethod; amount: MoneyString }>;
+  refunds: Array<{ id: string; amount: MoneyString; issuedAt: string; method: string }>;
+};
+export type MyVisit = {
+  id: string;
+  serviceAt: string;
+  chiefComplaint: string | null;
+  clinicalNote: string | null;
+  assessment: string | null;
+  plan: string | null;
+  signedAt: string | null;
+  amended: boolean;
+  provider: { fullName: string; specialty: string };
+  diagnoses: Array<{ code: string; description: string | null }>;
+  followUps: Array<{ dueDate: string; reason: string; status: FollowUpStatus }>;
+};
+export const getMyBilling = () => apiRequest<MyBilling>("/portal/billing");
+export const getMyStatement = (id: string) => apiRequest<StatementDocument>("/portal/statements/" + encodeURIComponent(id));
+export const getMyVisits = () => apiRequest<MyVisit[]>("/portal/visits");
 
 /* ---------- Users & invitations ---------- */
 

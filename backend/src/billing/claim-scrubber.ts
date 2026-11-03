@@ -117,7 +117,11 @@ export function scrubClaim(claim: ScrubClaim, duplicates: number, now = new Date
   return issues;
 }
 
-/** Posted money on a claim. Insurance balance is what the payer still owes. */
+/**
+ * Posted money on a claim. Insurance balance is what the payer still owes; patient
+ * balance is what the patient owes (negative when they have a credit). Issued refunds
+ * give a credit back, so they raise the patient balance toward zero.
+ */
 export function claimFinancials(
   billedAmount: Prisma.Decimal,
   allocations: Array<{
@@ -126,8 +130,12 @@ export function claimFinancials(
     patientResponsibility: Prisma.Decimal;
     payment: { source: string; status: string };
   }>,
+  refunds: Array<{ amount: Prisma.Decimal; status: string }> = [],
 ) {
-  const posted = allocations.filter((allocation) => allocation.payment.status === "POSTED");
+  // Posted and reconciled payments both count; RECEIVED and REVERSED don't.
+  const counted = (status: string) => status === "POSTED" || status === "RECONCILED";
+  const posted = allocations.filter((allocation) => counted(allocation.payment.status));
+  const refunded = sum(refunds.filter((refund) => refund.status === "ISSUED").map((refund) => refund.amount));
   const payer = posted.filter((allocation) => allocation.payment.source === "PAYER");
   const patient = posted.filter((allocation) => allocation.payment.source === "PATIENT");
   const payerPaid = sum(payer.map((allocation) => allocation.amount));
@@ -141,7 +149,8 @@ export function claimFinancials(
     patientResponsibility,
     patientPaid,
     insuranceBalance: money(billedAmount).minus(payerPaid).minus(adjustments).minus(patientResponsibility),
-    patientBalance: patientResponsibility.minus(patientPaid),
+    refunded,
+    patientBalance: patientResponsibility.minus(patientPaid).plus(refunded),
     /** The payer has processed the claim (paid, adjusted or assigned patient responsibility). */
     processed: payer.length > 0,
   };

@@ -174,3 +174,32 @@ export class UpdateDenialDto {
 export class ListDenialsDto {
   @IsOptional() @IsIn(["open", "resolved", "all"]) state?: "open" | "resolved" | "all";
 }
+
+/* ---------- Patient statements, refunds, reconciliation, reports ---------- */
+
+export class IssueStatementDto {
+  @IsString() @MaxLength(40) patientId!: string;
+}
+
+export class VoidDto {
+  @IsString() @MinLength(5) @MaxLength(300) reason!: string;
+}
+
+export class CreateRefundDto {
+  @IsString() @MaxLength(40) claimId!: string;
+  @IsNumber(MONEY) @Min(0.01) @Max(1_000_000) amount!: number;
+  @IsString() @MinLength(5) @MaxLength(300) reason!: string;
+  @IsIn(["CHECK", "CARD", "CASH", "OTHER"]) method!: "CHECK" | "CARD" | "CASH" | "OTHER";
+  @IsOptional() @IsString() @MaxLength(60) reference?: string;
+  @Matches(DATE, DATE_MESSAGE) issuedOn!: string;
+}
+
+export class ReconcilePaymentDto {
+  /** Bank deposit or statement line this payment was matched to. */
+  @IsString() @MinLength(2) @MaxLength(80) depositReference!: string;
+}
+
+export class ReportPeriodDto {
+  @Matches(DATE, DATE_MESSAGE) from!: string;
+  @Matches(DATE, DATE_MESSAGE) to!: string;
+}

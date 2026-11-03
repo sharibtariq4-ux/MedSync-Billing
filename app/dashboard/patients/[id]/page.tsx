@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { useAuth } from "../../../lib/auth/AuthProvider";
 import { InviteToPortalButton, PatientAppointmentsCard } from "./RecordExtras";
+import VisitHistoryCard from "./VisitHistoryCard";
 import { getPatientFromApi, type ApiPatientRecord } from "../../../lib/api-client";
 
 /** The chart as this page displays it, flattened from the API record and its primary policy. */
@@ -230,6 +231,8 @@ function PatientDetailsContent() {
         </div>
 
         <PatientAppointmentsCard patientId={patient.id} />
+
+        <VisitHistoryCard patientId={patient.id} />
 
         <p className="text-xs text-gray-500">
           Provided by your organization&apos;s secure API. Fields your role is not

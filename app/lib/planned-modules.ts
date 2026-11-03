@@ -21,29 +21,11 @@ const STAFF: WorkspaceRole[] = ["admin", "billing", "doctor", "receptionist"];
 
 const PATIENTS = { label: "Patients", href: "/dashboard/patients", roles: STAFF };
 const APPOINTMENTS = { label: "Appointments", href: "/dashboard/appointments", roles: ["admin", "doctor", "receptionist", "patient"] as WorkspaceRole[] };
-const CLAIMS = { label: "Claims", href: "/dashboard/billing/claims", roles: ["billing"] as WorkspaceRole[] };
-const PAYMENTS = { label: "Payments & Remittances", href: "/dashboard/billing/payments", roles: ["billing"] as WorkspaceRole[] };
 const ORGANIZATION = { label: "Organization Settings", href: "/dashboard/admin/organization", roles: ["admin"] as WorkspaceRole[] };
 const AUDIT = { label: "Audit Logs", href: "/dashboard/admin/audit-logs", roles: ["admin"] as WorkspaceRole[] };
 const PROFILE = { label: "My Profile", href: "/dashboard/profile", roles: ALL };
 
 export const PLANNED_MODULES: PlannedModule[] = [
-  {
-    slug: "patient-invoices",
-    title: "Patient Invoices & Statements",
-    summary: "Clear statements for the balance patients owe after insurance.",
-    includes: ["Patient statements", "Outstanding balance tracking", "Payment history", "Statement delivery"],
-    dependsOn: "A payment processor and email delivery for online payment and e-statements.",
-    related: [PAYMENTS, PATIENTS],
-  },
-  {
-    slug: "reconciliation",
-    title: "Reconciliation",
-    summary: "Match deposits and remittances to posted payments so nothing slips through.",
-    includes: ["Deposit-to-remittance matching", "Unapplied payment queue", "Exception handling", "Period close reports"],
-    dependsOn: "Electronic remittance (ERA/835) from a clearinghouse.",
-    related: [PAYMENTS, CLAIMS],
-  },
   {
     slug: "insurance-eligibility",
     title: "Insurance & Eligibility",
@@ -71,14 +53,6 @@ export const PLANNED_MODULES: PlannedModule[] = [
     title: "Secure Messages",
     summary: "Message your care team securely from the patient portal.",
     includes: ["Conversations with your clinic", "Notifications when someone replies", "Attachments for documents"],
-    related: [APPOINTMENTS, PROFILE],
-  },
-  {
-    slug: "statements",
-    title: "Statements & Payments",
-    summary: "See what you owe and pay your bill online.",
-    includes: ["Your statements and balances", "Payment history", "Online payment"],
-    dependsOn: "A payment processor before online payment can be offered.",
     related: [APPOINTMENTS, PROFILE],
   },
   {

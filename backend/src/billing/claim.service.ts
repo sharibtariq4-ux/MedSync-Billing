@@ -44,6 +44,7 @@ const detailInclude = {
   statusEvents: { orderBy: { createdAt: "asc" } },
   allocations: { ...allocationInclude, orderBy: { createdAt: "asc" } },
   denials: { orderBy: { createdAt: "desc" }, include: { assignedTo: { select: { id: true, firstName: true, lastName: true } } } },
+  refunds: { orderBy: { issuedAt: "desc" } },
 } satisfies Prisma.ClaimInclude;
 
 type ClaimDetail = Prisma.ClaimGetPayload<{ include: typeof detailInclude }>;
@@ -556,7 +557,7 @@ export class ClaimService {
   }
 
   private present(claim: ClaimDetail, user: AuthenticatedUser, actorName: Map<string, string | null>) {
-    const financials = claimFinancials(claim.billedAmount, claim.allocations);
+    const financials = claimFinancials(claim.billedAmount, claim.allocations, claim.refunds);
     const issues = (claim.validationIssues as ClaimIssue[] | null) ?? [];
     const canWrite = user.permissions.includes(Permission.ClaimsWrite);
     const canSubmit = user.permissions.includes(Permission.ClaimsSubmit);
@@ -596,8 +597,18 @@ export class ClaimService {
         patientResponsibility: amount(financials.patientResponsibility),
         patientPaid: amount(financials.patientPaid),
         insuranceBalance: amount(financials.insuranceBalance),
+        refunded: amount(financials.refunded),
         patientBalance: amount(financials.patientBalance),
       },
+      refunds: claim.refunds.map((refund) => ({
+        id: refund.id,
+        amount: amount(money(refund.amount)),
+        reason: refund.reason,
+        method: refund.method,
+        reference: refund.reference,
+        status: refund.status,
+        issuedAt: refund.issuedAt,
+      })),
       issues,
       validatedAt: claim.validatedAt,
       approvedAt: claim.approvedAt,

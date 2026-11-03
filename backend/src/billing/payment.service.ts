@@ -143,10 +143,12 @@ export class PaymentService {
 
   async reverse(id: string, reason: string, user: AuthenticatedUser, ipAddress?: string) {
     const payment = await this.load(id, user);
-    if (payment.status !== PaymentStatus.POSTED) throw new BadRequestException("Only posted payments can be reversed.");
+    if (payment.status !== PaymentStatus.POSTED && payment.status !== PaymentStatus.RECONCILED) {
+      throw new BadRequestException("Only posted payments can be reversed.");
+    }
     await this.serializable(async (tx) => {
       const updated = await tx.payment.updateMany({
-        where: { id: payment.id, status: PaymentStatus.POSTED },
+        where: { id: payment.id, status: { in: [PaymentStatus.POSTED, PaymentStatus.RECONCILED] } },
         data: { status: PaymentStatus.REVERSED, reversedAt: new Date(), reversalReason: reason.trim() },
       });
       if (updated.count !== 1) throw new ConflictException("This payment was just changed.");
@@ -169,6 +171,7 @@ export class PaymentService {
         id: true, claimNumber: true, status: true, serviceDate: true, billedAmount: true,
         patient: { select: { firstName: true, lastName: true } },
         allocations: { select: { amount: true, adjustment: true, patientResponsibility: true, paymentId: true, payment: { select: { source: true, status: true } } } },
+        refunds: { select: { amount: true, status: true } },
       },
       orderBy: { serviceDate: "asc" },
       take: 300,
@@ -177,7 +180,7 @@ export class PaymentService {
       .map((claim) => {
         // Exclude this payment's own draft allocations from the balance shown.
         const others = claim.allocations.filter((allocation) => allocation.paymentId !== payment.id);
-        const financials = claimFinancials(claim.billedAmount, others);
+        const financials = claimFinancials(claim.billedAmount, others, claim.refunds);
         return {
           id: claim.id,
           claimNumber: claim.claimNumber,
@@ -190,6 +193,68 @@ export class PaymentService {
         };
       })
       .filter((claim) => (payment.source === "PAYER" ? money(claim.insuranceBalance).gt(ZERO) : money(claim.patientBalance).gt(ZERO)));
+  }
+
+  /* ---------- Reconciliation ---------- */
+
+  /**
+   * What still needs matching: payments not posted, posted money not applied to any
+   * claim, and posted payments not yet matched to a bank deposit, grouped by day and
+   * method so they can be compared with deposits.
+   */
+  async reconciliationQueue(user: AuthenticatedUser) {
+    const payments = await this.prisma.payment.findMany({
+      where: { organizationId: user.organizationId, status: { in: [PaymentStatus.RECEIVED, PaymentStatus.POSTED] } },
+      include: { allocations: { select: { amount: true } } },
+      orderBy: { paymentDate: "asc" },
+      take: 1000,
+    });
+    const rows = payments.map((payment) => {
+      const applied = sum(payment.allocations.map((allocation) => allocation.amount));
+      return {
+        id: payment.id,
+        reference: payment.reference,
+        source: payment.source,
+        payerName: payment.payerName,
+        paymentDate: payment.paymentDate,
+        method: payment.method,
+        status: payment.status,
+        amount: money(payment.amount),
+        unapplied: money(payment.amount).minus(applied),
+      };
+    });
+    const present = (row: (typeof rows)[number]) => ({ ...row, amount: amount(row.amount), unapplied: amount(row.unapplied) });
+
+    const deposits = new Map<string, { date: string; method: string; count: number; total: Prisma.Decimal; paymentIds: string[] }>();
+    for (const row of rows.filter((candidate) => candidate.status === PaymentStatus.POSTED)) {
+      const date = row.paymentDate.toISOString().slice(0, 10);
+      const key = `${date}|${row.method}`;
+      const group = deposits.get(key) ?? { date, method: row.method, count: 0, total: ZERO, paymentIds: [] };
+      group.count += 1;
+      group.total = group.total.plus(row.amount);
+      group.paymentIds.push(row.id);
+      deposits.set(key, group);
+    }
+
+    return {
+      unposted: rows.filter((row) => row.status === PaymentStatus.RECEIVED).map(present),
+      unapplied: rows.filter((row) => row.status === PaymentStatus.POSTED && row.unapplied.gt(ZERO)).map(present),
+      unreconciled: rows.filter((row) => row.status === PaymentStatus.POSTED).map(present),
+      expectedDeposits: [...deposits.values()].map((group) => ({ ...group, total: amount(group.total) })),
+    };
+  }
+
+  /** Staff matched this posted payment to a bank deposit. */
+  async reconcile(id: string, depositReference: string, user: AuthenticatedUser, ipAddress?: string) {
+    const payment = await this.load(id, user);
+    if (payment.status !== PaymentStatus.POSTED) throw new BadRequestException("Only posted payments can be reconciled.");
+    const updated = await this.prisma.payment.updateMany({
+      where: { id: payment.id, status: PaymentStatus.POSTED },
+      data: { status: PaymentStatus.RECONCILED, reconciledAt: new Date(), depositReference: depositReference.trim() },
+    });
+    if (updated.count !== 1) throw new ConflictException("This payment was just changed.");
+    await recordAudit(this.prisma, user, "PAYMENT_RECONCILED", "Payment", payment.id, { ipAddress });
+    return this.get(payment.id, user);
   }
 
   /* ---------- Allocation rules ---------- */
@@ -228,6 +293,7 @@ export class PaymentService {
       select: {
         id: true, claimNumber: true, status: true, payerId: true, patientId: true, billedAmount: true,
         allocations: { select: { paymentId: true, amount: true, adjustment: true, patientResponsibility: true, payment: { select: { source: true, status: true } } } },
+        refunds: { select: { amount: true, status: true } },
       },
     });
     const byId = new Map(claims.map((claim) => [claim.id, claim]));
@@ -248,7 +314,7 @@ export class PaymentService {
 
       // Balances from everything already posted, excluding this payment.
       const posted = claim.allocations.filter((existing) => existing.paymentId !== payment.id);
-      const current = claimFinancials(claim.billedAmount, posted);
+      const current = claimFinancials(claim.billedAmount, posted, claim.refunds);
 
       if (payment.source === "PAYER") {
         if (claim.payerId !== payment.payerId) throw new BadRequestException(`${label} is billed to a different payer.`);
@@ -315,6 +381,8 @@ export class PaymentService {
       postedBy: payment.postedBy ? [payment.postedBy.firstName, payment.postedBy.lastName].filter(Boolean).join(" ") : null,
       reversedAt: payment.reversedAt,
       reversalReason: payment.reversalReason,
+      reconciledAt: payment.reconciledAt,
+      depositReference: payment.depositReference,
       createdAt: payment.createdAt,
       allocations: payment.allocations.map((allocation) => ({
         id: allocation.id,
@@ -331,7 +399,8 @@ export class PaymentService {
       can: {
         allocate: canPost && payment.status === PaymentStatus.RECEIVED,
         post: canPost && payment.status === PaymentStatus.RECEIVED && payment.allocations.length > 0,
-        reverse: canPost && payment.status === PaymentStatus.POSTED,
+        reverse: canPost && (payment.status === PaymentStatus.POSTED || payment.status === PaymentStatus.RECONCILED),
+        reconcile: canPost && payment.status === PaymentStatus.POSTED,
       },
     };
   }

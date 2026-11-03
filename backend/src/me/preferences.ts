@@ -50,6 +50,7 @@ export const NOTIFICATION_TYPE_CATEGORY: Record<string, NotificationCategory> = 
   CODING_QUERY_ANSWERED: "billing",
   CLAIM_DENIED: "billing",
   CLAIM_REJECTED: "billing",
+  STATEMENT_ISSUED: "billing",
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {

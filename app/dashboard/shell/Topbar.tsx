@@ -28,7 +28,7 @@ export default function Topbar({
   ].filter((crumb, index, all) => all.indexOf(crumb) === index);
 
   return (
-    <header className="sticky top-0 z-30 border-b border-line bg-surface/85 backdrop-blur-md supports-[backdrop-filter]:bg-surface/75">
+    <header className="sticky top-0 z-30 border-b print:hidden border-line bg-surface/85 backdrop-blur-md supports-[backdrop-filter]:bg-surface/75">
       <div className="mx-auto flex h-16 w-full max-w-[1440px] items-center gap-2 px-3 sm:gap-3 sm:px-6 lg:px-8">
         <button
           type="button"

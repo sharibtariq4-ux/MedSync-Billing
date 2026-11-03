@@ -1,8 +1,6 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { usePathname } from "next/navigation";
-import PreviewNotice, { previewKindFor } from "./PreviewNotice";
 
 /** Page title area used inside the dashboard shell. */
 export function PageHeader({
@@ -16,9 +14,6 @@ export function PageHeader({
   eyebrow?: string;
   actions?: ReactNode;
 }) {
-  const pathname = usePathname();
-  const previewKind = previewKindFor(pathname);
-
   return (
     <header className="mb-6 sm:mb-8">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
@@ -31,11 +26,6 @@ export function PageHeader({
         </div>
         {actions && <div className="flex shrink-0 flex-wrap gap-2">{actions}</div>}
       </div>
-      {previewKind && (
-        <div className="mt-4">
-          <PreviewNotice kind={previewKind} />
-        </div>
-      )}
     </header>
   );
 }

@@ -115,6 +115,8 @@ model Organization {
   claimPrefix                  String                  @default("MSC")
   /// Last claim number issued; incremented atomically per claim.
   claimSequence                Int                     @default(0)
+  /// Last patient statement number issued.
+  statementSequence            Int                     @default(0)
   /// Billing provider identifiers printed on claims (CMS-1500 boxes 25 and 33a).
   taxId                        String?
   billingNpi                   String?
@@ -145,6 +147,8 @@ model Organization {
   followUps                    FollowUp[]
   payers                       Payer[]
   feeScheduleItems             FeeScheduleItem[]
+  statements                   PatientStatement[]
+  refunds                      Refund[]
 }
 
 model User {
@@ -187,20 +191,22 @@ model User {
   followUpsCreated      FollowUp[]              @relation("FollowUpCreatedBy")
   approvedClaims        Claim[]                 @relation("ClaimApprovedBy")
   postedPayments        Payment[]               @relation("PaymentPostedBy")
+  issuedStatements      PatientStatement[]      @relation("StatementCreatedBy")
+  issuedRefunds         Refund[]                @relation("RefundCreatedBy")
 
   @@unique([id, organizationId])
   @@index([organizationId, role, status])
 }
 
 model Patient {
-  id                           String            @id @default(cuid())
+  id                           String             @id @default(cuid())
   organizationId               String
-  userId                       String?           @unique
+  userId                       String?            @unique
   firstName                    String
   lastName                     String
   dateOfBirth                  DateTime?
   sex                          String?
-  status                       PatientStatus     @default(ACTIVE)
+  status                       PatientStatus      @default(ACTIVE)
   phone                        String?
   email                        String?
   address                      String?
@@ -213,10 +219,10 @@ model Patient {
   medicalHistory               String?
   allergies                    String?
   medications                  String?
-  createdAt                    DateTime          @default(now())
-  updatedAt                    DateTime          @updatedAt
-  organization                 Organization      @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  user                         User?             @relation(fields: [userId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  createdAt                    DateTime           @default(now())
+  updatedAt                    DateTime           @updatedAt
+  organization                 Organization       @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  user                         User?              @relation(fields: [userId, organizationId], references: [id, organizationId], onDelete: Restrict)
   policies                     InsurancePolicy[]
   appointments                 Appointment[]
   encounters                   Encounter[]
@@ -224,6 +230,8 @@ model Patient {
   invitations                  Invitation[]
   followUps                    FollowUp[]
   payments                     Payment[]
+  statements                   PatientStatement[]
+  refunds                      Refund[]
 
   @@unique([id, organizationId])
   @@unique([userId, organizationId])
@@ -579,6 +587,7 @@ model Claim {
   statusEvents      ClaimStatusEvent[]
   allocations       PaymentAllocation[]
   denials           Denial[]
+  refunds           Refund[]
 
   @@unique([id, organizationId])
   @@unique([organizationId, claimNumber])
@@ -627,30 +636,33 @@ model ClaimStatusEvent {
 /// Money received from a payer (remittance) or a patient. RECEIVED payments can be
 /// edited and allocated; POSTED ones are applied to claims and change only by reversal.
 model Payment {
-  id             String              @id @default(cuid())
-  organizationId String
-  reference      String
-  payerName      String
-  payerId        String?
-  patientId      String?
-  paymentDate    DateTime
-  method         String
-  status         PaymentStatus       @default(RECEIVED)
-  amount         Decimal             @db.Decimal(12, 2)
+  id               String              @id @default(cuid())
+  organizationId   String
+  reference        String
+  payerName        String
+  payerId          String?
+  patientId        String?
+  paymentDate      DateTime
+  method           String
+  status           PaymentStatus       @default(RECEIVED)
+  amount           Decimal             @db.Decimal(12, 2)
   /// PAYER or PATIENT.
-  source         String
-  notes          String?
-  postedAt       DateTime?
-  postedById     String?
-  reversedAt     DateTime?
-  reversalReason String?
-  createdAt      DateTime            @default(now())
-  updatedAt      DateTime            @updatedAt
-  organization   Organization        @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  payer          Payer?              @relation(fields: [payerId, organizationId], references: [id, organizationId], onDelete: Restrict)
-  patient        Patient?            @relation(fields: [patientId, organizationId], references: [id, organizationId], onDelete: Restrict)
-  postedBy       User?               @relation("PaymentPostedBy", fields: [postedById, organizationId], references: [id, organizationId], onDelete: Restrict)
-  allocations    PaymentAllocation[]
+  source           String
+  notes            String?
+  postedAt         DateTime?
+  postedById       String?
+  reversedAt       DateTime?
+  reversalReason   String?
+  /// Matched to a bank deposit by staff.
+  reconciledAt     DateTime?
+  depositReference String?
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
+  organization     Organization        @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  payer            Payer?              @relation(fields: [payerId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  patient          Patient?            @relation(fields: [patientId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  postedBy         User?               @relation("PaymentPostedBy", fields: [postedById, organizationId], references: [id, organizationId], onDelete: Restrict)
+  allocations      PaymentAllocation[]
 
   @@unique([id, organizationId])
   @@unique([organizationId, reference])
@@ -893,4 +905,66 @@ model FeeScheduleItem {
   organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
 
   @@unique([organizationId, codeSystem, code])
+}
+
+enum StatementStatus {
+  ISSUED
+  VOID
+}
+
+/// A snapshot of what a patient owed when the statement was issued. Live balances
+/// are always computed from claims and payments; the snapshot is what was sent.
+model PatientStatement {
+  id              String          @id @default(cuid())
+  organizationId  String
+  patientId       String
+  statementNumber String
+  statementDate   DateTime
+  dueDate         DateTime
+  amountDue       Decimal         @db.Decimal(12, 2)
+  /// [{ claimId, claimNumber, serviceDate, provider, billed, insurancePaid, adjustments, patientResponsibility, patientPaid, balance }]
+  items           Json
+  status          StatementStatus @default(ISSUED)
+  voidReason      String?
+  /// When the patient first opened it in the portal.
+  viewedAt        DateTime?
+  createdById     String
+  createdAt       DateTime        @default(now())
+  organization    Organization    @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  patient         Patient         @relation(fields: [patientId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  createdBy       User            @relation("StatementCreatedBy", fields: [createdById, organizationId], references: [id, organizationId], onDelete: Restrict)
+
+  @@unique([organizationId, statementNumber])
+  @@index([organizationId, patientId, statementDate])
+}
+
+enum RefundStatus {
+  ISSUED
+  VOID
+}
+
+/// Money returned to a patient who paid more than they owed on a claim. Recorded
+/// after it is paid out (check, card reversal); MedSync doesn't move money itself.
+model Refund {
+  id             String       @id @default(cuid())
+  organizationId String
+  patientId      String
+  claimId        String
+  amount         Decimal      @db.Decimal(12, 2)
+  reason         String
+  /// CHECK, CARD, CASH, OTHER
+  method         String
+  reference      String?
+  status         RefundStatus @default(ISSUED)
+  issuedAt       DateTime
+  voidReason     String?
+  createdById    String
+  createdAt      DateTime     @default(now())
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  patient        Patient      @relation(fields: [patientId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  claim          Claim        @relation(fields: [claimId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  createdBy      User         @relation("RefundCreatedBy", fields: [createdById, organizationId], references: [id, organizationId], onDelete: Restrict)
+
+  @@index([organizationId, patientId])
+  @@index([organizationId, claimId])
 }

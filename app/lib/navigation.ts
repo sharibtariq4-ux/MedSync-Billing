@@ -69,7 +69,7 @@ function navForRole(role: WorkspaceRole, user: CurrentUser): NavSection[] {
         {
           title: "Revenue Cycle",
           items: [
-            { label: "Financial Reports", href: "/dashboard/admin/reports", icon: BarChart3, status: "preview" },
+            { label: "Financial Reports", href: "/dashboard/admin/reports", icon: BarChart3, status: "ready" },
           ],
         },
         { title: "Intelligence", items: [AI_CHAT] },
@@ -102,10 +102,10 @@ function navForRole(role: WorkspaceRole, user: CurrentUser): NavSection[] {
             { label: "Claims", href: "/dashboard/billing/claims", icon: FileText, status: "ready" },
             { label: "Rejections & Denials", href: "/dashboard/billing/denials", icon: ShieldAlert, status: "ready" },
             { label: "Payments & Remittances", href: "/dashboard/billing/payments", icon: Wallet, status: "ready" },
-            { label: "Patient Invoices", href: plannedPath("patient-invoices"), icon: Receipt, status: "planned", plannedStage: 6 },
+            { label: "Patient Invoices", href: "/dashboard/billing/invoices", icon: Receipt, status: "ready" },
             { label: "Accounts Receivable", href: "/dashboard/billing/receivables", icon: Landmark, status: "ready" },
-            { label: "Reconciliation", href: plannedPath("reconciliation"), icon: Scale, status: "planned", plannedStage: 6 },
-            { label: "Reports", href: "/dashboard/billing/reports", icon: BarChart3, status: "planned", plannedStage: 6 },
+            { label: "Reconciliation", href: "/dashboard/billing/reconciliation", icon: Scale, status: "ready" },
+            { label: "Reports", href: "/dashboard/billing/reports", icon: BarChart3, status: "ready" },
           ],
         },
         { title: "Intelligence", items: [AI_CHAT] },
@@ -162,7 +162,7 @@ function navForRole(role: WorkspaceRole, user: CurrentUser): NavSection[] {
         },
         {
           title: "Billing",
-          items: [{ label: "Statements & Payments", href: plannedPath("statements"), icon: CreditCard, status: "planned", plannedStage: 6 }],
+          items: [{ label: "Statements & Payments", href: "/dashboard/patient/billing", icon: CreditCard, status: "ready" }],
         },
         { title: "Intelligence", items: [AI_CHAT] },
       ];

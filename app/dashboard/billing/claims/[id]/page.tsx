@@ -283,7 +283,8 @@ function BalanceCard({ claim }: { claim: Claim }) {
           <Row term="Payer still owes"><span className="font-semibold">{formatMoney(f.insuranceBalance)}</span></Row>
         </div>
         <Row term="Patient paid">{formatMoney(f.patientPaid)}</Row>
-        <Row term="Patient owes"><span className="font-semibold">{formatMoney(f.patientBalance)}</span></Row>
+        {Number(f.refunded) > 0 && <Row term="Refunded to patient">{formatMoney(f.refunded)}</Row>}
+        <Row term={Number(f.patientBalance) < 0 ? "Patient credit" : "Patient owes"}><span className="font-semibold">{formatMoney(Math.abs(Number(f.patientBalance)))}</span></Row>
       </dl>
     </Card>
   );

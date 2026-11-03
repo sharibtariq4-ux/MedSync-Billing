@@ -33,6 +33,8 @@ export default function AppShell({ children }: { children: ReactNode }) {
         Skip to main content
       </a>
 
+      {/* Printed statements and reports show only the page content. */}
+      <div className="print:hidden">
       <Sidebar
         sections={sections}
         collapsed={collapsed}
@@ -40,13 +42,14 @@ export default function AppShell({ children }: { children: ReactNode }) {
         mobileOpen={mobileOpen}
         onCloseMobile={closeMobile}
       />
+      </div>
 
-      <div className={`flex min-h-screen flex-col transition-[padding] duration-200 ${collapsed ? "lg:pl-[76px]" : "lg:pl-64"}`}>
+      <div className={`flex min-h-screen flex-col transition-[padding] duration-200 print:pl-0 ${collapsed ? "lg:pl-[76px]" : "lg:pl-64"}`}>
         <Topbar sections={sections} onOpenMobile={() => setMobileOpen(true)} mobileOpen={mobileOpen} />
         <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-6 focus:outline-none sm:px-6 sm:py-8 lg:px-8">
           {allowed ? children : <AccessDenied home={workspaceHome(user.role)} />}
         </main>
-        <footer className="mx-auto w-full max-w-[1440px] px-4 pb-6 text-xs text-ink-muted sm:px-6 lg:px-8">
+        <footer className="mx-auto w-full print:hidden max-w-[1440px] px-4 pb-6 text-xs text-ink-muted sm:px-6 lg:px-8">
           © 2026 MedSync Billing · Made by M.Shary
         </footer>
       </div>

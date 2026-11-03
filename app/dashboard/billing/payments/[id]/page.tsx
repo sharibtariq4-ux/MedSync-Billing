@@ -22,6 +22,7 @@ import {
 } from "../../../../lib/api-client";
 import { CLAIM_STATUS, PAYMENT_METHOD_LABEL, PAYMENT_STATUS, formatDate, formatMoney } from "../../../../lib/labels";
 import { PageHeader } from "../../../components/WorkspacePage";
+import ReconcileDialog from "../../reconciliation/ReconcileDialog";
 
 export default function PaymentPage() {
   return (
@@ -56,6 +57,7 @@ function PaymentView({ payment, onChange }: { payment: Payment; onChange: (payme
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [reversing, setReversing] = useState(false);
+  const [reconciling, setReconciling] = useState(false);
 
   async function run(label: string, action: () => Promise<Payment>) {
     setPending(label);
@@ -97,18 +99,22 @@ function PaymentView({ payment, onChange }: { payment: Payment; onChange: (payme
               <div className="flex justify-between"><dt className="text-ink-muted">Applied</dt><dd className="text-ink">{formatMoney(payment.applied)}</dd></div>
               <div className="flex justify-between"><dt className="text-ink-muted">Unapplied</dt><dd className="font-semibold text-ink">{formatMoney(payment.unapplied)}</dd></div>
               {payment.postedAt && <div className="flex justify-between"><dt className="text-ink-muted">Posted</dt><dd className="text-ink">{formatDate(payment.postedAt)}{payment.postedBy ? ` · ${payment.postedBy}` : ""}</dd></div>}
+              {payment.reconciledAt && <div className="flex justify-between"><dt className="text-ink-muted">Reconciled</dt><dd className="text-ink">{formatDate(payment.reconciledAt)}{payment.depositReference ? ` · ${payment.depositReference}` : ""}</dd></div>}
               {payment.reversedAt && <div className="flex justify-between"><dt className="text-ink-muted">Reversed</dt><dd className="text-ink">{formatDate(payment.reversedAt)}</dd></div>}
             </dl>
             {payment.reversalReason && <p className="mt-3 text-sm text-ink">Reason: {payment.reversalReason}</p>}
             {payment.notes && <p className="mt-3 text-sm text-ink-muted">{payment.notes}</p>}
           </Card>
-          {(payment.can.post || payment.can.reverse) && (
+          {(payment.can.post || payment.can.reverse || payment.can.reconcile) && (
             <Card title="Actions">
               {payment.can.post && (
                 <>
                   <Button fullWidth loading={pending === "post"} disabled={pending !== null} onClick={() => void run("post", () => postPayment(payment.id))}>Post payment</Button>
                   <p className="mt-2 text-xs text-ink-muted">Posting applies the amounts to the claims&apos; balances. After that, changes are made by reversal.</p>
                 </>
+              )}
+              {payment.can.reconcile && (
+                <Button fullWidth variant="secondary" className="mb-2" disabled={pending !== null} onClick={() => setReconciling(true)}>Mark reconciled</Button>
               )}
               {payment.can.reverse && (
                 <Button fullWidth variant="secondary" className="text-red-600" disabled={pending !== null} onClick={() => setReversing(true)}>Reverse payment</Button>
@@ -124,6 +130,16 @@ function PaymentView({ payment, onChange }: { payment: Payment; onChange: (payme
         </aside>
       </div>
 
+      {reconciling && (
+        <ReconcileDialog
+          row={payment}
+          onClose={() => setReconciling(false)}
+          onSaved={() => {
+            setReconciling(false);
+            void run("reload", () => getPayment(payment.id));
+          }}
+        />
+      )}
       {reversing && <ReverseDialog pending={pending === "reverse"} onClose={() => setReversing(false)} onSubmit={(reason) => void run("reverse", () => reversePayment(payment.id, reason))} />}
     </>
   );
