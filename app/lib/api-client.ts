@@ -1014,6 +1014,17 @@ export type ClaimSummary = {
   warningCount: number;
   patient: { id: string; firstName: string; lastName: string };
   provider: { fullName: string };
+  assignedTo: { id: string; name: string | null } | null;
+  /** Null once the claim has been submitted. */
+  readiness: ClaimReadiness | null;
+};
+
+export type ReadinessBand = "READY" | "REVIEW" | "AT_RISK" | "NOT_READY";
+/** Checklist score for unsubmitted claims; every lost point has a reason. Not a payment prediction. */
+export type ClaimReadiness = {
+  score: number;
+  band: ReadinessBand;
+  factors: Array<{ key: string; label: string; impact: number; detail: string }>;
 };
 
 export type ClaimDenial = {
@@ -1072,6 +1083,8 @@ export type Claim = {
   submittedAt: string | null;
   externalReference: string | null;
   closedReason: string | null;
+  assignedTo: { id: string; name: string | null } | null;
+  readiness: ClaimReadiness | null;
   events: Array<{
     id: string;
     fromStatus: ClaimStatus | null;
@@ -1112,9 +1125,13 @@ export type Claim = {
 const claimPath = (id: string) => `/claims/${encodeURIComponent(id)}`;
 
 export const getChargeQueue = () => apiRequest<ChargeQueueItem[]>("/claims/charge-queue");
-export const listClaims = (query: { status?: ClaimStatus[]; q?: string; patientId?: string; limit?: number } = {}) =>
+export const listClaims = (query: { status?: ClaimStatus[]; q?: string; patientId?: string; assignee?: string; limit?: number } = {}) =>
   apiRequest<ClaimSummary[]>(`/claims${queryString(query)}`);
 export const getClaim = (id: string) => apiRequest<Claim>(claimPath(id));
+export const listClaimAssignees = () => apiRequest<Array<{ id: string; firstName: string | null; lastName: string | null; role: ApiRole }>>("/claims/assignees");
+/** An empty id clears the assignment. */
+export const assignClaim = (id: string, assignedToId: string) =>
+  apiRequest<Claim>(`${claimPath(id)}/assignee`, { method: "PATCH", body: JSON.stringify({ assignedToId }) });
 export const createClaim = (input: { encounterId: string; insurancePolicyId?: string; payerId?: string }) =>
   apiRequest<Claim>("/claims", { method: "POST", body: JSON.stringify(input) });
 export const updateClaimLines = (
@@ -1776,3 +1793,29 @@ export async function streamAiChat(
     }
   }
 }
+
+/* ---------- My work ---------- */
+
+export type WorkPriority = "high" | "medium" | "low";
+
+export type WorkItem = {
+  id: string;
+  queue: string;
+  title: string;
+  detail: string;
+  href: string;
+  priority: WorkPriority;
+  dueAt: string | null;
+  amount: MoneyString | null;
+  assignedToMe: boolean;
+  assignee: string | null;
+};
+
+export type WorkList = {
+  generatedAt: string;
+  timeZone: string;
+  counts: { total: number; high: number; assignedToMe: number };
+  items: WorkItem[];
+};
+
+export const getMyWork = () => apiRequest<WorkList>("/work");

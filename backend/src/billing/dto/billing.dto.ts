@@ -114,9 +114,16 @@ export class ListClaimsDto {
   status?: ClaimStatus[];
   @IsOptional() @IsString() @MaxLength(40) patientId?: string;
   @IsOptional() @IsString() @MaxLength(40) payerId?: string;
+  /** "me", "none" or a user id. */
+  @IsOptional() @IsString() @MaxLength(40) assignee?: string;
   /** Claim number or patient name. */
   @IsOptional() @IsString() @MaxLength(80) q?: string;
   @IsOptional() @Transform(({ value }) => Number(value)) @IsInt() @Min(1) @Max(500) limit?: number;
+}
+
+export class AssignClaimDto {
+  /** Empty string clears the assignment. */
+  @IsString() @MaxLength(40) assignedToId!: string;
 }
 
 /* ---------- Payments ---------- */

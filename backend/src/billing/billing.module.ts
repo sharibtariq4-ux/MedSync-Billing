@@ -2,6 +2,7 @@ import { Module } from "@nestjs/common";
 import { AuthModule } from "../auth/auth.module";
 import { BillingConfigService } from "./billing-config.service";
 import { BillingConfigController, ClaimController, DenialController, PaymentController, PortalController, ReportController, StatementController } from "./billing.controller";
+import { ClaimReadinessService } from "./claim-readiness";
 import { ClaimService } from "./claim.service";
 import { DenialService } from "./denial.service";
 import { PaymentService } from "./payment.service";
@@ -12,7 +13,7 @@ import { StatementService } from "./statement.service";
 @Module({
   imports: [AuthModule],
   controllers: [BillingConfigController, ClaimController, PaymentController, DenialController, StatementController, PortalController, ReportController],
-  providers: [BillingConfigService, ClaimService, PaymentService, DenialService, ReceivablesService, StatementService, ReportService],
+  providers: [BillingConfigService, ClaimReadinessService, ClaimService, PaymentService, DenialService, ReceivablesService, StatementService, ReportService],
   // Read by MedBot tools (Stage 5), which call these with the signed-in user.
   exports: [ClaimService, DenialService, ReceivablesService, StatementService, ReportService],
 })

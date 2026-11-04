@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
-import { ClaimStatus, CodingStatus, EncounterStatus, Prisma, UserRole } from "@prisma/client";
+import { ClaimStatus, CodingStatus, EncounterStatus, Prisma, UserRole, UserStatus } from "@prisma/client";
 import { AuthenticatedUser } from "../auth/auth.types";
 import { Permission } from "../auth/permissions";
 import { recordAudit } from "../common/audit";
@@ -16,6 +16,7 @@ import {
   sum,
   ZERO,
 } from "./billing-rules";
+import { ClaimReadinessService, readinessSelect } from "./claim-readiness";
 import { claimFinancials, ClaimIssue, scrubClaim, scrubInclude } from "./claim-scrubber";
 import {
   CloseClaimDto,
@@ -41,6 +42,7 @@ const detailInclude = {
   insurancePolicy: { select: { ...scrubInclude.insurancePolicy.select, id: true } },
   payer: { select: { ...scrubInclude.payer.select, id: true } },
   approvedBy: { select: { firstName: true, lastName: true } },
+  assignedTo: { select: { id: true, firstName: true, lastName: true } },
   statusEvents: { orderBy: { createdAt: "asc" } },
   allocations: { ...allocationInclude, orderBy: { createdAt: "asc" } },
   denials: { orderBy: { createdAt: "desc" }, include: { assignedTo: { select: { id: true, firstName: true, lastName: true } } } },
@@ -57,6 +59,7 @@ export class ClaimService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly notifications: NotificationService,
+    private readonly readiness: ClaimReadinessService,
   ) {}
 
   /* ---------- Charge entry ---------- */
@@ -223,6 +226,7 @@ export class ClaimService {
         ...(query.status?.length ? { status: { in: query.status } } : {}),
         ...(query.patientId ? { patientId: query.patientId } : {}),
         ...(query.payerId ? { payerId: query.payerId } : {}),
+        ...(query.assignee === "me" ? { assignedToId: user.id } : query.assignee === "none" ? { assignedToId: null } : query.assignee ? { assignedToId: query.assignee } : {}),
         ...(term
           ? {
               OR: [
@@ -234,32 +238,42 @@ export class ClaimService {
           : {}),
       },
       select: {
-        id: true,
+        ...readinessSelect,
         claimNumber: true,
-        status: true,
-        serviceDate: true,
         payerName: true,
         billedAmount: true,
         submittedAt: true,
         updatedAt: true,
-        validationIssues: true,
         patient: { select: { id: true, firstName: true, lastName: true } },
         provider: { select: { fullName: true } },
+        assignedTo: { select: { id: true, firstName: true, lastName: true } },
         allocations: { select: { amount: true, adjustment: true, patientResponsibility: true, payment: { select: { source: true, status: true } } } },
       },
       orderBy: { updatedAt: "desc" },
       take: query.limit ?? 200,
     });
-    return claims.map(({ allocations, validationIssues, billedAmount, ...claim }) => {
+    const readiness = await this.readiness.forClaims(user.organizationId, claims);
+    // Readiness-only fields (payer, policy, lines, validation timestamps) stay out of the list rows.
+    return claims.map(({ allocations, validationIssues, billedAmount, assignedTo, ...claim }) => {
       const financials = claimFinancials(billedAmount, allocations);
       const issues = (validationIssues as ClaimIssue[] | null) ?? [];
       return {
-        ...claim,
+        id: claim.id,
+        claimNumber: claim.claimNumber,
+        status: claim.status,
+        serviceDate: claim.serviceDate,
+        payerName: claim.payerName,
+        submittedAt: claim.submittedAt,
+        updatedAt: claim.updatedAt,
+        patient: claim.patient,
+        provider: claim.provider,
         billedAmount: amount(billedAmount),
         paid: amount(financials.payerPaid),
         insuranceBalance: amount(financials.insuranceBalance),
         errorCount: issues.filter((issue) => issue.level === "error").length,
         warningCount: issues.filter((issue) => issue.level === "warning").length,
+        assignedTo: assignedTo ? { id: assignedTo.id, name: name(assignedTo) } : null,
+        readiness: readiness.get(claim.id) ?? null,
       };
     });
   }
@@ -267,9 +281,49 @@ export class ClaimService {
   async get(id: string, user: AuthenticatedUser) {
     const claim = await this.load(id, user);
     const actorIds = [...new Set(claim.statusEvents.map((event) => (event.details as { by?: string } | null)?.by).filter((value): value is string => Boolean(value)))];
-    const actors = await this.prisma.user.findMany({ where: { id: { in: actorIds }, organizationId: user.organizationId }, select: { id: true, firstName: true, lastName: true } });
+    const [actors, source] = await Promise.all([
+      this.prisma.user.findMany({ where: { id: { in: actorIds }, organizationId: user.organizationId }, select: { id: true, firstName: true, lastName: true } }),
+      this.prisma.claim.findFirstOrThrow({ where: { id: claim.id, organizationId: user.organizationId }, select: readinessSelect }),
+    ]);
     const actorName = new Map(actors.map((actor) => [actor.id, name(actor)]));
-    return this.present(claim, user, actorName);
+    const readiness = (await this.readiness.forClaims(user.organizationId, [source])).get(claim.id) ?? null;
+    return { ...this.present(claim, user, actorName), readiness };
+  }
+
+  /** Billing staff and administrators a claim can be assigned to. */
+  assignees(user: AuthenticatedUser) {
+    return this.prisma.user.findMany({
+      where: { organizationId: user.organizationId, role: { in: [UserRole.BILLING_SPECIALIST, UserRole.ADMIN] }, status: UserStatus.ACTIVE },
+      select: { id: true, firstName: true, lastName: true, role: true },
+      orderBy: [{ role: "desc" }, { lastName: "asc" }],
+    });
+  }
+
+  /** Assigns the claim to a billing staff member (or clears it) and lets them know. */
+  async assign(id: string, assigneeId: string | null, user: AuthenticatedUser, ipAddress?: string) {
+    const claim = await this.prisma.claim.findFirst({ where: { id, organizationId: user.organizationId }, select: { id: true, claimNumber: true, assignedToId: true } });
+    if (!claim) throw new NotFoundException("Claim not found.");
+    if (assigneeId) {
+      const assignee = await this.prisma.user.findFirst({
+        where: { id: assigneeId, organizationId: user.organizationId, status: UserStatus.ACTIVE, role: { in: [UserRole.BILLING_SPECIALIST, UserRole.ADMIN] } },
+        select: { id: true },
+      });
+      if (!assignee) throw new BadRequestException("Claims can be assigned to active billing staff or administrators.");
+    }
+    if (claim.assignedToId !== assigneeId) {
+      await this.prisma.$transaction(async (tx) => {
+        await tx.claim.update({ where: { id: claim.id }, data: { assignedToId: assigneeId } });
+        await recordAudit(tx, user, "CLAIM_ASSIGNED", "Claim", claim.id, { details: { assignedToId: assigneeId }, ipAddress });
+      });
+      if (assigneeId && assigneeId !== user.id) {
+        await this.notifications.notifyUser(user.organizationId, assigneeId, {
+          type: "CLAIM_ASSIGNED",
+          title: `Claim ${claim.claimNumber} was assigned to you`,
+          link: `/dashboard/billing/claims/${claim.id}`,
+        });
+      }
+    }
+    return this.get(claim.id, user);
   }
 
   private async load(id: string, user: AuthenticatedUser, client: Tx | PrismaService = this.prisma): Promise<ClaimDetail> {
@@ -617,6 +671,7 @@ export class ClaimService {
       submittedAt: claim.submittedAt,
       externalReference: claim.externalReference,
       closedReason: claim.closedReason,
+      assignedTo: claim.assignedTo ? { id: claim.assignedTo.id, name: name(claim.assignedTo) } : null,
       events: claim.statusEvents.map((event) => {
         const details = (event.details ?? {}) as Record<string, unknown> & { by?: string };
         return {

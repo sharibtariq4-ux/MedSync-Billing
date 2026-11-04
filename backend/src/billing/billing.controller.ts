@@ -10,6 +10,7 @@ import { BillingConfigService } from "./billing-config.service";
 import { ClaimService } from "./claim.service";
 import { DenialService } from "./denial.service";
 import {
+  AssignClaimDto,
   CloseClaimDto,
   CreateClaimDto,
   CreatePaymentDto,
@@ -109,9 +110,21 @@ export class ClaimController {
     return this.claims.chargeQueue(user);
   }
 
+  @Get("assignees")
+  @RequirePermissions(Permission.ClaimsRead, Permission.ClaimsWrite)
+  assignees(@CurrentUser() user: AuthenticatedUser) {
+    return this.claims.assignees(user);
+  }
+
   @Get(":id")
   get(@Param("id") id: string, @CurrentUser() user: AuthenticatedUser) {
     return this.claims.get(id, user);
+  }
+
+  @Patch(":id/assignee")
+  @RequirePermissions(Permission.ClaimsWrite)
+  assign(@Param("id") id: string, @Body() dto: AssignClaimDto, @CurrentUser() user: AuthenticatedUser, @Req() request: Request) {
+    return this.claims.assign(id, dto.assignedToId || null, user, request.ip);
   }
 
   @Post()

@@ -205,6 +205,7 @@ model User {
   sentMessages          Message[]               @relation("MessageSender")
   startedThreads        MessageThread[]         @relation("ThreadStartedBy")
   aiConversations       AiConversation[]
+  assignedClaims        Claim[]                 @relation("ClaimAssignee")
 
   @@unique([id, organizationId])
   @@index([organizationId, role, status])
@@ -587,6 +588,8 @@ model Claim {
   /// Payer's claim number or submission confirmation.
   externalReference String?
   closedReason      String?
+  /// Billing staff member working this claim (work queues).
+  assignedToId      String?
   createdAt         DateTime            @default(now())
   updatedAt         DateTime            @updatedAt
   organization      Organization        @relation(fields: [organizationId], references: [id], onDelete: Restrict)
@@ -596,6 +599,7 @@ model Claim {
   insurancePolicy   InsurancePolicy?    @relation(fields: [insurancePolicyId, organizationId], references: [id, organizationId], onDelete: Restrict)
   payer             Payer?              @relation(fields: [payerId, organizationId], references: [id, organizationId], onDelete: Restrict)
   approvedBy        User?               @relation("ClaimApprovedBy", fields: [approvedById, organizationId], references: [id, organizationId], onDelete: Restrict)
+  assignedTo        User?               @relation("ClaimAssignee", fields: [assignedToId, organizationId], references: [id, organizationId], onDelete: Restrict)
   lines             ClaimLine[]
   statusEvents      ClaimStatusEvent[]
   allocations       PaymentAllocation[]
@@ -607,6 +611,7 @@ model Claim {
   @@index([organizationId, status, updatedAt])
   @@index([organizationId, payerName, serviceDate])
   @@index([organizationId, encounterId])
+  @@index([organizationId, assignedToId, status])
 }
 
 model ClaimLine {

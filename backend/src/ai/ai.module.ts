@@ -10,6 +10,7 @@ import { EncounterModule } from "../encounters/encounter.module";
 import { OperationsModule } from "../operations/operations.module";
 import { PatientModule } from "../patients/patient.module";
 import { UserModule } from "../users/user.module";
+import { WorkModule } from "../work/work.module";
 import { AuthenticatedUser } from "../auth/auth.types";
 import { CurrentUser } from "../auth/current-user.decorator";
 import { Permission } from "../auth/permissions";
@@ -105,7 +106,7 @@ export class AiController {
 }
 
 @Module({
-  imports: [AuthModule, AppointmentModule, ProviderModule, BillingModule, PatientModule, EncounterModule, UserModule, OperationsModule],
+  imports: [AuthModule, AppointmentModule, ProviderModule, BillingModule, PatientModule, EncounterModule, UserModule, OperationsModule, WorkModule],
   controllers: [AiController],
   providers: [AiService, AiToolsService],
 })

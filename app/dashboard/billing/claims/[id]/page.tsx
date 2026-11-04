@@ -29,6 +29,8 @@ import { celebrate } from "../../../../lib/effects";
 import { APPEAL_STATUS, CLAIM_EVENT_SOURCE, CLAIM_STATUS, PAYMENT_STATUS, formatDate, formatMoney } from "../../../../lib/labels";
 import { formatDateTimeIn, todayIn } from "../../../../lib/zoned-time";
 import { PageHeader } from "../../../components/WorkspacePage";
+import ClaimAssignee from "../ClaimAssignee";
+import { ReadinessCard } from "../Readiness";
 
 export default function ClaimPage() {
   return (
@@ -86,6 +88,8 @@ function ClaimView({ claim, onChange }: { claim: Claim; onChange: (claim: Claim)
           <HistoryCard claim={claim} timeZone={timeZone} />
         </div>
         <aside className="space-y-6">
+          <ReadinessCard readiness={claim.readiness} />
+          <ClaimAssignee claim={claim} onChange={onChange} />
           <BalanceCard claim={claim} />
           <ActionsCard claim={claim} timeZone={timeZone} onChange={onChange} />
           <DenialsCard claim={claim} />

@@ -19,6 +19,7 @@ import { PatientService } from "../patients/patient.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { ProviderService } from "../providers/provider.service";
 import { UserService } from "../users/user.service";
+import { WorkService } from "../work/work.module";
 
 type Input = Record<string, unknown>;
 type ToolContext = { user: AuthenticatedUser; timeZone: string; today: string };
@@ -132,8 +133,9 @@ export class AiToolsService {
     private readonly reports: ReportService,
     private readonly users: UserService,
     private readonly platform: PlatformService,
+    private readonly work: WorkService,
   ) {
-    this.tools = [...this.patientTools(), ...this.frontDeskTools(), ...this.clinicianTools(), ...this.codingTools(), ...this.billingTools(), ...this.adminTools()];
+    this.tools = [...this.patientTools(), ...this.frontDeskTools(), ...this.clinicianTools(), ...this.codingTools(), ...this.billingTools(), ...this.adminTools(), ...this.workTools()];
   }
 
   /** Tools this user may use, in a fixed order (keeps the prompt cache stable). */
@@ -643,6 +645,27 @@ export class AiToolsService {
         },
         required: ["from", "to"],
         run: async (input, { user }) => compact(await this.reports.revenue(optionalDate(input, "from")!, optionalDate(input, "to")!, user), 12),
+      },
+    ];
+  }
+
+  /* ---------- Work queue (all staff) ---------- */
+
+  private workTools(): AiTool[] {
+    return [
+      {
+        name: "get_my_work",
+        label: "Checking your work list",
+        description:
+          "The signed-in staff member's prioritized work list (the My work page): each item's queue, title, detail, priority, due date, amount and assignee, most urgent first. Use for \"what should I do first?\" questions.",
+        roles: [R.ADMIN, R.DOCTOR, R.RECEPTIONIST, R.BILLING_SPECIALIST],
+        permissions: [P.AppointmentsRead, P.ClaimsRead, P.EncountersRead, P.UsersManage],
+        properties: {},
+        required: [],
+        run: async (_input, { user }) => {
+          const list = await this.work.forUser(user);
+          return { counts: list.counts, items: list.items.slice(0, 30).map((item) => ({ queue: item.queue, title: item.title, detail: item.detail, priority: item.priority, dueAt: item.dueAt, amount: item.amount, assignedToMe: item.assignedToMe, assignee: item.assignee })) };
+        },
       },
     ];
   }

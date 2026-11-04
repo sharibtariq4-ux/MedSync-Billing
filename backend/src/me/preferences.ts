@@ -66,6 +66,7 @@ export const NOTIFICATION_TYPE_CATEGORY: Record<string, NotificationCategory> = 
   CODING_QUERY_ANSWERED: "billing",
   CLAIM_DENIED: "billing",
   CLAIM_REJECTED: "billing",
+  CLAIM_ASSIGNED: "billing",
   STATEMENT_ISSUED: "billing",
   PATIENT_MESSAGE: "patients",
   CARE_TEAM_MESSAGE: "appointments",

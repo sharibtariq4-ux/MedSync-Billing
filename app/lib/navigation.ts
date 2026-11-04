@@ -13,6 +13,7 @@ import {
   FolderHeart,
   Landmark,
   LayoutDashboard,
+  ListTodo,
   MessageSquare,
   Plug,
   Receipt,
@@ -51,6 +52,7 @@ export type NavItem = {
 
 export type NavSection = { title: string; items: NavItem[] };
 
+const MY_WORK: NavItem = { label: "My Work", href: "/dashboard/work", icon: ListTodo, status: "ready" };
 const AI_CHAT: NavItem = { label: "AI Chat", href: "/dashboard/ai-chat", icon: Sparkles, status: "ready" };
 
 function navForRole(role: WorkspaceRole, user: CurrentUser): NavSection[] {
@@ -61,6 +63,7 @@ function navForRole(role: WorkspaceRole, user: CurrentUser): NavSection[] {
           title: "Workspace",
           items: [
             { label: "Overview", href: "/dashboard/admin", icon: LayoutDashboard, status: "ready" },
+            MY_WORK,
             { label: "Patients", href: "/dashboard/patients", icon: Users, status: "ready" },
             { label: "Appointments", href: "/dashboard/appointments", icon: CalendarDays, status: "ready" },
             { label: "Providers", href: "/dashboard/providers", icon: Stethoscope, status: "ready" },
@@ -93,6 +96,7 @@ function navForRole(role: WorkspaceRole, user: CurrentUser): NavSection[] {
           title: "Workspace",
           items: [
             { label: "Overview", href: "/dashboard/billing", icon: LayoutDashboard, status: "ready" },
+            MY_WORK,
             { label: "Patients", href: "/dashboard/patients", icon: Users, status: "ready" },
             { label: "Messages", href: "/dashboard/messages", icon: MessageSquare, status: "ready" },
           ],
@@ -120,6 +124,7 @@ function navForRole(role: WorkspaceRole, user: CurrentUser): NavSection[] {
           title: "Workspace",
           items: [
             { label: "Overview", href: "/dashboard/doctor", icon: LayoutDashboard, status: "ready" },
+            MY_WORK,
             { label: "Appointments", href: "/dashboard/appointments", icon: CalendarDays, status: "ready" },
             { label: "My Schedule", href: "/dashboard/providers", icon: Clock, status: "ready" },
             { label: "Patients", href: "/dashboard/patients", icon: Users, status: "ready" },
@@ -141,6 +146,7 @@ function navForRole(role: WorkspaceRole, user: CurrentUser): NavSection[] {
           title: "Workspace",
           items: [
             { label: "Overview", href: "/dashboard/receptionist", icon: LayoutDashboard, status: "ready" },
+            MY_WORK,
             { label: "Patients", href: "/dashboard/patients", icon: Users, status: "ready" },
             { label: "Appointments", href: "/dashboard/appointments", icon: CalendarDays, status: "ready" },
             { label: "Provider Availability", href: "/dashboard/providers", icon: Stethoscope, status: "ready" },
