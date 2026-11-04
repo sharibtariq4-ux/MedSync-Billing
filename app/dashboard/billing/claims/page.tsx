@@ -106,7 +106,9 @@ export default function ClaimsPage() {
           <EmptyState title="No claims here" description={view === "work" && assignee === "all" ? "Create claims from coded encounters in Charge Entry." : undefined} />
         ) : (
           <div className="-mx-5 overflow-x-auto sm:-mx-6">
-            <table className="w-full min-w-[900px] text-left text-sm">
+            <table className="w-full .min-w-\[900px\] {
+    min-width: 900px;
+} text-left text-sm">
               <thead className="border-b border-line text-xs uppercase tracking-wide text-ink-muted">
                 <tr>
                   <th scope="col" className="px-5 py-2.5 font-semibold sm:px-6">Claim</th>

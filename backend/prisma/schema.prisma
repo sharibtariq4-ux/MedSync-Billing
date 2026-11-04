@@ -156,6 +156,7 @@ model Organization {
   refunds                      Refund[]
   messageThreads               MessageThread[]
   messages                     Message[]
+  denialReasonCodes            DenialReasonCode[]
   aiConversations              AiConversation[]
   aiMessages                   AiMessage[]
 }
@@ -708,26 +709,31 @@ model PaymentAllocation {
 }
 
 model Denial {
-  id                String       @id @default(cuid())
+  id                String          @id @default(cuid())
   organizationId    String
   claimId           String
   reasonCode        String?
   payerReason       String
-  deniedAmount      Decimal?     @db.Decimal(12, 2)
+  deniedAmount      Decimal?        @db.Decimal(12, 2)
   appealDueAt       DateTime?
-  appealStatus      String       @default("NOT_STARTED")
+  appealStatus      String          @default("NOT_STARTED")
   /// Claim adjustment group code from the remittance (usually CO or PR).
   groupCode         String?
   notes             String?
   appealSubmittedAt DateTime?
   resolvedAt        DateTime?
+  /// Set only when someone categorizes the denial by hand; otherwise the category
+  /// comes from the reason code (organization mapping, then the built-in list).
+  categoryOverride  DenialCategory?
+  /// Amount recovered through appeal (won or partly won).
+  recoveredAmount   Decimal?        @db.Decimal(12, 2)
   recordedById      String?
   assignedToId      String?
-  createdAt         DateTime     @default(now())
-  updatedAt         DateTime     @updatedAt
-  organization      Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  claim             Claim        @relation(fields: [claimId, organizationId], references: [id, organizationId], onDelete: Restrict)
-  assignedTo        User?        @relation("DenialAssignee", fields: [assignedToId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+  organization      Organization    @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  claim             Claim           @relation(fields: [claimId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  assignedTo        User?           @relation("DenialAssignee", fields: [assignedToId, organizationId], references: [id, organizationId], onDelete: Restrict)
 
   @@index([organizationId, appealDueAt, appealStatus])
   @@index([organizationId, claimId])
@@ -1083,4 +1089,32 @@ model AiMessage {
   conversation   AiConversation @relation(fields: [conversationId, organizationId], references: [id, organizationId], onDelete: Cascade)
 
   @@index([organizationId, conversationId, createdAt])
+}
+
+enum DenialCategory {
+  ELIGIBILITY
+  AUTHORIZATION
+  CODING
+  MEDICAL_NECESSITY
+  MISSING_INFO
+  TIMELY_FILING
+  DUPLICATE
+  BUNDLING
+  OTHER
+}
+
+/// The organization's own category and wording for a denial reason code,
+/// replacing MedSync's built-in default for that code.
+model DenialReasonCode {
+  id             String         @id @default(cuid())
+  organizationId String
+  /// Normalized reason code without the group prefix, e.g. "197" or "B7".
+  code           String
+  category       DenialCategory
+  label          String
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  organization   Organization   @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+
+  @@unique([organizationId, code])
 }

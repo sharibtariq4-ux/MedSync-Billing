@@ -4,6 +4,7 @@ import type {
   AppointmentStatus,
   ClaimStatus,
   CodingStatus,
+  DenialCategory,
   PayerType,
   PaymentMethod,
   PaymentStatus,
@@ -197,11 +198,24 @@ export const PAYMENT_METHOD_LABEL: Record<PaymentMethod, string> = {
   OTHER: "Other",
 };
 
+export const DENIAL_CATEGORY: Record<DenialCategory, string> = {
+  ELIGIBILITY: "Eligibility",
+  AUTHORIZATION: "Authorization",
+  CODING: "Coding",
+  MEDICAL_NECESSITY: "Medical necessity",
+  MISSING_INFO: "Missing information",
+  TIMELY_FILING: "Timely filing",
+  DUPLICATE: "Duplicate",
+  BUNDLING: "Bundling",
+  OTHER: "Other",
+};
+
 export const APPEAL_STATUS: Record<AppealStatus, { label: string; tone: StatusTone }> = {
   NOT_STARTED: { label: "Not started", tone: "warning" },
   IN_PROGRESS: { label: "Appeal in progress", tone: "pending" },
   SUBMITTED: { label: "Appeal submitted", tone: "info" },
   WON: { label: "Won", tone: "success" },
+  PARTIALLY_WON: { label: "Partly won", tone: "success" },
   LOST: { label: "Upheld by payer", tone: "danger" },
   WRITTEN_OFF: { label: "Written off", tone: "neutral" },
 };

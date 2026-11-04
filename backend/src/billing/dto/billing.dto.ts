@@ -1,4 +1,4 @@
-import { ClaimStatus, PayerType } from "@prisma/client";
+import { ClaimStatus, DenialCategory, PayerType } from "@prisma/client";
 import { Transform, Type } from "class-transformer";
 import {
   ArrayMaxSize,
@@ -171,11 +171,20 @@ export class ListPaymentsDto {
 
 export class UpdateDenialDto {
   @IsOptional() @IsIn(APPEAL_STATUSES) appealStatus?: (typeof APPEAL_STATUSES)[number];
+  /** A category set by hand; empty string returns to the reason code's category. */
+  @IsOptional() @IsIn(["", ...Object.values(DenialCategory)]) category?: DenialCategory | "";
+  /** Amount recovered by a won or partly won appeal. */
+  @IsOptional() @IsNumber(MONEY) @Min(0) recoveredAmount?: number;
   /** Empty string unassigns. */
   @IsOptional() @IsString() @MaxLength(40) assignedToId?: string;
   /** Empty string clears. */
   @IsOptional() @Matches(/^(\d{4}-\d{2}-\d{2})?$/, DATE_MESSAGE) appealDueOn?: string;
   @IsOptional() @IsString() @MaxLength(2000) notes?: string;
+}
+
+export class DenialReasonCodeDto {
+  @IsIn(Object.values(DenialCategory)) category!: DenialCategory;
+  @IsString() @MinLength(3) @MaxLength(160) label!: string;
 }
 
 export class ListDenialsDto {

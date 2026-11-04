@@ -3,7 +3,9 @@ import { Prisma, UserRole, UserStatus } from "@prisma/client";
 import { AuthenticatedUser } from "../auth/auth.types";
 import { recordAudit } from "../common/audit";
 import { PrismaService } from "../prisma/prisma.service";
-import { amount, money, RESOLVED_APPEAL_STATUSES, type AppealStatus } from "./billing-rules";
+import { amount, money, RECOVERY_APPEAL_STATUSES, RESOLVED_APPEAL_STATUSES, type AppealStatus } from "./billing-rules";
+import { CategoryResolver, DenialInsightsService } from "./denial-insights.service";
+import { DENIAL_CATEGORY_LABELS } from "./denial-reasons";
 import { ListDenialsDto, UpdateDenialDto } from "./dto/billing.dto";
 
 const denialInclude = {
@@ -19,7 +21,10 @@ const denialInclude = {
 /** Denials recorded from payer responses, worked through appeal to a resolution. */
 @Injectable()
 export class DenialService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly insights: DenialInsightsService,
+  ) {}
 
   async list(query: ListDenialsDto, user: AuthenticatedUser) {
     const state = query.state ?? "open";
@@ -41,8 +46,9 @@ export class DenialService {
       _sum: { deniedAmount: true },
     });
 
+    const resolve = await this.insights.resolver(user.organizationId);
     return {
-      denials: denials.map((denial) => this.present(denial)),
+      denials: denials.map((denial) => this.present(denial, resolve)),
       byReason: open
         .map((group) => ({ reasonCode: group.reasonCode, count: group._count._all, amount: amount(money(group._sum.deniedAmount)) }))
         .sort((a, b) => b.count - a.count),
@@ -77,6 +83,11 @@ export class DenialService {
     }
 
     const appealStatus = dto.appealStatus as AppealStatus | undefined;
+    const finalStatus = (appealStatus ?? denial.appealStatus) as AppealStatus;
+    if (dto.recoveredAmount !== undefined) {
+      if (!RECOVERY_APPEAL_STATUSES.includes(finalStatus)) throw new BadRequestException("Record a recovered amount only for a won or partly won appeal.");
+      if (denial.deniedAmount && money(dto.recoveredAmount).gt(money(denial.deniedAmount))) throw new BadRequestException("The recovered amount can't be more than the denied amount.");
+    }
     const resolving = appealStatus ? RESOLVED_APPEAL_STATUSES.includes(appealStatus) : undefined;
     const updated = await this.prisma.denial.update({
       where: { id: denial.id },
@@ -85,6 +96,13 @@ export class DenialService {
         appealStatus,
         appealDueAt: dto.appealDueOn === undefined ? undefined : dto.appealDueOn ? new Date(`${dto.appealDueOn}T00:00:00Z`) : null,
         notes: dto.notes === undefined ? undefined : dto.notes.trim() || null,
+        categoryOverride: dto.category === undefined ? undefined : dto.category || null,
+        recoveredAmount:
+          dto.recoveredAmount !== undefined
+            ? new Prisma.Decimal(dto.recoveredAmount)
+            : appealStatus && !RECOVERY_APPEAL_STATUSES.includes(appealStatus)
+              ? null
+              : undefined,
         ...(appealStatus === "SUBMITTED" && !denial.appealSubmittedAt ? { appealSubmittedAt: new Date() } : {}),
         ...(resolving === true ? { resolvedAt: denial.resolvedAt ?? new Date() } : resolving === false ? { resolvedAt: null } : {}),
       },
@@ -94,11 +112,18 @@ export class DenialService {
       details: { fields: Object.keys(dto), appealStatus: updated.appealStatus },
       ipAddress,
     });
-    return this.present(updated);
+    return this.present(updated, await this.insights.resolver(user.organizationId));
   }
 
-  private present(denial: Prisma.DenialGetPayload<{ include: typeof denialInclude }>) {
+  private present(denial: Prisma.DenialGetPayload<{ include: typeof denialInclude }>, resolve: CategoryResolver) {
+    const category = resolve(denial.reasonCode, denial.categoryOverride);
     return {
+      category: category.category,
+      categoryLabel: DENIAL_CATEGORY_LABELS[category.category],
+      /** MANUAL (set by hand), ORGANIZATION or BUILT_IN (from the reason code), or UNMAPPED. */
+      categorySource: category.source,
+      reasonLabel: category.label,
+      recoveredAmount: denial.recoveredAmount ? amount(money(denial.recoveredAmount)) : null,
       id: denial.id,
       reasonCode: denial.reasonCode,
       groupCode: denial.groupCode,

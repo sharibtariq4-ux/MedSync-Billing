@@ -24,6 +24,7 @@ import {
 } from "../../../lib/api-client";
 import { useAuth } from "../../../lib/auth/AuthProvider";
 import { PAYER_TYPE_LABEL, formatMoney } from "../../../lib/labels";
+import DenialReasonCodesCard from "./DenialReasonCodes";
 
 /** Payers the practice bills and its standard charges (fee schedule). */
 export default function BillingConfigurationPage() {
@@ -33,6 +34,7 @@ export default function BillingConfigurationPage() {
     <div className="space-y-6">
       <PayersCard editable={editable} />
       <FeeScheduleCard editable={editable} />
+      <DenialReasonCodesCard editable={can("denials.manage") || can("organization.manage")} />
     </div>
   );
 }

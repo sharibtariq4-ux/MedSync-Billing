@@ -5,6 +5,7 @@ import { PATIENT_CANCELLATION_NOTICE_HOURS, AppointmentService } from "../appoin
 import { AuthenticatedUser } from "../auth/auth.types";
 import { Permission } from "../auth/permissions";
 import { ClaimService } from "../billing/claim.service";
+import { DenialInsightsService } from "../billing/denial-insights.service";
 import { DenialService } from "../billing/denial.service";
 import { ReceivablesService } from "../billing/receivables.service";
 import { ReportService } from "../billing/report.service";
@@ -129,6 +130,7 @@ export class AiToolsService {
     private readonly codeSets: CodeSetService,
     private readonly claims: ClaimService,
     private readonly denials: DenialService,
+    private readonly denialInsights: DenialInsightsService,
     private readonly receivables: ReceivablesService,
     private readonly reports: ReportService,
     private readonly users: UserService,
@@ -619,6 +621,25 @@ export class AiToolsService {
         properties: { state: { type: "string", enum: ["open", "resolved", "all"], description: "Default open." } },
         required: [],
         run: async (input, { user }) => compact(await this.denials.list({ state: oneOf(input, "state", ["open", "resolved", "all"] as const, "open") }, user), 25),
+      },
+      {
+        name: "get_denial_insights",
+        label: "Analyzing denials",
+        description:
+          "Denial analysis for a period (default: the last 12 months): denial rate of submitted claims, by payer, service code and clinician; denials by category and top reason codes; monthly trend; open dollars at risk; appeal outcomes and amounts recovered; average days to resolve. Rates are fractions with their counts.",
+        roles: [R.BILLING_SPECIALIST, R.ADMIN],
+        permissions: [P.DenialsManage, P.ReportsFinancial],
+        alsoRequires: [P.ClaimsRead],
+        properties: {
+          from: { type: "string", description: "Start date, YYYY-MM-DD." },
+          to: { type: "string", description: "End date, YYYY-MM-DD." },
+        },
+        required: [],
+        run: async (input, { user, today }) => {
+          const to = optionalDate(input, "to") ?? today;
+          const from = optionalDate(input, "from") ?? addDays(to, -365);
+          return compact(await this.denialInsights.insights(from, to, user), 12);
+        },
       },
       {
         name: "get_receivables",

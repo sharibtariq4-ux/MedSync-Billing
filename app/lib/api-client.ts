@@ -1241,8 +1241,16 @@ export const postPayment = (id: string) => apiRequest<Payment>(`${paymentPath(id
 export const reversePayment = (id: string, reason: string) =>
   apiRequest<Payment>(`${paymentPath(id)}/reverse`, { method: "POST", body: JSON.stringify({ reason }) });
 
-export type AppealStatus = "NOT_STARTED" | "IN_PROGRESS" | "SUBMITTED" | "WON" | "LOST" | "WRITTEN_OFF";
+export type AppealStatus = "NOT_STARTED" | "IN_PROGRESS" | "SUBMITTED" | "WON" | "PARTIALLY_WON" | "LOST" | "WRITTEN_OFF";
+export type DenialCategory = "ELIGIBILITY" | "AUTHORIZATION" | "CODING" | "MEDICAL_NECESSITY" | "MISSING_INFO" | "TIMELY_FILING" | "DUPLICATE" | "BUNDLING" | "OTHER";
 export type Denial = ClaimDenial & {
+  category: DenialCategory;
+  categoryLabel: string;
+  /** MANUAL (set by hand), ORGANIZATION or BUILT_IN (from the reason code), or UNMAPPED. */
+  categorySource: "MANUAL" | "ORGANIZATION" | "BUILT_IN" | "UNMAPPED";
+  /** Short description of the reason code (the practice's wording, or MedSync's). */
+  reasonLabel: string | null;
+  recoveredAmount: MoneyString | null;
   notes: string | null;
   appealSubmittedAt: string | null;
   claim: {
@@ -1260,8 +1268,35 @@ export type DenialList = { denials: Denial[]; byReason: Array<{ reasonCode: stri
 export const listDenials = (state: "open" | "resolved" | "all" = "open") => apiRequest<DenialList>(`/denials${queryString({ state })}`);
 export const listDenialAssignees = () =>
   apiRequest<Array<{ id: string; firstName: string | null; lastName: string | null; role: ApiRole }>>("/denials/assignees");
-export const updateDenial = (id: string, input: { appealStatus?: AppealStatus; assignedToId?: string; appealDueOn?: string; notes?: string }) =>
-  apiRequest<Denial>(`/denials/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(input) });
+export const updateDenial = (
+  id: string,
+  input: { appealStatus?: AppealStatus; assignedToId?: string; appealDueOn?: string; notes?: string; category?: DenialCategory | ""; recoveredAmount?: number },
+) => apiRequest<Denial>(`/denials/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(input) });
+
+export type DenialReasonCode = { code: string; category: DenialCategory; label: string; customized: boolean; builtIn: { category: DenialCategory; label: string } | null };
+export const listDenialReasonCodes = () => apiRequest<DenialReasonCode[]>("/denials/reason-codes");
+export const saveDenialReasonCode = (code: string, input: { category: DenialCategory; label: string }) =>
+  apiRequest<DenialReasonCode[]>(`/denials/reason-codes/${encodeURIComponent(code)}`, { method: "PUT", body: JSON.stringify(input) });
+export const resetDenialReasonCode = (code: string) =>
+  apiRequest<DenialReasonCode[]>(`/denials/reason-codes/${encodeURIComponent(code)}`, { method: "DELETE" });
+
+/** Grouped denial rate: claims submitted in the period and how many drew a denial. */
+export type DenialRateRow = { key: string; submitted: number; denied: number; rate: number | null };
+export type DenialInsights = {
+  period: { from: string; to: string };
+  claims: { submitted: number; denied: number; rate: number | null };
+  denials: { count: number; amount: MoneyString };
+  openAtRisk: { count: number; amount: MoneyString; appealsOverdue: number };
+  byCategory: Array<{ category: DenialCategory; label: string; count: number; amount: MoneyString }>;
+  topReasons: Array<{ code: string; label: string | null; category: DenialCategory; categoryLabel: string; count: number; amount: MoneyString }>;
+  byPayer: DenialRateRow[];
+  byServiceCode: DenialRateRow[];
+  byProvider: DenialRateRow[];
+  trend: Array<{ month: string; submitted: number; denied: number; rate: number | null }>;
+  appeals: { decided: number; won: number; partlyWon: number; lost: number; successRate: number | null; recovered: MoneyString; writtenOff: MoneyString };
+  averageDaysToResolve: number | null;
+};
+export const getDenialInsights = (from: string, to: string) => apiRequest<DenialInsights>(`/denials/insights${queryString({ from, to })}`);
 
 export type AgingBucket = { key: "0-30" | "31-60" | "61-90" | "91-120" | "120+"; amount: MoneyString };
 export type Receivables = {

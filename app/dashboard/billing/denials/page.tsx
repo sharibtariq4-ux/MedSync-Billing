@@ -12,9 +12,9 @@ import SegmentedTabs from "../../../components/ui/SegmentedTabs";
 import Spinner from "../../../components/ui/Spinner";
 import StatusBadge from "../../../components/ui/StatusBadge";
 import { fieldControlClass } from "../../../components/ui/TextField";
-import { listDenialAssignees, listDenials, updateDenial, type AppealStatus, type Denial, type DenialList } from "../../../lib/api-client";
+import { listDenialAssignees, listDenials, updateDenial, type AppealStatus, type Denial, type DenialCategory, type DenialList } from "../../../lib/api-client";
 import { useAuth } from "../../../lib/auth/AuthProvider";
-import { APPEAL_STATUS, formatDate, formatMoney, personName } from "../../../lib/labels";
+import { APPEAL_STATUS, DENIAL_CATEGORY, formatDate, formatMoney, personName } from "../../../lib/labels";
 import { todayIn } from "../../../lib/zoned-time";
 import { PageHeader } from "../../components/WorkspacePage";
 
@@ -46,6 +46,7 @@ export default function DenialsPage() {
         eyebrow="Revenue Cycle"
         title="Rejections & Denials"
         description="Denials recorded from payer responses. Assign each one, track the appeal deadline and record the outcome."
+        actions={<Link href="/dashboard/billing/denials/insights" className="text-sm font-semibold text-brand-blue hover:text-teal">Denial insights →</Link>}
       />
       {error && <div className="mb-6"><Alert tone="error">{error}</Alert></div>}
 
@@ -86,6 +87,11 @@ export default function DenialsPage() {
                     <p className="font-semibold text-ink">
                       {denial.groupCode && denial.reasonCode ? `${denial.groupCode}-${denial.reasonCode}` : denial.reasonCode ?? "No code"} · {denial.payerReason}
                     </p>
+                    <p className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-ink-muted">
+                      <StatusBadge tone="pending">{denial.categoryLabel}</StatusBadge>
+                      {denial.reasonLabel && <span>{denial.reasonLabel}</span>}
+                      {denial.categorySource === "MANUAL" && <span>(category set by hand)</span>}
+                    </p>
                     <p className="text-xs text-ink-muted">
                       <Link href={`/dashboard/billing/claims/${denial.claim.id}`} className="font-mono font-semibold text-brand-blue hover:text-teal">{denial.claim.claimNumber}</Link>
                       {" "}· {denial.claim.patient.firstName} {denial.claim.patient.lastName} · {denial.claim.payerName} · service {formatDate(denial.claim.serviceDate)}
@@ -94,6 +100,7 @@ export default function DenialsPage() {
                       Denied {formatDate(denial.createdAt)}{denial.deniedAmount ? ` · ${formatMoney(denial.deniedAmount)}` : ""}
                       {denial.assignedTo ? ` · assigned to ${denial.assignedTo.name}` : " · unassigned"}
                     </p>
+                    {denial.recoveredAmount && <p className="text-xs font-medium text-emerald-700 dark:text-emerald-300">Recovered {formatMoney(denial.recoveredAmount)} on appeal</p>}
                     {denial.notes && <p className="mt-1 text-xs text-ink">{denial.notes}</p>}
                   </div>
                   <div className="flex shrink-0 flex-wrap items-center gap-2">
@@ -136,6 +143,9 @@ function UpdateDenialDialog({ denial, onClose, onSaved }: { denial: Denial; onCl
   const [assignedToId, setAssignedToId] = useState(denial.assignedTo?.id ?? "");
   const [appealDueOn, setAppealDueOn] = useState(denial.appealDueAt?.slice(0, 10) ?? "");
   const [notes, setNotes] = useState(denial.notes ?? "");
+  const [category, setCategory] = useState<DenialCategory | "">(denial.categorySource === "MANUAL" ? denial.category : "");
+  const [recovered, setRecovered] = useState(denial.recoveredAmount ?? "");
+  const recovering = appealStatus === "WON" || appealStatus === "PARTIALLY_WON";
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
 
@@ -151,7 +161,19 @@ function UpdateDenialDialog({ denial, onClose, onSaved }: { denial: Denial; onCl
     setPending(true);
     setError("");
     try {
-      await updateDenial(denial.id, { appealStatus, assignedToId, appealDueOn, notes });
+      if (recovering && recovered !== "" && !/^\d+(\.\d{1,2})?$/.test(recovered)) {
+        setError("Enter the recovered amount in dollars, e.g. 125.00.");
+        setPending(false);
+        return;
+      }
+      await updateDenial(denial.id, {
+        appealStatus,
+        assignedToId,
+        appealDueOn,
+        notes,
+        category,
+        ...(recovering && recovered !== "" ? { recoveredAmount: Number(recovered) } : {}),
+      });
       onSaved();
     } catch (saveError) {
       setError(saveError instanceof Error ? saveError.message : "The denial could not be updated.");
@@ -190,13 +212,26 @@ function UpdateDenialDialog({ denial, onClose, onSaved }: { denial: Denial; onCl
           Appeal due by
           <input type="date" className={`${fieldControlClass} mt-1.5`} value={appealDueOn} onChange={(event) => setAppealDueOn(event.target.value)} />
         </label>
+        <label className="block text-sm font-semibold text-ink">
+          Category
+          <select className={`${fieldControlClass} mt-1.5`} value={category} onChange={(event) => setCategory(event.target.value as DenialCategory | "")}>
+            <option value="">From the reason code{denial.categorySource !== "MANUAL" ? ` (${denial.categoryLabel})` : ""}</option>
+            {(Object.keys(DENIAL_CATEGORY) as DenialCategory[]).map((key) => <option key={key} value={key}>{DENIAL_CATEGORY[key]}</option>)}
+          </select>
+        </label>
+        {recovering && (
+          <label className="block text-sm font-semibold text-ink">
+            Recovered on appeal ($)
+            <input inputMode="decimal" className={`${fieldControlClass} mt-1.5`} value={recovered} placeholder={denial.deniedAmount ?? "0.00"} onChange={(event) => setRecovered(event.target.value)} />
+          </label>
+        )}
         <label className="block text-sm font-semibold text-ink sm:col-span-2">
           Notes
           <textarea rows={3} maxLength={2000} className={`${fieldControlClass} mt-1.5`} value={notes} onChange={(event) => setNotes(event.target.value)} />
         </label>
       </div>
       <p className="mt-3 text-xs text-ink-muted">
-        Won, upheld and written off resolve the denial. If an appeal is paid, post the payment in Payments; that updates the claim.
+        Won, partly won, upheld and written off resolve the denial. Recording the recovered amount here is for reporting; post the actual payment in Payments, which updates the claim.
       </p>
       {error && <p role="alert" className="mt-3 text-sm font-medium text-red-600">{error}</p>}
     </Dialog>

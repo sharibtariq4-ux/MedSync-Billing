@@ -17,6 +17,7 @@ import {
   ZERO,
 } from "./billing-rules";
 import { ClaimReadinessService, readinessSelect } from "./claim-readiness";
+import { DenialInsightsService } from "./denial-insights.service";
 import { claimFinancials, ClaimIssue, scrubClaim, scrubInclude } from "./claim-scrubber";
 import {
   CloseClaimDto,
@@ -60,6 +61,7 @@ export class ClaimService {
     private readonly prisma: PrismaService,
     private readonly notifications: NotificationService,
     private readonly readiness: ClaimReadinessService,
+    private readonly denialInsights: DenialInsightsService,
   ) {}
 
   /* ---------- Charge entry ---------- */
@@ -380,7 +382,15 @@ export class ClaimService {
   private async validateNow(id: string, user: AuthenticatedUser) {
     const claim = await this.prisma.claim.findFirst({ where: { id, organizationId: user.organizationId }, include: scrubInclude });
     if (!claim) throw new NotFoundException("Claim not found.");
-    const issues = scrubClaim(claim, await this.duplicateCount(claim.id, user));
+    const issues = [
+      ...scrubClaim(claim, await this.duplicateCount(claim.id, user)),
+      ...(await this.denialInsights.patternWarnings(user.organizationId, {
+        id: claim.id,
+        payerId: claim.payerId,
+        payerName: claim.payerName,
+        codes: [...new Set(claim.lines.map((line) => line.serviceCode))],
+      })),
+    ];
     const next = issues.some((issue) => issue.level === "error") ? S.VALIDATION_FAILED : S.READY_FOR_REVIEW;
 
     await this.prisma.$transaction(async (tx) => {

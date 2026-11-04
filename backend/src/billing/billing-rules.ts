@@ -43,9 +43,11 @@ export const CLOSABLE_CLAIM_STATUSES: ClaimStatus[] = [
 /** Remittance adjustment group codes (X12 835 CAS). */
 export const ADJUSTMENT_GROUPS = ["CO", "PR", "OA", "PI", "CR"] as const;
 
-export const APPEAL_STATUSES = ["NOT_STARTED", "IN_PROGRESS", "SUBMITTED", "WON", "LOST", "WRITTEN_OFF"] as const;
+export const APPEAL_STATUSES = ["NOT_STARTED", "IN_PROGRESS", "SUBMITTED", "WON", "PARTIALLY_WON", "LOST", "WRITTEN_OFF"] as const;
 export type AppealStatus = (typeof APPEAL_STATUSES)[number];
-export const RESOLVED_APPEAL_STATUSES: AppealStatus[] = ["WON", "LOST", "WRITTEN_OFF"];
+export const RESOLVED_APPEAL_STATUSES: AppealStatus[] = ["WON", "PARTIALLY_WON", "LOST", "WRITTEN_OFF"];
+/** Outcomes that recover money; the recovered amount is recorded with them. */
+export const RECOVERY_APPEAL_STATUSES: AppealStatus[] = ["WON", "PARTIALLY_WON"];
 
 /** A present NPI that passes the check digit (see providers/provider.service). */
 export function isValidNpi(npi: string | null | undefined): boolean {

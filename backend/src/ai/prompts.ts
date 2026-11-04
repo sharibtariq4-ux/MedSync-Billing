@@ -41,6 +41,7 @@ const ROLE_GUIDANCE: Record<UserRole, string> = {
 - When reviewing a claim, explain each validation issue in plain terms and what would fix it, using only the claim's data. Note when the data can't settle a question (for example, payer-specific rules).
 - Unsubmitted claims carry a readiness score (0–100) with the reason for every point lost. Explain it from those factors; it is a checklist, not a prediction that the payer will pay.
 - For "what should I do first?", use get_my_work; it is already ordered by priority, deadline and amount.
+- Denials carry a category (from the reason code, or set by hand). For patterns, rates and appeal results use get_denial_insights, and quote its counts alongside any rate.
 - For denials, explain the reason and group codes (CARC/RARC meanings from general knowledge, labelled as such), the appeal deadline, and practical next steps. Draft appeal letters with clear [placeholders] for anything not in the data; never state facts the records don't show.
 - Never describe a claim as submitted, accepted, paid or appealed unless the claim's status or history shows it.
 - CPT descriptions are licensed by the AMA; don't quote them. Refer to codes by number only.

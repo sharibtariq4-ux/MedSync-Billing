@@ -1,4 +1,4 @@
-import { Body, Controller, ForbiddenException, Get, HttpCode, Param, Patch, Post, Put, Query, Req, UseGuards } from "@nestjs/common";
+import { Body, Controller, Delete, ForbiddenException, Get, HttpCode, Param, Patch, Post, Put, Query, Req, UseGuards } from "@nestjs/common";
 import { Request } from "express";
 import { AccessTokenGuard } from "../auth/access-token.guard";
 import { AuthenticatedUser } from "../auth/auth.types";
@@ -11,6 +11,7 @@ import { ClaimService } from "./claim.service";
 import { DenialService } from "./denial.service";
 import {
   AssignClaimDto,
+  DenialReasonCodeDto,
   CloseClaimDto,
   CreateClaimDto,
   CreatePaymentDto,
@@ -34,6 +35,7 @@ import {
   UpdatePayerDto,
 } from "./dto/billing.dto";
 import { PaymentService } from "./payment.service";
+import { DenialInsightsService } from "./denial-insights.service";
 import { ReceivablesService } from "./receivables.service";
 import { ReportService } from "./report.service";
 import { StatementService } from "./statement.service";
@@ -250,7 +252,34 @@ export class DenialController {
   constructor(
     private readonly denials: DenialService,
     private readonly receivables: ReceivablesService,
+    private readonly insights: DenialInsightsService,
   ) {}
+
+  @Get("denials/insights")
+  @RequirePermissions(Permission.ClaimsRead)
+  denialInsights(@Query() query: ReportPeriodDto, @CurrentUser() user: AuthenticatedUser) {
+    requireAny(user, [Permission.DenialsManage, Permission.ReportsFinancial], "You do not have access to denial analysis.");
+    return this.insights.insights(query.from, query.to, user);
+  }
+
+  @Get("denials/reason-codes")
+  @RequirePermissions(Permission.ClaimsRead)
+  reasonCodes(@CurrentUser() user: AuthenticatedUser) {
+    requireAny(user, [Permission.DenialsManage, Permission.OrganizationManage], "You do not have access to denial reason codes.");
+    return this.insights.reasonCodes(user);
+  }
+
+  @Put("denials/reason-codes/:code")
+  saveReasonCode(@Param("code") code: string, @Body() dto: DenialReasonCodeDto, @CurrentUser() user: AuthenticatedUser, @Req() request: Request) {
+    requireAny(user, [Permission.DenialsManage, Permission.OrganizationManage], "Only billing staff and administrators can change reason codes.");
+    return this.insights.setReasonCode(code, dto, user, request.ip);
+  }
+
+  @Delete("denials/reason-codes/:code")
+  resetReasonCode(@Param("code") code: string, @CurrentUser() user: AuthenticatedUser, @Req() request: Request) {
+    requireAny(user, [Permission.DenialsManage, Permission.OrganizationManage], "Only billing staff and administrators can change reason codes.");
+    return this.insights.resetReasonCode(code, user, request.ip);
+  }
 
   @Get("denials")
   @RequirePermissions(Permission.ClaimsRead)
