@@ -157,6 +157,9 @@ model Organization {
   messageThreads               MessageThread[]
   messages                     Message[]
   denialReasonCodes            DenialReasonCode[]
+  automationSettings           AutomationSetting[]
+  automationRuns               AutomationRun[]
+  automationMarkers            AutomationMarker[]
   aiConversations              AiConversation[]
   aiMessages                   AiMessage[]
 }
@@ -1117,4 +1120,58 @@ model DenialReasonCode {
   organization   Organization   @relation(fields: [organizationId], references: [id], onDelete: Restrict)
 
   @@unique([organizationId, code])
+}
+
+/// Whether a built-in automation is on for an organization. Missing rows use the
+/// automation's default.
+model AutomationSetting {
+  id             String       @id @default(cuid())
+  organizationId String
+  key            String
+  enabled        Boolean
+  updatedAt      DateTime     @updatedAt
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+
+  @@unique([organizationId, key])
+}
+
+/// One run of an automation: scheduled or started by hand.
+model AutomationRun {
+  id             String       @id @default(cuid())
+  organizationId String
+  key            String
+  /// SCHEDULED or MANUAL.
+  trigger        String
+  /// RUNNING, SUCCESS or FAILED.
+  status         String
+  itemsAffected  Int          @default(0)
+  summary        String?
+  error          String?
+  triggeredById  String?
+  startedAt      DateTime     @default(now())
+  finishedAt     DateTime?
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+
+  @@index([organizationId, key, startedAt])
+}
+
+/// Records that an automation already acted on something (e.g. a reminder for a
+/// claim at the 14-day mark), so it never repeats.
+model AutomationMarker {
+  id             String       @id @default(cuid())
+  organizationId String
+  key            String
+  entityId       String
+  marker         String
+  createdAt      DateTime     @default(now())
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+
+  @@unique([organizationId, key, entityId, marker])
+}
+
+/// A short lease so only one API instance runs scheduled work at a time.
+model JobLease {
+  key         String   @id
+  holder      String
+  lockedUntil DateTime
 }

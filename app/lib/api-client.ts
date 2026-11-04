@@ -1854,3 +1854,34 @@ export type WorkList = {
 };
 
 export const getMyWork = () => apiRequest<WorkList>("/work");
+
+/* ---------- Automations ---------- */
+
+export type AutomationRun = {
+  id: string;
+  key: string;
+  trigger: "SCHEDULED" | "MANUAL";
+  status: "RUNNING" | "SUCCESS" | "FAILED";
+  itemsAffected: number;
+  summary: string | null;
+  error: string | null;
+  startedAt: string;
+  finishedAt: string | null;
+};
+
+export type Automation = {
+  key: string;
+  name: string;
+  description: string;
+  effect: string;
+  schedule: string;
+  enabled: boolean;
+  defaultEnabled: boolean;
+  lastRun: AutomationRun | null;
+};
+
+export const listAutomations = () => apiRequest<Automation[]>("/automations");
+export const listAutomationRuns = (key?: string) => apiRequest<AutomationRun[]>(`/automations/runs${queryString({ key })}`);
+export const setAutomationEnabled = (key: string, enabled: boolean) =>
+  apiRequest<Automation>(`/automations/${encodeURIComponent(key)}`, { method: "PATCH", body: JSON.stringify({ enabled }) });
+export const runAutomation = (key: string) => apiRequest<AutomationRun>(`/automations/${encodeURIComponent(key)}/run`, { method: "POST" });

@@ -30,6 +30,8 @@ import {
 
 const S = ClaimStatus;
 type Tx = Prisma.TransactionClient;
+/** Who a change is recorded against: a signed-in user, or an automation (id null). */
+type Actor = { organizationId: string; id: string | null };
 
 const allocationInclude = {
   include: { payment: { select: { id: true, reference: true, source: true, status: true, paymentDate: true, payerName: true } } },
@@ -378,8 +380,27 @@ export class ClaimService {
     return this.get(claim.id, user);
   }
 
+  /**
+   * Nightly re-check: re-runs the claim checks on every claim that hasn't been
+   * submitted, so time-based problems (filing deadlines, coverage dates, new
+   * denial patterns) surface without anyone opening the claim.
+   */
+  async recheckOpenClaims(organizationId: string) {
+    const claims = await this.prisma.claim.findMany({
+      where: { organizationId, status: { in: EDITABLE_CLAIM_STATUSES } },
+      select: { id: true, status: true },
+    });
+    let changed = 0;
+    for (const claim of claims) {
+      await this.validateNow(claim.id, { organizationId, id: null });
+      const after = await this.prisma.claim.findUnique({ where: { id: claim.id }, select: { status: true } });
+      if (after && after.status !== claim.status) changed += 1;
+    }
+    return { checked: claims.length, changed };
+  }
+
   /** Runs the scrubber, stores the result, and moves an editable claim to review or back to fixing. */
-  private async validateNow(id: string, user: AuthenticatedUser) {
+  private async validateNow(id: string, user: Actor) {
     const claim = await this.prisma.claim.findFirst({ where: { id, organizationId: user.organizationId }, include: scrubInclude });
     if (!claim) throw new NotFoundException("Claim not found.");
     const issues = [
@@ -412,7 +433,7 @@ export class ClaimService {
     return issues;
   }
 
-  private async duplicateCount(claimId: string, user: AuthenticatedUser) {
+  private async duplicateCount(claimId: string, user: Actor) {
     const claim = await this.prisma.claim.findFirst({
       where: { id: claimId, organizationId: user.organizationId },
       select: { patientId: true, serviceDate: true, lines: { select: { serviceCode: true } } },
@@ -587,7 +608,7 @@ export class ClaimService {
 
   private event(
     tx: Tx,
-    user: AuthenticatedUser,
+    user: Actor,
     claimId: string,
     from: ClaimStatus | null,
     to: ClaimStatus,
@@ -603,7 +624,7 @@ export class ClaimService {
         toStatus: to,
         source,
         externalReference: externalReference || null,
-        details: JSON.parse(JSON.stringify({ ...details, by: user.id })) as Prisma.InputJsonValue,
+        details: JSON.parse(JSON.stringify(user.id ? { ...details, by: user.id } : { ...details, automated: true })) as Prisma.InputJsonValue,
       },
     });
   }

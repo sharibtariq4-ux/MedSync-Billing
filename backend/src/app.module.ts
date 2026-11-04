@@ -4,6 +4,7 @@ import { APP_GUARD } from "@nestjs/core";
 import { ThrottlerGuard, ThrottlerModule } from "@nestjs/throttler";
 import { AiModule } from "./ai/ai.module";
 import { WorkModule } from "./work/work.module";
+import { AutomationModule } from "./automation/automation.module";
 import { AppointmentModule } from "./appointments/appointment.module";
 import { AuditModule } from "./audit/audit.controller";
 import { AuthModule } from "./auth/auth.module";
@@ -53,6 +54,7 @@ import { UserModule } from "./users/user.module";
     SearchModule,
     AiModule,
     WorkModule,
+    AutomationModule,
   ],
   controllers: [HealthController],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],

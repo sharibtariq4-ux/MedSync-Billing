@@ -44,6 +44,14 @@ async function bootstrap() {
   app.enableShutdownHooks();
 
   await app.listen(config.get<number>("PORT", 4000), config.get<string>("HOST", "127.0.0.1"));
+
+  // The Next.js proxy reuses keep-alive connections. Node closes idle ones after
+  // 5 seconds by default; if that happens just as the proxy reuses one, the
+  // request fails with ECONNRESET (a random 500 in the browser). Keep idle
+  // connections open longer than the proxy does.
+  const server = app.getHttpServer() as import("node:http").Server;
+  server.keepAliveTimeout = 65_000;
+  server.headersTimeout = 66_000;
 }
 
 void bootstrap();
