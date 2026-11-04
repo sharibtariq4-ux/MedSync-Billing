@@ -20,6 +20,7 @@ import {
   type OrgUser,
   type Provider,
 } from "../../../lib/api-client";
+import { copyText } from "../../../lib/clipboard";
 import { formatDate, formatDateTime, personName } from "../../../lib/labels";
 import { ROLE_LABELS, type ApiRole } from "../../../lib/roles";
 import AdminSectionPage from "../AdminSectionPage";
@@ -391,7 +392,7 @@ function LinkDialog({ email, url, onClose }: { email: string; url: string; onClo
           variant="secondary"
           icon={copied ? <Check className="size-4" aria-hidden="true" /> : <Copy className="size-4" aria-hidden="true" />}
           onClick={() => {
-            void navigator.clipboard.writeText(url).then(() => setCopied(true)).catch(() => setCopied(false));
+            void copyText(url).then(setCopied);
           }}
         >
           {copied ? "Copied" : "Copy"}

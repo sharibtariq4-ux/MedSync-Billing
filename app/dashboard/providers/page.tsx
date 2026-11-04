@@ -233,6 +233,20 @@ function ProviderCard({
               value={provider.user?.id ?? ""}
               onChange={(event) => {
                 const userId = event.target.value || null;
+                // Moving the link cuts the current doctor off from this schedule, their notes and their documentation queue.
+                if (provider.user && provider.user.id !== userId) {
+                  const next = doctors.find((doctor) => doctor.id === userId);
+                  const confirmed = window.confirm(
+                    `${personName(provider.user)} (${provider.user.email}) will no longer be linked to ${provider.fullName}. ` +
+                      `They'll lose access to this schedule, their visit notes and their documentation queue` +
+                      (next ? `, and ${personName(next)} will get them instead.` : ".") +
+                      "\n\nContinue?",
+                  );
+                  if (!confirmed) {
+                    event.target.value = provider.user.id;
+                    return;
+                  }
+                }
                 void run("link", () => linkProviderUser(provider.id, userId), userId ? `${provider.fullName} linked to a doctor account.` : `${provider.fullName} unlinked.`);
               }}
             >

@@ -16,7 +16,17 @@ async function bootstrap() {
   // The Next.js app forwards /api/v1 to this server; trust its X-Forwarded-For
   // only from loopback so client IPs used for rate limiting and audit are correct.
   app.set("trust proxy", config.get<string>("TRUST_PROXY", "loopback"));
-  app.use(helmet());
+  // HSTS and upgrade-insecure-requests only make sense when the site is served over
+  // HTTPS. On a plain-http development server they can make browsers insist on
+  // https://localhost ("can't provide a secure connection"), so they are
+  // production-only.
+  const production = config.get<string>("NODE_ENV") === "production";
+  app.use(
+    helmet({
+      strictTransportSecurity: production,
+      contentSecurityPolicy: { directives: { upgradeInsecureRequests: production ? [] : null } },
+    }),
+  );
   app.setGlobalPrefix("api/v1");
   app.enableCors({
     origin: config.get<string>("FRONTEND_ORIGIN", "http://localhost:3000"),

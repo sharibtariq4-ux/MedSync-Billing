@@ -10,6 +10,7 @@ import Spinner from "../../../components/ui/Spinner";
 import StatusBadge from "../../../components/ui/StatusBadge";
 import { fieldControlClass } from "../../../components/ui/TextField";
 import { createInvitation, listAppointments, type Appointment } from "../../../lib/api-client";
+import { copyText } from "../../../lib/clipboard";
 import { useAuth } from "../../../lib/auth/AuthProvider";
 import { APPOINTMENT_STATUS, VISIT_TYPE_LABEL } from "../../../lib/labels";
 import { formatDateTimeIn } from "../../../lib/zoned-time";
@@ -140,7 +141,7 @@ export function InviteToPortalButton({
             <div className="flex gap-2">
               <input readOnly aria-label="Invitation link" className={`${fieldControlClass} font-mono text-xs`} value={url} onFocus={(e) => e.target.select()} />
               <Button variant="secondary" icon={copied ? <Check className="size-4" aria-hidden="true" /> : <Copy className="size-4" aria-hidden="true" />}
-                onClick={() => void navigator.clipboard.writeText(url).then(() => setCopied(true)).catch(() => setCopied(false))}>
+                onClick={() => void copyText(url).then(setCopied)}>
                 {copied ? "Copied" : "Copy"}
               </Button>
             </div>
