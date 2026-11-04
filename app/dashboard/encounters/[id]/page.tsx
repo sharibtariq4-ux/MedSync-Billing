@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import AskMedBot from "../../../components/ai/AskMedBot";
 import { useParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { AlertTriangle, CheckCircle2, CircleAlert } from "lucide-react";
@@ -101,6 +102,13 @@ function EncounterView({ encounter, onChange }: { encounter: Encounter; onChange
         }
         actions={
           <div className="flex flex-wrap items-center gap-2">
+            <AskMedBot
+              question={
+                isDoctor
+                  ? `Check the codes on visit note ${encounter.id} against what the note documents, and suggest anything missing or more specific.`
+                  : `Review the coding on visit note ${encounter.id}: do the diagnosis and procedure codes fit the documentation?`
+              }
+            />
             <StatusBadge tone={status.tone}>{status.label}</StatusBadge>
             {encounter.codingStatus !== "NOT_READY" && <StatusBadge tone={coding.tone}>{coding.label}</StatusBadge>}
           </div>

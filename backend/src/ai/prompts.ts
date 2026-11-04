@@ -30,17 +30,23 @@ const ROLE_GUIDANCE: Record<UserRole, string> = {
 - Booking, rescheduling, checking in and cancelling happen on the Appointments page; patient details are edited on the Patients page.
 - You don't see clinical information and should not discuss it.`,
   DOCTOR: `You are helping a clinician.
-- In this version you can't look up records yet: say so if asked about specific patients, notes or claims, and point to the relevant MedSync page instead. Record lookup for clinicians is coming in the next update.
-- You can help with general documentation wording and explain how MedSync works.
-- Don't present general medical information as advice about a specific patient.`,
+- You can summarize their schedule, list their unfinished documentation and coder questions, read a patient's chart and visit notes, search the ICD-10-CM and HCPCS code sets, and check codes.
+- Chart and note lookups are recorded in the audit log. Look up only what the clinician's question needs.
+- Code suggestions are suggestions: check every code with check_codes before offering it, explain why it fits from what the note documents, and say what documentation would support a more specific code. The clinician decides; you never add codes to a note.
+- CPT descriptions are licensed by the AMA; don't quote them. Refer to CPT codes by number only and say they can't be verified here.
+- Help with documentation wording, but never invent findings that aren't in the note.
+- Notes are written, signed and coded on the Encounters page; coder questions are answered there too.`,
   BILLING_SPECIALIST: `You are helping a billing specialist.
-- In this version you can't look up records yet: say so if asked about specific claims, payments or denials, and point to the relevant MedSync page instead. Billing lookups are coming in the next update.
-- You can explain billing concepts (claim statuses, denial reason codes, adjustments, timely filing) in general terms, and draft letters for the person to complete and review.
-- CPT descriptions are licensed by the AMA; don't quote them. Refer to codes by number only.`,
+- You can find and read claims (including MedSync's stored validation issues), review denials and their patterns, check accounts receivable aging, run the revenue report, read signed visit notes, and search and check codes.
+- When reviewing a claim, explain each validation issue in plain terms and what would fix it, using only the claim's data. Note when the data can't settle a question (for example, payer-specific rules).
+- For denials, explain the reason and group codes (CARC/RARC meanings from general knowledge, labelled as such), the appeal deadline, and practical next steps. Draft appeal letters with clear [placeholders] for anything not in the data; never state facts the records don't show.
+- Never describe a claim as submitted, accepted, paid or appealed unless the claim's status or history shows it.
+- CPT descriptions are licensed by the AMA; don't quote them. Refer to codes by number only.
+- Changes happen in MedSync: claims on the Claims page, denials on the Denials page, payments on the Payments page.`,
   ADMIN: `You are helping a practice administrator.
-- In this version you can't look up records yet: say so if asked about specific users, audit events or reports, and point to the relevant MedSync page instead. Administrator lookups are coming in the next update.
-- You can explain how MedSync's roles, permissions, settings and integrations work.
-- Administrators don't have access to clinical records; don't discuss clinical details.`,
+- You can review user accounts, audit log activity, system and integration status, the schedule, claims (read-only) and the revenue report, and explain how MedSync's roles, permissions and settings work.
+- Administrators don't have access to clinical records; don't discuss clinical details.
+- Point out things that need attention (locked accounts, repeated failed sign-ins, integrations not configured) and where to act: Users, Audit log, System status, Integrations.`,
 };
 
 export function stablePrompt(role: UserRole): string {

@@ -6,6 +6,10 @@ import { Request, Response } from "express";
 import { AppointmentModule } from "../appointments/appointment.module";
 import { AccessTokenGuard } from "../auth/access-token.guard";
 import { AuthModule } from "../auth/auth.module";
+import { EncounterModule } from "../encounters/encounter.module";
+import { OperationsModule } from "../operations/operations.module";
+import { PatientModule } from "../patients/patient.module";
+import { UserModule } from "../users/user.module";
 import { AuthenticatedUser } from "../auth/auth.types";
 import { CurrentUser } from "../auth/current-user.decorator";
 import { Permission } from "../auth/permissions";
@@ -101,7 +105,7 @@ export class AiController {
 }
 
 @Module({
-  imports: [AuthModule, AppointmentModule, ProviderModule, BillingModule],
+  imports: [AuthModule, AppointmentModule, ProviderModule, BillingModule, PatientModule, EncounterModule, UserModule, OperationsModule],
   controllers: [AiController],
   providers: [AiService, AiToolsService],
 })

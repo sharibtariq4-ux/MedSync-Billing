@@ -7,5 +7,7 @@ import { PatientService } from "./patient.service";
   imports: [AuthModule],
   controllers: [PatientController],
   providers: [PatientService],
+  // Read by MedBot tools (Stage 5), which call it with the signed-in user.
+  exports: [PatientService],
 })
 export class PatientModule {}

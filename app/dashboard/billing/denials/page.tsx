@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import AskMedBot from "../../../components/ai/AskMedBot";
 import { useEffect, useState } from "react";
 import Alert from "../../../components/ui/Alert";
 import Button from "../../../components/ui/Button";
@@ -96,6 +97,10 @@ export default function DenialsPage() {
                     {denial.notes && <p className="mt-1 text-xs text-ink">{denial.notes}</p>}
                   </div>
                   <div className="flex shrink-0 flex-wrap items-center gap-2">
+                    <AskMedBot
+                      label="Ask MedBot"
+                      question={`Explain the denial on claim ${denial.claim.claimNumber} (${denial.groupCode && denial.reasonCode ? `${denial.groupCode}-${denial.reasonCode}` : denial.reasonCode ?? "no code"}), the appeal deadline, and next steps. Draft an appeal letter if one makes sense.`}
+                    />
                     {overdue ? (
                       <StatusBadge tone="danger">Appeal overdue</StatusBadge>
                     ) : denial.appealDueAt && !denial.resolvedAt ? (

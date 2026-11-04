@@ -28,9 +28,9 @@ import { PageHeader } from "../components/WorkspacePage";
 const SUGGESTIONS: Record<WorkspaceRole, string[]> = {
   patient: ["When is my next appointment?", "What do I owe, and why?", "What did my doctor write after my last visit?", "Find an open appointment next week"],
   receptionist: ["Who is on today's schedule?", "Who hasn't checked in yet today?", "Find open times tomorrow", "Draft a reminder for tomorrow's patients"],
-  doctor: ["How do I sign a visit note in MedSync?", "Help me word patient-friendly follow-up instructions", "What happens after I sign a note?"],
-  billing: ["Explain denial reason code CO-197", "Draft an appeal letter template for a medical-necessity denial", "What's the difference between an adjustment and a write-off?"],
-  admin: ["Explain what each role can access", "How do I invite a new staff member?", "What does the audit log record?"],
+  doctor: ["What's on my schedule today?", "Which of my notes still need signing?", "Do I have open questions from coders?", "Find ICD-10-CM codes for type 2 diabetes with neuropathy"],
+  billing: ["Which claims are failing validation, and why?", "Summarize our open denials by reason", "Which payers owe us the most, and how old is it?", "Draft an appeal letter for a medical-necessity denial"],
+  admin: ["Are any accounts locked or never signed in?", "Any unusual sign-in activity this week?", "Is everything healthy in system status?", "Summarize revenue for last month"],
 };
 
 type ChatEntry = {
@@ -78,6 +78,13 @@ export default function AiChatPage() {
   useEffect(() => {
     getAiStatus().then(setStatus).catch((loadError: unknown) => setError(loadError instanceof Error ? loadError.message : "MedBot's status could not be loaded."));
     refreshConversations();
+    // "Ask MedBot" links elsewhere in MedSync open this page with a question ready to review and send.
+    const ask = new URLSearchParams(window.location.search).get("ask");
+    if (ask) {
+      setDraft(ask.slice(0, 4000));
+      window.history.replaceState(null, "", window.location.pathname);
+      inputRef.current?.focus();
+    }
     return () => abortRef.current?.abort();
   }, [refreshConversations]);
 

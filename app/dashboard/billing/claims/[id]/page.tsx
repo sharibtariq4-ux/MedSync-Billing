@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import AskMedBot from "../../../../components/ai/AskMedBot";
 import { useParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { AlertTriangle, CheckCircle2, CircleAlert } from "lucide-react";
@@ -69,7 +70,12 @@ function ClaimView({ claim, onChange }: { claim: Claim; onChange: (claim: Claim)
         eyebrow={`Claim ${claim.claimNumber}`}
         title={`${claim.patient.firstName} ${claim.patient.lastName}`}
         description={`${claim.payerName}${claim.policy?.memberId ? ` · member ${claim.policy.memberId}` : ""} · service ${formatDate(claim.serviceDate)} · ${claim.provider.fullName}`}
-        actions={<StatusBadge tone={status.tone}>{status.label}</StatusBadge>}
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <AskMedBot question={`Review claim ${claim.claimNumber}: explain its validation issues and status, and what to do next.`} />
+            <StatusBadge tone={status.tone}>{status.label}</StatusBadge>
+          </div>
+        }
       />
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">

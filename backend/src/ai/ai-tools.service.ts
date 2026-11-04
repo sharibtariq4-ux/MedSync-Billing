@@ -1,13 +1,24 @@
-import { BadRequestException, Injectable } from "@nestjs/common";
-import { AppointmentStatus, Prisma, UserRole } from "@prisma/client";
+import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
+import { AppointmentStatus, ClaimStatus, Prisma, UserRole, UserStatus } from "@prisma/client";
 import type Anthropic from "@anthropic-ai/sdk";
 import { PATIENT_CANCELLATION_NOTICE_HOURS, AppointmentService } from "../appointments/appointment.service";
 import { AuthenticatedUser } from "../auth/auth.types";
 import { Permission } from "../auth/permissions";
+import { ClaimService } from "../billing/claim.service";
+import { DenialService } from "../billing/denial.service";
+import { ReceivablesService } from "../billing/receivables.service";
+import { ReportService } from "../billing/report.service";
 import { StatementService } from "../billing/statement.service";
+import { recordAudit } from "../common/audit";
 import { addDays, zonedDayRange, zonedParts } from "../common/zoned-time";
+import { CodeSetService } from "../encounters/code-set.service";
+import { isCptFormat, isHcpcsFormat, isIcd10cmFormat, normalizeCode } from "../encounters/code-format";
+import { EncounterService } from "../encounters/encounter.service";
+import { PlatformService } from "../operations/platform.service";
+import { PatientService } from "../patients/patient.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { ProviderService } from "../providers/provider.service";
+import { UserService } from "../users/user.service";
 
 type Input = Record<string, unknown>;
 type ToolContext = { user: AuthenticatedUser; timeZone: string; today: string };
@@ -25,6 +36,8 @@ type AiTool = {
   roles: UserRole[];
   /** The user needs at least one of these. */
   permissions: Permission[];
+  /** …and all of these, matching the permissions the equivalent page requires. */
+  alsoRequires?: Permission[];
   properties: Record<string, unknown>;
   required: string[];
   run: (input: Input, context: ToolContext) => Promise<unknown>;
@@ -76,6 +89,27 @@ function truncate(value: string | null | undefined, max: number): string | null 
   return value.length > max ? `${value.slice(0, max)}…` : value;
 }
 
+/** Keeps long lists and notes from flooding the conversation: arrays capped, long text clipped. */
+function compact(value: unknown, maxItems = 15, maxText = 1200): unknown {
+  if (Array.isArray(value)) {
+    const items = value.slice(0, maxItems).map((item) => compact(item, maxItems, maxText));
+    return value.length > maxItems ? [...items, `…and ${value.length - maxItems} more`] : items;
+  }
+  if (value instanceof Date) return value.toISOString();
+  if (value && typeof value === "object") {
+    return Object.fromEntries(Object.entries(value).filter(([, item]) => item !== undefined).map(([key, item]) => [key, compact(item, maxItems, maxText)]));
+  }
+  if (typeof value === "string" && value.length > maxText) return `${value.slice(0, maxText)}…`;
+  return value;
+}
+
+function boundedInt(input: Input, key: string, min: number, max: number, fallback: number): number {
+  const value = input[key];
+  if (value === undefined || value === null) return fallback;
+  if (typeof value !== "number" || !Number.isInteger(value) || value < min || value > max) throw new BadRequestException(`"${key}" must be a whole number from ${min} to ${max}.`);
+  return value;
+}
+
 const ACTIVE: AppointmentStatus[] = [AppointmentStatus.SCHEDULED, AppointmentStatus.CONFIRMED, AppointmentStatus.CHECKED_IN, AppointmentStatus.IN_PROGRESS];
 const P = Permission;
 const R = UserRole;
@@ -89,13 +123,27 @@ export class AiToolsService {
     private readonly appointments: AppointmentService,
     private readonly providers: ProviderService,
     private readonly statements: StatementService,
+    private readonly patients: PatientService,
+    private readonly encounters: EncounterService,
+    private readonly codeSets: CodeSetService,
+    private readonly claims: ClaimService,
+    private readonly denials: DenialService,
+    private readonly receivables: ReceivablesService,
+    private readonly reports: ReportService,
+    private readonly users: UserService,
+    private readonly platform: PlatformService,
   ) {
-    this.tools = [...this.patientTools(), ...this.frontDeskTools()];
+    this.tools = [...this.patientTools(), ...this.frontDeskTools(), ...this.clinicianTools(), ...this.codingTools(), ...this.billingTools(), ...this.adminTools()];
   }
 
   /** Tools this user may use, in a fixed order (keeps the prompt cache stable). */
   forUser(user: AuthenticatedUser): AiTool[] {
-    return this.tools.filter((tool) => tool.roles.includes(user.role) && tool.permissions.some((permission) => user.permissions.includes(permission)));
+    return this.tools.filter(
+      (tool) =>
+        tool.roles.includes(user.role) &&
+        tool.permissions.some((permission) => user.permissions.includes(permission)) &&
+        (tool.alsoRequires ?? []).every((permission) => user.permissions.includes(permission)),
+    );
   }
 
   definitions(user: AuthenticatedUser): Anthropic.Tool[] {
@@ -208,7 +256,7 @@ export class AiToolsService {
         name: "get_practice_contact",
         label: "Looking up the practice's contact details",
         description: "The practice's name, phone, email, address and time zone. Use when the user needs to contact or visit the practice.",
-        roles: [R.PATIENT, R.RECEPTIONIST],
+        roles: [R.PATIENT, R.RECEPTIONIST, R.ADMIN],
         permissions: [P.SelfPortal, P.AppointmentsRead],
         properties: {},
         required: [],
@@ -222,7 +270,7 @@ export class AiToolsService {
         name: "list_clinicians",
         label: "Checking which clinicians are booking",
         description: "Clinicians currently accepting appointments: id, name, specialty, usual visit length and location. Use the id with find_open_slots.",
-        roles: [R.PATIENT, R.RECEPTIONIST],
+        roles: [R.PATIENT, R.RECEPTIONIST, R.DOCTOR, R.ADMIN],
         permissions: [P.SelfPortal, P.AppointmentsRead],
         properties: {},
         required: [],
@@ -233,7 +281,7 @@ export class AiToolsService {
         label: "Finding open appointment times",
         description:
           "Open appointment times on one date, for one clinician or every clinician accepting appointments. Times are in the practice's time zone. This only reads availability; it does not book.",
-        roles: [R.PATIENT, R.RECEPTIONIST],
+        roles: [R.PATIENT, R.RECEPTIONIST, R.DOCTOR, R.ADMIN],
         permissions: [P.SelfPortal, P.AppointmentsRead],
         properties: {
           date: { type: "string", description: "Local date, YYYY-MM-DD. Defaults to today." },
@@ -275,7 +323,7 @@ export class AiToolsService {
         label: "Reading the schedule",
         description:
           "Appointments on one date in the practice's time zone, with patient name, clinician, visit type, status and check-in time, plus counts by status. Optionally for one clinician.",
-        roles: [R.RECEPTIONIST],
+        roles: [R.RECEPTIONIST, R.DOCTOR, R.ADMIN],
         permissions: [P.AppointmentsRead],
         properties: {
           date: { type: "string", description: "Local date, YYYY-MM-DD. Defaults to today." },
@@ -312,7 +360,7 @@ export class AiToolsService {
         label: "Searching patients",
         description:
           "Find patients by name, phone number or date of birth (YYYY-MM-DD). Returns contact details, portal-account status, primary insurance with its eligibility status, and the next upcoming appointment. No clinical information.",
-        roles: [R.RECEPTIONIST],
+        roles: [R.RECEPTIONIST, R.DOCTOR, R.BILLING_SPECIALIST, R.ADMIN],
         permissions: [P.PatientsRead],
         properties: { query: { type: "string", description: "A name, phone number or date of birth." } },
         required: ["query"],
@@ -364,6 +412,323 @@ export class AiToolsService {
             note: patients.length === 10 ? "Showing the first 10 matches; ask for a more specific search." : undefined,
           };
         },
+      },
+    ];
+  }
+
+  /* ---------- Clinicians ---------- */
+
+  private clinicianTools(): AiTool[] {
+    return [
+      {
+        name: "get_my_documentation_tasks",
+        label: "Checking your documentation tasks",
+        description:
+          "The signed-in clinician's unfinished documentation: recent visits with no note, draft notes not yet signed (flagged late after 72 hours), and coder questions waiting for their answer.",
+        roles: [R.DOCTOR],
+        permissions: [P.EncountersWrite],
+        properties: {},
+        required: [],
+        run: async (_input, { user, timeZone }) => {
+          const tasks = await this.encounters.attention(user);
+          return {
+            visitsWithoutNotes: tasks.undocumentedVisits.map((visit) => ({ appointmentId: visit.id, when: localTime(visit.startsAt, timeZone), patient: `${visit.patient.firstName} ${visit.patient.lastName}`, visitType: visit.visitType })),
+            unsignedDrafts: tasks.drafts.map((draft) => ({ encounterId: draft.id, when: localTime(draft.serviceAt, timeZone), patient: `${draft.patient.firstName} ${draft.patient.lastName}`, reasonForVisit: draft.chiefComplaint, late: draft.late })),
+            openCoderQuestions: tasks.openQueries.map((query) => ({
+              encounterId: query.encounter.id,
+              patient: `${query.encounter.patient.firstName} ${query.encounter.patient.lastName}`,
+              question: truncate(query.question, 500),
+              askedBy: [query.askedBy?.firstName, query.askedBy?.lastName].filter(Boolean).join(" ") || null,
+              askedAt: localTime(query.createdAt, timeZone),
+            })),
+          };
+        },
+      },
+      {
+        name: "get_patient_chart",
+        label: "Reading the patient's chart",
+        description:
+          "One patient's chart summary for a clinician: demographics, primary insurance, medical history, allergies, medications, and their five most recent visit notes (ids, dates, status). Use find_patient first to get the patientId. Each use is recorded in the audit log.",
+        roles: [R.DOCTOR],
+        permissions: [P.ClinicalRead],
+        properties: { patientId: { type: "string", description: "Patient id from find_patient." } },
+        required: ["patientId"],
+        run: async (input, { user, timeZone }) => {
+          const patientId = requiredString(input, "patientId", 40);
+          const patient = await this.patients.getById(patientId, user);
+          const visits = await this.encounters.list({ patientId, limit: 5 }, user);
+          // Clinical record access is audited, as when the chart is opened in the app.
+          await recordAudit(this.prisma, user, "PATIENT_CHART_VIEWED", "Patient", patientId, { details: { via: "MedBot" } });
+          return compact({
+            ...patient,
+            recentVisits: visits.map((visit) => ({
+              encounterId: visit.id,
+              when: localTime(visit.serviceAt, timeZone),
+              clinician: visit.provider.fullName,
+              status: visit.status,
+              codingStatus: visit.codingStatus,
+              reasonForVisit: visit.chiefComplaint,
+            })),
+          });
+        },
+      },
+      {
+        name: "get_visit_note",
+        label: "Reading the visit note",
+        description:
+          "One visit note (encounter): reason for visit, note, assessment, plan, diagnosis and procedure codes, and coding status. Billing staff see signed notes only. Each use is recorded in the audit log.",
+        roles: [R.DOCTOR, R.BILLING_SPECIALIST],
+        permissions: [P.EncountersRead],
+        properties: { encounterId: { type: "string", description: "Encounter id." } },
+        required: ["encounterId"],
+        run: async (input, { user }) => {
+          // EncounterService.get records ENCOUNTER_VIEWED itself.
+          const encounter = await this.encounters.get(requiredString(input, "encounterId", 40), user);
+          return compact(encounter, 15, 3000);
+        },
+      },
+    ];
+  }
+
+  /* ---------- Code sets (clinicians and coders) ---------- */
+
+  private codingTools(): AiTool[] {
+    return [
+      {
+        name: "search_codes",
+        label: "Searching the code sets",
+        description:
+          "Search the loaded CMS code sets (ICD-10-CM diagnoses or HCPCS Level II) by words or code prefix. Returns code, description, billable and terminated flags. CPT is licensed by the AMA and is not searchable here.",
+        roles: [R.DOCTOR, R.BILLING_SPECIALIST],
+        permissions: [P.CodingRead],
+        properties: {
+          system: { type: "string", enum: ["ICD10CM", "HCPCS"], description: "Which code set." },
+          query: { type: "string", description: 'Words ("type 2 diabetes") or a code prefix ("E11").' },
+        },
+        required: ["system", "query"],
+        run: async (input) => {
+          const system = oneOf(input, "system", ["ICD10CM", "HCPCS"] as const, "ICD10CM");
+          const query = requiredString(input, "query", 80);
+          const [matches, loaded] = await Promise.all([this.codeSets.search(system, query, 15), this.codeSets.status()]);
+          return { codeSetVersions: loaded, matches: matches.map(({ display, description, billable, terminated }) => ({ code: display, description, billable, terminated })) };
+        },
+      },
+      {
+        name: "check_codes",
+        label: "Checking the codes",
+        description:
+          "Check up to 20 codes. ICD-10-CM and HCPCS codes are checked against the loaded CMS code sets (exists, billable, terminated); CPT codes can only be checked for format because the code set is AMA-licensed. Always run this before suggesting codes.",
+        roles: [R.DOCTOR, R.BILLING_SPECIALIST],
+        permissions: [P.CodingRead],
+        properties: { codes: { type: "array", items: { type: "string" }, description: 'Codes like "E11.9", "J1100" or "99213".' } },
+        required: ["codes"],
+        run: async (input) => {
+          const raw = input.codes;
+          if (!Array.isArray(raw) || raw.length === 0 || raw.length > 20 || raw.some((code) => typeof code !== "string" || code.length > 12)) {
+            throw new BadRequestException('"codes" must be a list of 1 to 20 codes.');
+          }
+          const codes = [...new Set((raw as string[]).map(normalizeCode))];
+          const [icd, hcpcs] = await Promise.all([
+            this.codeSets.lookup("ICD10CM", codes.filter(isIcd10cmFormat)),
+            this.codeSets.lookup("HCPCS", codes.filter(isHcpcsFormat)),
+          ]);
+          return codes.map((code) => {
+            if (isCptFormat(code)) return { code, system: "CPT", result: "Format is valid. CPT codes can't be verified here (AMA-licensed); confirm against the practice's CPT reference." };
+            const found = icd.get(code) ?? hcpcs.get(code);
+            if (found) {
+              return {
+                code: found.display,
+                system: found.system,
+                description: found.description,
+                result: found.terminated ? "Terminated: not valid for current dates of service." : found.billable ? "Valid and billable." : "Valid but not billable: a more specific code is required.",
+              };
+            }
+            if (isIcd10cmFormat(code) || isHcpcsFormat(code)) return { code, result: "Not found in the loaded code sets." };
+            return { code, result: "Not a recognized ICD-10-CM, HCPCS or CPT format." };
+          });
+        },
+      },
+    ];
+  }
+
+  /* ---------- Billing ---------- */
+
+  /** Finds a claim by id or claim number, within the organization. */
+  private async claimId(input: Input, user: AuthenticatedUser): Promise<string> {
+    const id = optionalString(input, "claimId", 40);
+    if (id) return id;
+    const claimNumber = optionalString(input, "claimNumber", 40);
+    if (!claimNumber) throw new BadRequestException('Give "claimId" or "claimNumber".');
+    const claim = await this.prisma.claim.findFirst({ where: { organizationId: user.organizationId, claimNumber: { equals: claimNumber, mode: "insensitive" } }, select: { id: true } });
+    if (!claim) throw new NotFoundException(`No claim numbered ${claimNumber}.`);
+    return claim.id;
+  }
+
+  private billingTools(): AiTool[] {
+    const CLAIM_STATUSES = Object.values(ClaimStatus);
+    return [
+      {
+        name: "find_claims",
+        label: "Searching claims",
+        description:
+          "List claims, newest activity first, optionally filtered by status and by claim number or patient name. Returns status, payer, billed and paid amounts, insurance balance and the number of validation errors and warnings.",
+        roles: [R.BILLING_SPECIALIST, R.ADMIN],
+        permissions: [P.ClaimsRead],
+        properties: {
+          status: { type: "string", enum: CLAIM_STATUSES, description: "Optional claim status." },
+          query: { type: "string", description: "Optional claim number or patient name." },
+        },
+        required: [],
+        run: async (input, { user }) => {
+          const status = input.status === undefined || input.status === null ? undefined : oneOf(input, "status", CLAIM_STATUSES, ClaimStatus.DRAFT);
+          const claims = await this.claims.list({ status: status ? [status] : undefined, q: optionalString(input, "query", 80), limit: 25 }, user);
+          return compact(claims.map(({ id, claimNumber, status: claimStatus, serviceDate, payerName, billedAmount, paid, insuranceBalance, errorCount, warningCount, patient }) => ({
+            claimId: id, claimNumber, status: claimStatus, serviceDate, payerName, billedAmount, paid, insuranceBalance, errorCount, warningCount,
+            patient: `${patient.firstName} ${patient.lastName}`,
+          })), 25);
+        },
+      },
+      {
+        name: "get_claim",
+        label: "Reading the claim",
+        description:
+          "One claim in full: status, payer, patient, diagnoses, service lines (codes, modifiers, units, charges, pointers), money (billed, paid, adjustments, balances), the stored validation issues from MedSync's claim checks, and the status history. Reads only; it does not re-run checks or change the claim.",
+        roles: [R.BILLING_SPECIALIST, R.ADMIN],
+        permissions: [P.ClaimsRead],
+        properties: {
+          claimId: { type: "string", description: "Claim id." },
+          claimNumber: { type: "string", description: "Or the claim number, e.g. MSC-000123." },
+        },
+        required: [],
+        run: async (input, { user }) => {
+          const claim = await this.claims.get(await this.claimId(input, user), user);
+          const { events, ...rest } = claim;
+          return compact({ ...rest, recentHistory: events.slice(-10) }, 20);
+        },
+      },
+      {
+        name: "list_denials",
+        label: "Reviewing denials",
+        description:
+          "Denials recorded from payer responses: reason and group codes, payer's reason text, denied amount, appeal status and deadline, assignee and claim. Also counts open denials by reason code to show patterns.",
+        roles: [R.BILLING_SPECIALIST],
+        permissions: [P.DenialsManage],
+        alsoRequires: [P.ClaimsRead],
+        properties: { state: { type: "string", enum: ["open", "resolved", "all"], description: "Default open." } },
+        required: [],
+        run: async (input, { user }) => compact(await this.denials.list({ state: oneOf(input, "state", ["open", "resolved", "all"] as const, "open") }, user), 25),
+      },
+      {
+        name: "get_receivables",
+        label: "Checking accounts receivable",
+        description:
+          "Accounts receivable aging: insurance balances by age bucket and by payer, the oldest unpaid insurance claims, and patient balances.",
+        roles: [R.BILLING_SPECIALIST],
+        permissions: [P.ClaimsRead],
+        alsoRequires: [P.PaymentsRead],
+        properties: {},
+        required: [],
+        run: async (_input, { user }) => compact(await this.receivables.aging(user), 12),
+      },
+      {
+        name: "get_revenue_report",
+        label: "Running the revenue report",
+        description:
+          "Revenue for a period (up to two years): charges by service date, payments and adjustments, refunds, submissions, denials and the receivables snapshot, as the Reports page shows them.",
+        roles: [R.BILLING_SPECIALIST, R.ADMIN],
+        permissions: [P.ReportsFinancial],
+        properties: {
+          from: { type: "string", description: "Start date, YYYY-MM-DD." },
+          to: { type: "string", description: "End date, YYYY-MM-DD." },
+        },
+        required: ["from", "to"],
+        run: async (input, { user }) => compact(await this.reports.revenue(optionalDate(input, "from")!, optionalDate(input, "to")!, user), 12),
+      },
+    ];
+  }
+
+  /* ---------- Administrators ---------- */
+
+  private adminTools(): AiTool[] {
+    const ROLES = Object.values(UserRole);
+    const STATUSES = Object.values(UserStatus);
+    return [
+      {
+        name: "list_users",
+        label: "Reviewing user accounts",
+        description: "Staff and patient accounts: name, email, role, status, last sign-in, whether the email is verified and whether the account is locked. Optionally filtered.",
+        roles: [R.ADMIN],
+        permissions: [P.UsersManage],
+        properties: {
+          role: { type: "string", enum: ROLES, description: "Optional role." },
+          status: { type: "string", enum: STATUSES, description: "Optional account status." },
+          query: { type: "string", description: "Optional name or email." },
+        },
+        required: [],
+        run: async (input, { user, timeZone }) => {
+          const role = input.role === undefined || input.role === null ? undefined : oneOf(input, "role", ROLES, UserRole.ADMIN);
+          const status = input.status === undefined || input.status === null ? undefined : oneOf(input, "status", STATUSES, UserStatus.ACTIVE);
+          const users = await this.users.list({ role, status, q: optionalString(input, "query", 80) }, user);
+          return {
+            total: users.length,
+            users: users.slice(0, 40).map((account) => ({
+              name: [account.firstName, account.lastName].filter(Boolean).join(" ") || null,
+              email: account.email,
+              role: account.role,
+              status: account.status,
+              lastSignIn: account.lastLoginAt ? localTime(account.lastLoginAt, timeZone) : "never",
+              emailVerified: account.emailVerified,
+              locked: account.locked,
+            })),
+          };
+        },
+      },
+      {
+        name: "get_audit_activity",
+        label: "Reviewing the audit log",
+        description:
+          "Audit log activity over recent days: counts by action, and the latest events (action, record type, who, when). Event details are not included. Optionally one action, e.g. AUTH_LOGIN_FAILED.",
+        roles: [R.ADMIN],
+        permissions: [P.AuditRead],
+        properties: {
+          days: { type: "integer", description: "1 to 30, default 7." },
+          action: { type: "string", description: "Optional exact action name." },
+        },
+        required: [],
+        run: async (input, { user, timeZone }) => {
+          const days = boundedInt(input, "days", 1, 30, 7);
+          const action = optionalString(input, "action", 60)?.toUpperCase();
+          const where: Prisma.AuditEventWhereInput = { organizationId: user.organizationId, createdAt: { gte: new Date(Date.now() - days * 86_400_000) }, ...(action ? { action } : {}) };
+          const [groups, latest] = await Promise.all([
+            this.prisma.auditEvent.groupBy({ by: ["action"], where, _count: { _all: true }, orderBy: { _count: { action: "desc" } }, take: 25 }),
+            this.prisma.auditEvent.findMany({
+              where,
+              orderBy: { createdAt: "desc" },
+              take: 25,
+              select: { action: true, entityType: true, createdAt: true, actor: { select: { firstName: true, lastName: true, email: true } } },
+            }),
+          ]);
+          return {
+            days,
+            countsByAction: groups.map((group) => ({ action: group.action, count: group._count._all })),
+            latest: latest.map((event) => ({
+              action: event.action,
+              record: event.entityType,
+              by: event.actor ? [event.actor.firstName, event.actor.lastName].filter(Boolean).join(" ") || event.actor.email : "system",
+              when: localTime(event.createdAt, timeZone),
+            })),
+          };
+        },
+      },
+      {
+        name: "get_system_status",
+        label: "Checking system status",
+        description: "API and database health, record counts, active sessions, sign-in failures and lockouts in the last 24 hours, the most common recent audit actions, and integration status.",
+        roles: [R.ADMIN],
+        permissions: [P.SystemMonitor],
+        properties: {},
+        required: [],
+        run: async (_input, { user }) => compact(await this.platform.systemStatus(user), 15),
       },
     ];
   }

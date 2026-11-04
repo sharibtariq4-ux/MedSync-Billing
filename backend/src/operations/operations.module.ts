@@ -87,5 +87,7 @@ export class PlatformController {
   imports: [AuthModule],
   controllers: [EligibilityController, PlatformController],
   providers: [EligibilityService, PlatformService, DataService],
+  // Read by MedBot tools (Stage 5), which call it with the signed-in user.
+  exports: [PlatformService],
 })
 export class OperationsModule {}

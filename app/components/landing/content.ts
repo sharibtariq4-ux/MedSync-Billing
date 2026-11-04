@@ -118,12 +118,12 @@ export const AI_GROUP: FeatureGroup = {
     "MedBot, a role-aware assistant that works only with the data each user is authorized to see.",
   icon: Sparkles,
   items: [
-    { label: "Role-specific AI assistants", status: "preview" },
-    { label: "Billing and coding review assistance", status: "planned" },
-    { label: "Claim validation support", status: "planned" },
+    { label: "Role-specific AI assistants", status: "available" },
+    { label: "Billing and coding review assistance", status: "available" },
+    { label: "Claim validation support", status: "available" },
     { label: "Appointment assistance", status: "available" },
     { label: "Patient portal assistance", status: "available" },
-    { label: "Intelligent reporting and operational insights", status: "planned" },
+    { label: "Intelligent reporting and operational insights", status: "available" },
   ],
 };
 
