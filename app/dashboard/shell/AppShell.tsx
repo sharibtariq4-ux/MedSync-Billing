@@ -18,14 +18,14 @@ export default function AppShell({ children }: { children: ReactNode }) {
   const { user } = useAuth();
   const sections = useMemo(() => navigationFor(user), [user]);
   const { preferences, update } = usePreferences();
-  const { theme, density, skin, motion, accent, sidebarCollapsed: collapsed } = preferences.appearance;
+  const { theme, density, skin, motion, accent, companion, sidebarCollapsed: collapsed } = preferences.appearance;
   const [mobileOpen, setMobileOpen] = useState(false);
   const closeMobile = useCallback(() => setMobileOpen(false), []);
   const allowed = canAccessRoute(pathname, user);
 
   return (
     <div className="medsync-shell min-h-screen bg-canvas text-ink">
-      <ThemeSync appearance={{ theme, density, skin, motion, accent }} />
+      <ThemeSync appearance={{ theme, density, skin, motion, accent, companion }} />
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-60 focus:rounded-lg focus:bg-surface focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:shadow-lg"

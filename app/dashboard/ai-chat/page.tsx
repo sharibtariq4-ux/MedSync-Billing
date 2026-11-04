@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { ArrowRight, LockKeyhole, MessageSquareText, ShieldCheck } from "lucide-react";
+import Companion from "../../components/companions/Companion";
 import MedBotOrb from "../../components/MedBotOrb";
 import { useAuth } from "../../lib/auth/AuthProvider";
 import { workspaceForRole, workspaceHome, type WorkspaceRole } from "../../lib/roles";
@@ -50,7 +51,10 @@ export default function AiChatPage() {
 
       <section className="medsync-enter medsync-atmosphere overflow-hidden rounded-[28px] bg-navy p-7 text-white sm:p-10">
         <div className="flex flex-col gap-8 lg:flex-row lg:items-center">
-          <MedBotOrb size={96} label="MedBot" />
+          <span className="flex items-end gap-2">
+            <MedBotOrb size={96} label="MedBot" />
+            <Companion size={96} />
+          </span>
           <div className="max-w-2xl">
             <span className="inline-flex items-center gap-2 rounded-full border border-amber-300/30 bg-amber-300/10 px-3 py-1 text-xs font-semibold text-amber-200">
               Coming soon · not active yet

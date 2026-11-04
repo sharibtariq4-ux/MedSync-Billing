@@ -4,7 +4,7 @@ export default function Spinner({ size = "md", label }: { size?: "sm" | "md"; la
       role={label ? "status" : undefined}
       aria-label={label}
       aria-hidden={label ? undefined : true}
-      className={`inline-block animate-spin rounded-full border-2 border-current border-r-transparent ${
+      className={`medsync-spinner inline-block animate-spin rounded-full border-2 border-current border-r-transparent ${
         size === "sm" ? "size-4" : "size-6"
       }`}
     />

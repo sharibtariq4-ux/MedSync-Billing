@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError } from "../api-client";
+import { celebrate } from "../effects";
 
 type SaveState =
   | { status: "idle" | "saving"; message: "" }
@@ -21,6 +22,7 @@ export function useSaveState(successMessage = "Changes saved.") {
     try {
       const result = await action();
       setState({ status: "saved", message });
+      celebrate();
       timer.current = window.setTimeout(() => setState({ status: "idle", message: "" }), 4000);
       return result;
     } catch (error) {

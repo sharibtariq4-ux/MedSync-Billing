@@ -7,9 +7,9 @@ import type { Accent, Density, Motion, Skin, Theme } from "./api-client";
  */
 export const APPEARANCE_CACHE_KEY = "medsync:appearance";
 
-export type Appearance = { theme: Theme; density: Density; skin: Skin; motion: Motion; accent: Accent };
+export type Appearance = { theme: Theme; density: Density; skin: Skin; motion: Motion; accent: Accent; companion: boolean };
 
-export const DEFAULT_APPEARANCE: Appearance = { theme: "system", density: "comfortable", skin: "none", motion: "subtle", accent: "blue" };
+export const DEFAULT_APPEARANCE: Appearance = { theme: "system", density: "comfortable", skin: "none", motion: "subtle", accent: "blue", companion: true };
 
 const THEMES: Theme[] = ["light", "dark", "system"];
 const DENSITIES: Density[] = ["comfortable", "compact", "spacious"];
@@ -43,6 +43,7 @@ export function applyAppearance(appearance: Appearance, { cache = true } = {}) {
   root.dataset.motion = effectiveMotion(appearance.motion);
   root.dataset.accent = appearance.accent;
   root.dataset.density = appearance.density;
+  root.dataset.companion = appearance.companion ? "on" : "off";
   if (!cache) return;
   try {
     window.localStorage.setItem(APPEARANCE_CACHE_KEY, JSON.stringify(appearance));
@@ -61,6 +62,7 @@ export function readCachedAppearance(): Appearance {
       skin: pick(value.skin, SKINS, DEFAULT_APPEARANCE.skin),
       motion: pick(value.motion, MOTIONS, DEFAULT_APPEARANCE.motion),
       accent: pick(value.accent, ACCENTS, DEFAULT_APPEARANCE.accent),
+      companion: value.companion !== false,
     };
   } catch {
     return DEFAULT_APPEARANCE;
@@ -77,4 +79,4 @@ if(t==="system"){t=window.matchMedia("(prefers-color-scheme: dark)").matches?"da
 if(${list(DARK_SKINS)}.indexOf(s)!==-1){t="dark"}
 if(window.matchMedia("(prefers-reduced-motion: reduce)").matches&&m!=="none"){m="reduced"}
 var r=document.documentElement;r.dataset.theme=t;r.dataset.skin=s;r.dataset.motion=m;
-r.dataset.accent=p(a.accent,${list(ACCENTS)},"blue");r.dataset.density=p(a.density,${list(DENSITIES)},"comfortable")}catch(e){}})();`;
+r.dataset.accent=p(a.accent,${list(ACCENTS)},"blue");r.dataset.density=p(a.density,${list(DENSITIES)},"comfortable");r.dataset.companion=a.companion===false?"off":"on"}catch(e){}})();`;

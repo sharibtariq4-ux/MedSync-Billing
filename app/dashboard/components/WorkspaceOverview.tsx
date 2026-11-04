@@ -1,5 +1,6 @@
 "use client";
 
+import Companion from "../../components/companions/Companion";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { ArrowUpRight } from "lucide-react";
@@ -45,6 +46,8 @@ export default function WorkspaceOverview({
           {greeting(now.getHours())}, {firstName}
         </h1>
         <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-300 sm:text-base">{intro}</p>
+        {/* The theme's companion patrols the empty right side of the banner on larger screens. */}
+        <Companion size={110} patrol className="absolute bottom-2 right-6 hidden md:block" />
         <div className="mt-6 flex flex-wrap gap-2 text-xs">
           <span className="rounded-full border border-white/15 bg-white/10 px-3 py-1 font-medium">
             {ROLE_LABELS[user.role]}

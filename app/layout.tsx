@@ -2,6 +2,7 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
+import SparkleLayer from "./components/effects/SparkleLayer";
 import { THEME_BOOT_SCRIPT } from "./lib/theme";
 
 const geistSans = Geist({
@@ -39,7 +40,10 @@ export default function RootLayout({
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />
       </head>
-      <body className="min-h-full flex flex-col">{children}</body>
+      <body className="min-h-full flex flex-col">
+        {children}
+        <SparkleLayer />
+      </body>
     </html>
   );
 }

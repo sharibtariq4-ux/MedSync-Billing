@@ -25,6 +25,7 @@ import {
   type Encounter,
 } from "../../../lib/api-client";
 import { useAuth } from "../../../lib/auth/AuthProvider";
+import { celebrate } from "../../../lib/effects";
 import { CODING_STATUS, ENCOUNTER_STATUS, FOLLOW_UP_STATUS, VISIT_TYPE_LABEL, formatDate } from "../../../lib/labels";
 import { addDays, formatDateTimeIn, todayIn } from "../../../lib/zoned-time";
 import { PageHeader } from "../../components/WorkspacePage";
@@ -318,7 +319,7 @@ function ActionsCard({ encounter, onChange }: { encounter: Encounter; onChange: 
         footer={
           <>
             <Button variant="ghost" onClick={() => setDialog(null)} disabled={pending !== null}>Not yet</Button>
-            <Button loading={pending === "sign"} onClick={() => void run("sign", () => signEncounter(encounter.id))}>Sign</Button>
+            <Button loading={pending === "sign"} onClick={() => void run("sign", () => signEncounter(encounter.id).then((result) => (celebrate(), result)))}>Sign</Button>
           </>
         }
       >

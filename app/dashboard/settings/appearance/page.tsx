@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Check, Eye, Monitor, Moon, RotateCcw, Sun, type LucideIcon } from "lucide-react";
+import Companion from "../../../components/companions/Companion";
 import MedBotOrb from "../../../components/MedBotOrb";
 import Alert from "../../../components/ui/Alert";
 import Button from "../../../components/ui/Button";
@@ -66,7 +67,7 @@ export default function AppearanceSettingsPage() {
   const { preferences, update } = usePreferences();
   const save = useSaveState("Appearance saved.");
   const saved = preferences.appearance;
-  const savedAppearance: Appearance = { theme: saved.theme, density: saved.density, skin: saved.skin, motion: saved.motion, accent: saved.accent };
+  const savedAppearance: Appearance = { theme: saved.theme, density: saved.density, skin: saved.skin, motion: saved.motion, accent: saved.accent, companion: saved.companion };
   const [preview, setPreview] = useState<Skin | null>(null);
   const savedRef = useRef(savedAppearance);
 
@@ -85,7 +86,7 @@ export default function AppearanceSettingsPage() {
   const activeSkin = skinDefinition(preview ?? saved.skin);
   const classic = activeSkin.value === "none";
   const available = SKINS.filter((skin) => skin.available);
-  const isDefault = JSON.stringify(savedAppearance) === JSON.stringify(DEFAULT_APPEARANCE) && saved.companion;
+  const isDefault = JSON.stringify(savedAppearance) === JSON.stringify(DEFAULT_APPEARANCE);
 
   return (
     <>
@@ -146,7 +147,7 @@ export default function AppearanceSettingsPage() {
           })}
         </div>
         <p className="mt-4 flex items-center gap-2 text-xs text-ink-muted">
-          <Eye aria-hidden="true" className="size-3.5" /> Choosing a theme previews it across the app first. Robotic Intelligence, Anime Universe and Gaming Interface arrive in the next update.
+          <Eye aria-hidden="true" className="size-3.5" /> Choosing a theme previews it across the app first.
         </p>
       </Card>
 
@@ -176,7 +177,10 @@ export default function AppearanceSettingsPage() {
             <Alert tone="info" title="Notification">Sample text in this theme.</Alert>
           </div>
           <div className="medsync-atmosphere flex flex-col items-center justify-center gap-3 rounded-2xl p-6 text-center text-white">
-            <MedBotOrb size={72} label="MedBot" />
+            <span className="flex items-end gap-1">
+              <MedBotOrb size={72} label="MedBot" />
+              <Companion size={64} />
+            </span>
             <p className="text-sm font-semibold">MedBot</p>
             <p className="text-xs text-white/70">The AI assistant takes on each theme&apos;s colors.</p>
           </div>
@@ -283,6 +287,15 @@ export default function AppearanceSettingsPage() {
         </div>
       </Card>
 
+      <Card title="Companion" description="Robotic Intelligence and Gaming Interface have Unit-7, a robot; Anime Universe has Mira. They appear in the welcome banner, AI Chat and empty lists, never over your work.">
+        <Toggle
+          label="Show the theme's companion"
+          description={activeSkin.companion ? `${activeSkin.companion === "robot" ? "Unit-7" : "Mira"} reacts when you complete an action. Hidden at No motion.` : `${activeSkin.label} has no companion.`}
+          checked={saved.companion}
+          onChange={(checked) => apply({ companion: checked })}
+        />
+      </Card>
+
       <Card title="Layout">
         <Toggle
           label="Collapse the sidebar"
@@ -303,7 +316,7 @@ export default function AppearanceSettingsPage() {
           disabled={isDefault || save.saving}
           onClick={() => {
             setPreview(null);
-            apply({ ...DEFAULT_APPEARANCE, sidebarCollapsed: false, companion: true });
+            apply({ ...DEFAULT_APPEARANCE, sidebarCollapsed: false });
           }}
         >
           Reset to default

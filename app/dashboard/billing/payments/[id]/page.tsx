@@ -21,6 +21,7 @@ import {
   type Payment,
 } from "../../../../lib/api-client";
 import { CLAIM_STATUS, PAYMENT_METHOD_LABEL, PAYMENT_STATUS, formatDate, formatMoney } from "../../../../lib/labels";
+import { celebrate } from "../../../../lib/effects";
 import { PageHeader } from "../../../components/WorkspacePage";
 import ReconcileDialog from "../../reconciliation/ReconcileDialog";
 
@@ -109,7 +110,7 @@ function PaymentView({ payment, onChange }: { payment: Payment; onChange: (payme
             <Card title="Actions">
               {payment.can.post && (
                 <>
-                  <Button fullWidth loading={pending === "post"} disabled={pending !== null} onClick={() => void run("post", () => postPayment(payment.id))}>Post payment</Button>
+                  <Button fullWidth loading={pending === "post"} disabled={pending !== null} onClick={() => void run("post", () => postPayment(payment.id).then((result) => (celebrate(), result)))}>Post payment</Button>
                   <p className="mt-2 text-xs text-ink-muted">Posting applies the amounts to the claims&apos; balances. After that, changes are made by reversal.</p>
                 </>
               )}

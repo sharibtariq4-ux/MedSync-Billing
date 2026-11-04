@@ -24,6 +24,7 @@ import {
   type PayerResponseType,
 } from "../../../../lib/api-client";
 import { useAuth } from "../../../../lib/auth/AuthProvider";
+import { celebrate } from "../../../../lib/effects";
 import { APPEAL_STATUS, CLAIM_EVENT_SOURCE, CLAIM_STATUS, PAYMENT_STATUS, formatDate, formatMoney } from "../../../../lib/labels";
 import { formatDateTimeIn, todayIn } from "../../../../lib/zoned-time";
 import { PageHeader } from "../../../components/WorkspacePage";
@@ -319,7 +320,7 @@ function ActionsCard({ claim, timeZone, onChange }: { claim: Claim; timeZone: st
     <Card title="Next steps">
       <div className="flex flex-col gap-2">
         {can.approve && (
-          <Button fullWidth disabled={hasErrors || pending !== null} loading={pending === "approve"} onClick={() => void run("approve", () => approveClaim(claim.id))}>
+          <Button fullWidth disabled={hasErrors || pending !== null} loading={pending === "approve"} onClick={() => void run("approve", () => approveClaim(claim.id).then((result) => (celebrate(), result)))}>
             Approve claim
           </Button>
         )}
