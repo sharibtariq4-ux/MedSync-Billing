@@ -21,3 +21,11 @@ export function demoAccountFor(role: ApiRole): DemoAccount | undefined {
   if (process.env.NEXT_PUBLIC_DEMO_LOGIN !== "true") return undefined;
   return { email: DEMO_EMAILS[role], password: DEMO_PASSWORD };
 }
+
+const DEMO_ORDER: ApiRole[] = ["ADMIN", "DOCTOR", "BILLING_SPECIALIST", "RECEPTIONIST", "PATIENT"];
+
+/** Every demo account, for the general sign-in page; empty unless demo login is on. */
+export function allDemoAccounts(): Array<DemoAccount & { role: ApiRole }> {
+  if (process.env.NEXT_PUBLIC_DEMO_LOGIN !== "true") return [];
+  return DEMO_ORDER.map((role) => ({ role, email: DEMO_EMAILS[role], password: DEMO_PASSWORD }));
+}

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import AuthLayout from "../components/AuthLayout";
 import LoginForm from "../components/auth/LoginForm";
+import { allDemoAccounts } from "../lib/demo-accounts";
 
 /** General sign-in for any role; also where expired sessions return to (with ?next=). */
 export default function LoginPage() {
@@ -26,6 +27,7 @@ export default function LoginPage() {
       }
     >
       <LoginForm
+        demoAccounts={allDemoAccounts()}
         footer={
           <p>
             New to MedSync?{" "}

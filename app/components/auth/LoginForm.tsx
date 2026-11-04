@@ -10,7 +10,7 @@ import TextField from "../ui/TextField";
 import { ApiError, login } from "../../lib/api-client";
 import type { DemoAccount } from "../../lib/demo-accounts";
 import { forgotPasswordPath, portalForRole, portalLoginPath, verifyEmailPath } from "../../lib/portals";
-import { safeNextPath, workspaceHome, type ApiRole, type WorkspaceRole } from "../../lib/roles";
+import { ROLE_LABELS, safeNextPath, workspaceHome, type ApiRole, type WorkspaceRole } from "../../lib/roles";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -25,6 +25,8 @@ type LoginFormProps = {
   footer?: ReactNode;
   /** Local demo credentials for this portal; only passed in demo builds. */
   demoAccount?: DemoAccount;
+  /** Every role's demo account, for the general sign-in page; only passed in demo builds. */
+  demoAccounts?: Array<DemoAccount & { role: ApiRole }>;
 };
 
 type Notice = { tone: "error" | "info" | "warning"; text: string; action?: ReactNode };
@@ -45,6 +47,7 @@ function LoginFormInner({
   subtitle = "Sign in to continue to MedSync Billing.",
   footer,
   demoAccount,
+  demoAccounts,
 }: LoginFormProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -179,6 +182,30 @@ function LoginFormInner({
           >
             Sign in with demo account
           </Button>
+        </div>
+      )}
+
+      {demoAccounts && demoAccounts.length > 0 && (
+        <div className="mt-5 rounded-2xl border border-dashed border-teal/50 bg-teal/5 p-4 text-sm">
+          <p className="font-semibold text-ink">Local demo accounts</p>
+          <p className="mt-1 text-xs leading-5 text-ink-muted">
+            One click signs in to that role&apos;s workspace on the development database. Password for all: <span className="font-mono">{demoAccounts[0].password}</span>
+          </p>
+          <div className="mt-3 grid gap-2 sm:grid-cols-2">
+            {demoAccounts.map((account) => (
+              <Button
+                key={account.role}
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={submitting}
+                onClick={() => signInWithDemo(account)}
+                title={account.email}
+              >
+                Demo {ROLE_LABELS[account.role]}
+              </Button>
+            ))}
+          </div>
         </div>
       )}
 
