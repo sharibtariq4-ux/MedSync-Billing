@@ -120,6 +120,11 @@ model Organization {
   /// Billing provider identifiers printed on claims (CMS-1500 boxes 25 and 33a).
   taxId                        String?
   billingNpi                   String?
+  /// Sandbox organizations hold demo data only. MedBot reads records only from a
+  /// sandbox unless the server runs with AI_BAA_IN_PLACE=true. Not editable in the app.
+  isSandbox                    Boolean                 @default(false)
+  /// MedBot settings: { enabled: boolean, roles: UserRole[] }. Missing keys use defaults.
+  aiSettings                   Json                    @default("{}")
   createdAt                    DateTime                @default(now())
   updatedAt                    DateTime                @updatedAt
   users                        User[]
@@ -151,6 +156,8 @@ model Organization {
   refunds                      Refund[]
   messageThreads               MessageThread[]
   messages                     Message[]
+  aiConversations              AiConversation[]
+  aiMessages                   AiMessage[]
 }
 
 model User {
@@ -197,6 +204,7 @@ model User {
   issuedRefunds         Refund[]                @relation("RefundCreatedBy")
   sentMessages          Message[]               @relation("MessageSender")
   startedThreads        MessageThread[]         @relation("ThreadStartedBy")
+  aiConversations       AiConversation[]
 
   @@unique([id, organizationId])
   @@index([organizationId, role, status])
@@ -1026,4 +1034,48 @@ model Message {
   sender         User          @relation("MessageSender", fields: [senderId, organizationId], references: [id, organizationId], onDelete: Restrict)
 
   @@index([organizationId, threadId, createdAt])
+}
+
+enum AiMessageRole {
+  USER
+  ASSISTANT
+}
+
+/// A user's private MedBot conversation. Only its owner can read or delete it.
+model AiConversation {
+  id             String       @id @default(cuid())
+  organizationId String
+  userId         String
+  title          String
+  lastMessageAt  DateTime     @default(now())
+  createdAt      DateTime     @default(now())
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  user           User         @relation(fields: [userId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  messages       AiMessage[]
+
+  @@unique([id, organizationId])
+  @@index([organizationId, userId, lastMessageAt])
+}
+
+/// One turn of a conversation. `text` is what the user sees; `content` holds the
+/// exact API messages of the turn (tool calls and results included) so later
+/// requests replay the history unchanged.
+model AiMessage {
+  id             String         @id @default(cuid())
+  organizationId String
+  conversationId String
+  role           AiMessageRole
+  text           String
+  content        Json
+  /// Tools MedBot used during this turn (names only).
+  toolNames      String[]
+  /// The patient message matched emergency wording and emergency guidance was shown.
+  emergency      Boolean        @default(false)
+  inputTokens    Int?
+  outputTokens   Int?
+  createdAt      DateTime       @default(now())
+  organization   Organization   @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  conversation   AiConversation @relation(fields: [conversationId, organizationId], references: [id, organizationId], onDelete: Cascade)
+
+  @@index([organizationId, conversationId, createdAt])
 }

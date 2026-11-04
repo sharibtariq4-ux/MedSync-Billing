@@ -1683,3 +1683,96 @@ export type PatientSummary = SummaryBase & {
 export type DashboardSummary = AdminSummary | ReceptionSummary | DoctorSummary | BillingSummary | PatientSummary;
 
 export const getDashboardSummary = <T extends DashboardSummary>() => apiRequest<T>("/dashboard/summary");
+
+/* ---------- MedBot (AI assistant) ---------- */
+
+export type AiUnavailableReason = "NOT_CONFIGURED" | "NOT_SANDBOX" | "DISABLED" | "ROLE_DISABLED";
+
+export type AiStatus = {
+  available: boolean;
+  reason: AiUnavailableReason | null;
+  message: string | null;
+  model: string;
+  /** SANDBOX: demo data only. BAA: real data under an agreement. BLOCKED: real data, no agreement. */
+  dataMode: "SANDBOX" | "BAA" | "BLOCKED";
+  /** What MedBot can look up for this user, as plain-language labels. */
+  tools: string[];
+};
+
+export type AiSettings = {
+  enabled: boolean;
+  roles: ApiRole[];
+  configured: boolean;
+  model: string;
+  sandbox: boolean;
+  baaInPlace: boolean;
+};
+
+export type AiConversationSummary = { id: string; title: string; lastMessageAt: string; createdAt: string };
+
+export type AiChatMessage = {
+  id: string;
+  role: "USER" | "ASSISTANT";
+  text: string;
+  tools: string[];
+  emergency: boolean;
+  createdAt: string;
+};
+
+export type AiConversation = AiConversationSummary & { messages: AiChatMessage[] };
+
+export type AiChatEvent =
+  | { type: "conversation"; id: string; title: string }
+  | { type: "emergency"; guidance: string }
+  | { type: "tool"; name: string; label: string }
+  | { type: "text"; delta: string }
+  | { type: "notice"; message: string }
+  | { type: "error"; message: string }
+  | { type: "done"; messageId: string };
+
+export const getAiStatus = () => apiRequest<AiStatus>("/ai/status");
+export const getAiSettings = () => apiRequest<AiSettings>("/ai/settings");
+export const updateAiSettings = (input: { enabled?: boolean; roles?: ApiRole[] }) =>
+  apiRequest<AiSettings>("/ai/settings", { method: "PUT", body: JSON.stringify(input) });
+export const listAiConversations = () => apiRequest<AiConversationSummary[]>("/ai/conversations");
+export const getAiConversation = (id: string) => apiRequest<AiConversation>(`/ai/conversations/${encodeURIComponent(id)}`);
+export const deleteAiConversation = (id: string) => apiRequest<void>(`/ai/conversations/${encodeURIComponent(id)}`, { method: "DELETE" });
+export const deleteAllAiConversations = () => apiRequest<{ deleted: number }>("/ai/conversations", { method: "DELETE" });
+
+/**
+ * Sends a message and calls onEvent for each server-sent event as MedBot answers.
+ * Access and validation errors arrive before the stream and throw an ApiError.
+ */
+export async function streamAiChat(
+  input: { conversationId?: string; message: string },
+  onEvent: (event: AiChatEvent) => void,
+  signal?: AbortSignal,
+): Promise<void> {
+  const init: RequestOptions = { method: "POST", body: JSON.stringify(input), headers: { Accept: "text/event-stream" }, signal };
+  let response = await send("/ai/chat", init);
+  if (response.status === 401 && (await refreshSession())) response = await send("/ai/chat", init);
+  if (!response.ok) throw await toApiError(response);
+  if (!response.body) throw new ApiError(SERVICE_UNAVAILABLE, 0);
+
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buffer = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += value;
+    let boundary = buffer.indexOf("\n\n");
+    while (boundary !== -1) {
+      const chunk = buffer.slice(0, boundary);
+      buffer = buffer.slice(boundary + 2);
+      for (const line of chunk.split("\n")) {
+        if (!line.startsWith("data: ")) continue;
+        try {
+          onEvent(JSON.parse(line.slice(6)) as AiChatEvent);
+        } catch {
+          // Ignore a malformed event rather than abandoning the reply.
+        }
+      }
+      boundary = buffer.indexOf("\n\n");
+    }
+  }
+}

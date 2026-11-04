@@ -7,5 +7,7 @@ import { AppointmentService } from "./appointment.service";
   imports: [AuthModule],
   controllers: [AppointmentController],
   providers: [AppointmentService],
+  // Read by MedBot tools (Stage 5), which call it with the signed-in user.
+  exports: [AppointmentService],
 })
 export class AppointmentModule {}

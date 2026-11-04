@@ -467,3 +467,21 @@
   border-top-color: var(--medsync-orb-a);
   box-shadow: 0 0 10px -2px var(--medsync-orb-a);
 }
+
+/* MedBot chat bubbles: the user's in the accent color, MedBot's on a muted surface.
+   Visual themes give MedBot's bubble a faint glow in the theme's orb color. */
+.medsync-ai-bubble--user {
+  /* Darkened so white text stays readable (WCAG AA) on every accent and theme. */
+  background: color-mix(in oklab, var(--medsync-action) 78%, #000);
+  color: #fff;
+}
+
+.medsync-ai-bubble--assistant {
+  border: 1px solid var(--medsync-line);
+  background: var(--medsync-surface-muted);
+}
+
+:root:not([data-skin="none"])[data-skin] .medsync-ai-bubble--assistant {
+  border-color: color-mix(in oklab, var(--medsync-orb-a) 35%, var(--medsync-line));
+  box-shadow: 0 0 18px -8px color-mix(in oklab, var(--medsync-orb-a) 55%, transparent);
+}

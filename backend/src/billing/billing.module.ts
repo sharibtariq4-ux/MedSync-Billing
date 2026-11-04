@@ -13,5 +13,7 @@ import { StatementService } from "./statement.service";
   imports: [AuthModule],
   controllers: [BillingConfigController, ClaimController, PaymentController, DenialController, StatementController, PortalController, ReportController],
   providers: [BillingConfigService, ClaimService, PaymentService, DenialService, ReceivablesService, StatementService, ReportService],
+  // Read by MedBot tools (Stage 5), which call these with the signed-in user.
+  exports: [ClaimService, DenialService, ReceivablesService, StatementService, ReportService],
 })
 export class BillingModule {}

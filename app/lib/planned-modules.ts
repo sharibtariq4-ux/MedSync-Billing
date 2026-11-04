@@ -29,13 +29,6 @@ export const PLANNED_MODULES: PlannedModule[] = [
     includes: ["Your contact and insurance details", "Medical history, allergies and medications", "Visit history"],
     related: [APPOINTMENTS, PROFILE],
   },
-  {
-    slug: "ai-assistant-settings",
-    title: "AI Assistant Settings",
-    summary: "Control how MedBot works for you and your organization.",
-    includes: ["Turn MedBot on or off", "Choose what it can help with", "Review conversation history"],
-    related: [{ label: "AI Chat", href: "/dashboard/ai-chat", roles: ALL }, PROFILE],
-  },
 ];
 
 export function findPlannedModule(slug: string): PlannedModule | undefined {

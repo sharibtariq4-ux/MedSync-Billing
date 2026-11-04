@@ -1,0 +1,108 @@
+import { Body, Controller, Delete, Get, HttpCode, Module, Param, Post, Put, Req, Res, UseGuards } from "@nestjs/common";
+import { Throttle } from "@nestjs/throttler";
+import { UserRole } from "@prisma/client";
+import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsOptional, IsString, MaxLength, MinLength } from "class-validator";
+import { Request, Response } from "express";
+import { AppointmentModule } from "../appointments/appointment.module";
+import { AccessTokenGuard } from "../auth/access-token.guard";
+import { AuthModule } from "../auth/auth.module";
+import { AuthenticatedUser } from "../auth/auth.types";
+import { CurrentUser } from "../auth/current-user.decorator";
+import { Permission } from "../auth/permissions";
+import { RequirePermissions } from "../auth/permissions.decorator";
+import { PermissionsGuard } from "../auth/permissions.guard";
+import { BillingModule } from "../billing/billing.module";
+import { ProviderModule } from "../providers/provider.module";
+import { AiToolsService } from "./ai-tools.service";
+import { AiService, ChatEvent } from "./ai.service";
+
+export class ChatDto {
+  @IsOptional() @IsString() @MaxLength(40) conversationId?: string;
+  @IsString() @MinLength(1) @MaxLength(4000) message!: string;
+}
+
+export class AiSettingsDto {
+  @IsOptional() @IsBoolean() enabled?: boolean;
+  @IsOptional() @IsArray() @ArrayMaxSize(5) @IsIn(Object.values(UserRole), { each: true }) roles?: UserRole[];
+}
+
+@Controller("ai")
+@UseGuards(AccessTokenGuard, PermissionsGuard)
+@RequirePermissions(Permission.AiUse)
+export class AiController {
+  constructor(private readonly ai: AiService) {}
+
+  @Get("status")
+  status(@CurrentUser() user: AuthenticatedUser) {
+    return this.ai.status(user);
+  }
+
+  @Get("settings")
+  @RequirePermissions(Permission.OrganizationManage)
+  settings(@CurrentUser() user: AuthenticatedUser) {
+    return this.ai.settings(user);
+  }
+
+  @Put("settings")
+  @RequirePermissions(Permission.OrganizationManage)
+  updateSettings(@Body() dto: AiSettingsDto, @CurrentUser() user: AuthenticatedUser, @Req() request: Request) {
+    return this.ai.updateSettings(dto, user, request.ip);
+  }
+
+  @Get("conversations")
+  conversations(@CurrentUser() user: AuthenticatedUser) {
+    return this.ai.conversations(user);
+  }
+
+  @Get("conversations/:id")
+  conversation(@Param("id") id: string, @CurrentUser() user: AuthenticatedUser) {
+    return this.ai.conversation(id, user);
+  }
+
+  @Delete("conversations/:id")
+  @HttpCode(204)
+  async deleteConversation(@Param("id") id: string, @CurrentUser() user: AuthenticatedUser, @Req() request: Request) {
+    await this.ai.deleteConversation(id, user, request.ip);
+  }
+
+  @Delete("conversations")
+  deleteAll(@CurrentUser() user: AuthenticatedUser, @Req() request: Request) {
+    return this.ai.deleteAllConversations(user, request.ip);
+  }
+
+  /**
+   * Streams the reply as server-sent events (one JSON object per "data:" line).
+   * Access, validation and rate-limit failures are checked first and return
+   * normal JSON errors.
+   */
+  @Post("chat")
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  async chat(@Body() dto: ChatDto, @CurrentUser() user: AuthenticatedUser, @Req() request: Request, @Res() response: Response) {
+    const prepared = await this.ai.prepare(dto, user);
+
+    response.status(200);
+    response.setHeader("Content-Type", "text/event-stream; charset=utf-8");
+    // no-transform keeps proxies (including the Next.js rewrite) from compressing and buffering the stream.
+    response.setHeader("Cache-Control", "no-cache, no-transform");
+    response.setHeader("Connection", "keep-alive");
+    response.setHeader("X-Accel-Buffering", "no");
+    response.flushHeaders();
+
+    const abort = new AbortController();
+    response.on("close", () => {
+      if (!response.writableEnded) abort.abort();
+    });
+    const emit = (event: ChatEvent) => {
+      if (!response.writableEnded && !response.destroyed) response.write(`data: ${JSON.stringify(event)}\n\n`);
+    };
+    await this.ai.respond(prepared, user, emit, abort.signal, request.ip);
+    if (!response.writableEnded) response.end();
+  }
+}
+
+@Module({
+  imports: [AuthModule, AppointmentModule, ProviderModule, BillingModule],
+  controllers: [AiController],
+  providers: [AiService, AiToolsService],
+})
+export class AiModule {}

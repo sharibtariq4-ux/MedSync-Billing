@@ -51,7 +51,7 @@ export type NavItem = {
 
 export type NavSection = { title: string; items: NavItem[] };
 
-const AI_CHAT: NavItem = { label: "AI Chat", href: "/dashboard/ai-chat", icon: Sparkles, status: "planned", plannedStage: 7 };
+const AI_CHAT: NavItem = { label: "AI Chat", href: "/dashboard/ai-chat", icon: Sparkles, status: "ready" };
 
 function navForRole(role: WorkspaceRole, user: CurrentUser): NavSection[] {
   switch (role) {

@@ -16,7 +16,6 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useAuth } from "../../lib/auth/AuthProvider";
-import { plannedPath } from "../../lib/planned-modules";
 import { workspaceForRole, type WorkspaceRole } from "../../lib/roles";
 import { PageHeader } from "../components/WorkspacePage";
 
@@ -30,7 +29,7 @@ const TABS: Tab[] = [
   { label: "Security & sessions", href: "/dashboard/settings/security", icon: ShieldCheck },
   { label: "Organization", href: "/dashboard/admin/organization", icon: Building2, roles: ["admin"] },
   { label: "Billing configuration", href: "/dashboard/settings/billing", icon: Receipt, roles: ["admin", "billing"] },
-  { label: "AI assistant", href: plannedPath("ai-assistant-settings"), icon: Bot, planned: true },
+  { label: "AI assistant", href: "/dashboard/settings/ai", icon: Bot },
   { label: "Integrations", href: "/dashboard/admin/integrations", icon: Plug, roles: ["admin"] },
   { label: "Data management", href: "/dashboard/admin/data", icon: Database, roles: ["admin"] },
 ];

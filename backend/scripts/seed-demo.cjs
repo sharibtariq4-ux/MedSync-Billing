@@ -32,6 +32,9 @@ async function main() {
   try {
     const organization = await prisma.organization.findUnique({ where: { slug } });
     if (!organization) throw new Error(`No organization with code "${slug}". Run the organization setup first.`);
+    // Demo accounts live in a development organization: mark it as sandbox (demo data only),
+    // which is what lets MedBot read its records without a business associate agreement.
+    if (!organization.isSandbox) await prisma.organization.update({ where: { id: organization.id }, data: { isSandbox: true } });
 
     const passwordHash = await hash(DEMO_PASSWORD, 12);
     const now = new Date();
