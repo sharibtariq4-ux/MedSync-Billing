@@ -1,15 +1,15 @@
 "use client";
 
-import RevenueReportView from "../../components/RevenueReportView";
+import ReportsHub from "../../components/reports/ReportsHub";
 import AdminSectionPage from "../AdminSectionPage";
 
 export default function AdminReportsPage() {
   return (
     <AdminSectionPage
-      title="Financial Reports"
-      description="Revenue cycle performance for the organization, calculated from claims, posted payments, denials and refunds."
+      title="Reports"
+      description="Revenue, payer performance and visit scheduling for the organization, calculated from claims, payments, denials and appointments. Every report exports to CSV."
     >
-      <RevenueReportView />
+      <ReportsHub />
     </AdminSectionPage>
   );
 }

@@ -7,7 +7,7 @@ import MedBotOrb from "../MedBotOrb";
 import Alert from "../ui/Alert";
 import Button from "../ui/Button";
 import TextField from "../ui/TextField";
-import { ApiError, login } from "../../lib/api-client";
+import { ApiError, login, loginTwoFactor } from "../../lib/api-client";
 import type { DemoAccount } from "../../lib/demo-accounts";
 import { forgotPasswordPath, portalForRole, portalLoginPath, verifyEmailPath } from "../../lib/portals";
 import { ROLE_LABELS, safeNextPath, workspaceHome, type ApiRole, type WorkspaceRole } from "../../lib/roles";
@@ -58,6 +58,21 @@ function LoginFormInner({
   const [submitting, setSubmitting] = useState(false);
   const sessionEnded = searchParams.get("next") !== null;
   const justReset = searchParams.get("reset") === "1";
+  const [challenge, setChallenge] = useState<string | null>(null);
+
+  if (challenge) {
+    return (
+      <TwoFactorStep
+        mark={mark}
+        challenge={challenge}
+        onBack={() => {
+          setChallenge(null);
+          setPassword("");
+        }}
+        onSignedIn={(role) => router.replace(safeNextPath(searchParams.get("next")) ?? workspaceHome(role))}
+      />
+    );
+  }
 
   function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -82,8 +97,13 @@ function LoginFormInner({
     setSubmitting(true);
     const normalizedEmail = email.trim().toLowerCase();
     try {
-      const { user } = await login(normalizedEmail, password, portal?.role);
-      router.replace(safeNextPath(searchParams.get("next")) ?? workspaceHome(user.role));
+      const result = await login(normalizedEmail, password, portal?.role);
+      if ("twoFactorRequired" in result) {
+        setSubmitting(false);
+        setChallenge(result.challenge);
+        return;
+      }
+      router.replace(safeNextPath(searchParams.get("next")) ?? workspaceHome(result.user.role));
     } catch (error) {
       setSubmitting(false);
       if (!(error instanceof ApiError)) {
@@ -212,6 +232,88 @@ function LoginFormInner({
       {footer && (
         <div className="mt-6 space-y-2 border-t border-line pt-5 text-center text-xs leading-5 text-ink-muted">{footer}</div>
       )}
+    </>
+  );
+}
+
+/** Second step: the code from the authenticator app, or a one-time recovery code. */
+function TwoFactorStep({
+  mark,
+  challenge,
+  onBack,
+  onSignedIn,
+}: {
+  mark: ReactNode;
+  challenge: string;
+  onBack: () => void;
+  onSignedIn: (role: ApiRole) => void;
+}) {
+  const [code, setCode] = useState("");
+  const [useRecovery, setUseRecovery] = useState(false);
+  const [error, setError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+
+  async function submit(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const value = code.trim();
+    if (useRecovery ? value.replace(/[\s-]/g, "").length !== 8 : !/^\d{6}$/.test(value.replace(/\s/g, ""))) {
+      setError(useRecovery ? "Enter one of your recovery codes, like 4F7K-9QX2." : "Enter the 6-digit code from your authenticator app.");
+      return;
+    }
+    setSubmitting(true);
+    setError("");
+    try {
+      const { user } = await loginTwoFactor(challenge, value);
+      onSignedIn(user.role);
+    } catch (signInError) {
+      setSubmitting(false);
+      setError(signInError instanceof Error ? signInError.message : "That code didn't work.");
+    }
+  }
+
+  return (
+    <>
+      <div className="text-center">
+        <div className="flex justify-center">{mark}</div>
+        <h2 className="mt-5 text-3xl font-bold tracking-tight text-ink">Two-step verification</h2>
+        <p className="mt-2 text-sm leading-6 text-ink-muted">
+          {useRecovery ? "Enter one of the recovery codes you saved when you turned this on. Each code works once." : "Open your authenticator app and enter the 6-digit code for MedSync."}
+        </p>
+      </div>
+      <form noValidate onSubmit={submit} className="mt-8 space-y-5">
+        <TextField
+          label={useRecovery ? "Recovery code" : "Authentication code"}
+          name="one-time-code"
+          autoComplete="one-time-code"
+          inputMode={useRecovery ? "text" : "numeric"}
+          placeholder={useRecovery ? "XXXX-XXXX" : "123456"}
+          maxLength={useRecovery ? 12 : 7}
+          value={code}
+          onChange={(event) => setCode(event.target.value)}
+          autoFocus
+          required
+        />
+        {error && <Alert tone="error">{error}</Alert>}
+        <Button type="submit" size="lg" fullWidth loading={submitting} loadingLabel="Verifying…">
+          Verify and sign in
+        </Button>
+      </form>
+      <div className="mt-5 flex flex-wrap justify-between gap-2 text-sm">
+        <button type="button" className="font-semibold text-brand-blue hover:text-teal" onClick={onBack}>
+          ← Back
+        </button>
+        <button
+          type="button"
+          className="font-semibold text-brand-blue hover:text-teal"
+          onClick={() => {
+            setUseRecovery((value) => !value);
+            setCode("");
+            setError("");
+          }}
+        >
+          {useRecovery ? "Use the authenticator app" : "Use a recovery code"}
+        </button>
+      </div>
     </>
   );
 }

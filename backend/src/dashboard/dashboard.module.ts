@@ -267,7 +267,6 @@ export class DashboardService {
     };
   }
 }
-
 @Controller("dashboard")
 @UseGuards(AccessTokenGuard)
 export class DashboardController {
@@ -278,7 +277,6 @@ export class DashboardController {
     return this.dashboard.summary(user);
   }
 }
-
 @Module({
   imports: [AuthModule],
   controllers: [DashboardController],

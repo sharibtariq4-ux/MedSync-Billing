@@ -19,12 +19,15 @@ import { useAuth } from "../../../lib/auth/AuthProvider";
 import { useSaveState } from "../../../lib/hooks/useSaveState";
 import { describeDevice, formatDateTime } from "../../../lib/labels";
 
+import TwoFactorCard from "./TwoFactorCard";
+
 const MIN_PASSWORD = 12;
 
 export default function SecuritySettingsPage() {
   return (
     <>
       <PasswordCard />
+      <TwoFactorCard />
       <SessionsCard />
     </>
   );

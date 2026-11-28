@@ -10,6 +10,8 @@ import { ClaimIssue } from "../billing/claim-scrubber";
 import { zonedDayRange, zonedParts, addDays as addLocalDays } from "../common/zoned-time";
 import { EncounterModule } from "../encounters/encounter.module";
 import { EncounterService } from "../encounters/encounter.service";
+import { BusinessModule } from "../business/business.module";
+import { TasksService } from "../business/tasks.service";
 import { PrismaService } from "../prisma/prisma.service";
 
 export type WorkPriority = "high" | "medium" | "low";
@@ -51,6 +53,7 @@ export class WorkService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly encounters: EncounterService,
+    private readonly tasks: TasksService,
   ) {}
 
   async forUser(user: AuthenticatedUser) {
@@ -67,6 +70,7 @@ export class WorkService {
       user.role === UserRole.DOCTOR ? this.clinician(user, now) : [],
       user.role === UserRole.RECEPTIONIST ? this.frontDesk(user, now, timeZone) : [],
       has(P.UsersManage) ? this.administration(user, now) : [],
+      this.staffTasks(user),
     ]);
 
     const items = groups
@@ -411,6 +415,28 @@ export class WorkService {
     return items;
   }
 
+  /* ---------- Tasks colleagues set ---------- */
+
+  private async staffTasks(user: AuthenticatedUser): Promise<WorkItem[]> {
+    const tasks = await this.tasks.openForWork(user);
+    return tasks.map((task) => ({
+      id: `task-${task.id}`,
+      queue: "Tasks",
+      title: task.title,
+      detail: [
+        task.createdBy.id === user.id ? "Your own task" : `From ${task.createdBy.name}`,
+        task.patient ? task.patient.name : null,
+        task.dueDate ? `due ${task.dueDate}${task.overdue ? " (overdue)" : ""}` : null,
+      ].filter(Boolean).join(" · "),
+      href: task.patient ? `/dashboard/patients/${task.patient.id}` : "/dashboard/tasks",
+      priority: (task.overdue || task.priority === "HIGH" ? "high" : task.priority === "LOW" ? "low" : "medium") as WorkPriority,
+      dueAt: task.dueDate ? `${task.dueDate}T23:59:59.000Z` : null,
+      amount: null,
+      assignedToMe: true,
+      assignee: null,
+    }));
+  }
+
   /* ---------- Administrators ---------- */
 
   private async administration(user: AuthenticatedUser, now: Date): Promise<WorkItem[]> {
@@ -457,7 +483,7 @@ export class WorkController {
 }
 
 @Module({
-  imports: [AuthModule, EncounterModule],
+  imports: [AuthModule, EncounterModule, BusinessModule],
   controllers: [WorkController],
   providers: [WorkService],
   // Read by MedBot ("what should I do first?").

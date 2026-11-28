@@ -17,7 +17,8 @@ import {
   UpdateProviderDto,
   UpdateScheduleDto,
 } from "./dto/provider.dto";
-import { parseDateOverrides, parseWeeklySchedule, windowsForDate } from "./schedule";
+import { parseDateOverrides, parseWeeklySchedule, windowAllows, windowsForDate } from "./schedule";
+import { parseVisitTypeSettings, type VisitTypeKey } from "../appointments/visit-types";
 
 /** Appointments in these states still occupy the provider's time. */
 export const ACTIVE_APPOINTMENT_STATUSES: AppointmentStatus[] = [
@@ -32,6 +33,7 @@ const providerSelect = {
   fullName: true,
   specialty: true,
   npi: true,
+  taxonomyCode: true,
   email: true,
   phone: true,
   availability: true,
@@ -44,6 +46,7 @@ const providerSelect = {
   licenseVerifiedAt: true,
   weeklySchedule: true,
   dateOverrides: true,
+  supervisorProviderId: true,
   createdAt: true,
   updatedAt: true,
   user: { select: { id: true, email: true, firstName: true, lastName: true, status: true } },
@@ -116,6 +119,7 @@ export class ProviderService {
             fullName: dto.fullName.trim(),
             specialty: dto.specialty.trim(),
             npi,
+            taxonomyCode: clean(dto.taxonomyCode)?.toUpperCase(),
             email: clean(dto.email)?.toLowerCase(),
             phone: clean(dto.phone),
             availability: dto.availability ?? "AVAILABLE",
@@ -147,10 +151,27 @@ export class ProviderService {
     const npi = clean(dto.npi);
     if (npi && !isValidNpi(npi)) throw new BadRequestException("That NPI's check digit is invalid. Check the number.");
 
+    let supervisorProviderId: string | null | undefined;
+    if (dto.supervisorProviderId !== undefined) {
+      supervisorProviderId = dto.supervisorProviderId || null;
+      if (supervisorProviderId === id) throw new BadRequestException("A provider can't supervise themselves.");
+      if (supervisorProviderId) {
+        const supervisor = await this.prisma.provider.findFirst({
+          where: { id: supervisorProviderId, organizationId: user.organizationId },
+          select: { userId: true, supervisorProviderId: true },
+        });
+        if (!supervisor) throw new BadRequestException("Choose a supervising provider from your organization.");
+        if (!supervisor.userId) throw new BadRequestException("The supervisor needs a linked user account to co-sign notes.");
+        if (supervisor.supervisorProviderId === id) throw new BadRequestException("Those two providers can't supervise each other.");
+      }
+    }
+
     const data: Prisma.ProviderUpdateInput = {
+      supervisorProviderId,
       fullName: dto.fullName?.trim(),
       specialty: dto.specialty?.trim(),
       npi,
+      taxonomyCode: dto.taxonomyCode === undefined ? undefined : clean(dto.taxonomyCode)?.toUpperCase() ?? null,
       email: dto.email === undefined ? undefined : clean(dto.email)?.toLowerCase() ?? null,
       phone: clean(dto.phone),
       availability: dto.availability,
@@ -283,13 +304,13 @@ export class ProviderService {
    * Bookable slots for one local date in the organization's time zone: working
    * windows minus active appointments, never in the past.
    */
-  async availability(id: string, date: string, user: AuthenticatedUser) {
+  async availability(id: string, date: string, user: AuthenticatedUser, visitType?: string, extraMinutes = 0) {
     const [provider, organization] = await Promise.all([
       this.prisma.provider.findFirst({
         where: { id, organizationId: user.organizationId },
-        select: { availability: true, weeklySchedule: true, dateOverrides: true, defaultVisitMinutes: true },
+        select: { availability: true, weeklySchedule: true, dateOverrides: true, defaultVisitMinutes: true, userId: true },
       }),
-      this.prisma.organization.findUnique({ where: { id: user.organizationId }, select: { timezone: true } }),
+      this.prisma.organization.findUnique({ where: { id: user.organizationId }, select: { timezone: true, visitTypeSettings: true, onlineBookingDays: true } }),
     ]);
     if (!provider || !organization) throw new NotFoundException("Provider not found.");
     if (Number.isNaN(Date.parse(date))) throw new BadRequestException("Invalid date.");
@@ -297,42 +318,61 @@ export class ProviderService {
     const timeZone = organization.timezone;
     const { start, end } = zonedDayRange(date, timeZone);
     const weekday = zonedParts(new Date((start.getTime() + end.getTime()) / 2), timeZone).weekday;
+    const patient = user.role === UserRole.PATIENT;
+    const rules = parseVisitTypeSettings(organization.visitTypeSettings);
+    const rule = visitType ? rules[visitType as VisitTypeKey] : null;
+    const empty = (reason: string, windows: ReturnType<typeof windowsForDate> = []) => ({ date, timeZone, windows, slots: [], unavailableReason: reason, minutes: null });
 
-    if (provider.availability !== "AVAILABLE") {
-      return { date, timeZone, windows: [], slots: [], unavailableReason: provider.availability === "ON_LEAVE" ? "On leave" : "Not accepting appointments" };
+    if (provider.availability !== "AVAILABLE") return empty(provider.availability === "ON_LEAVE" ? "On leave" : "Not accepting appointments");
+    if (patient && rule && !rule.onlineBookable) return empty("This kind of visit is booked by phone. Please call the practice.");
+    if (patient && start.getTime() > Date.now() + organization.onlineBookingDays * 86_400_000) {
+      return empty(`Online booking opens ${organization.onlineBookingDays} days ahead.`);
     }
 
-    const windows = windowsForDate(
-      parseWeeklySchedule(provider.weeklySchedule),
-      parseDateOverrides(provider.dateOverrides),
-      date,
-      weekday,
-    );
-    const booked = await this.prisma.appointment.findMany({
-      where: {
-        organizationId: user.organizationId,
-        providerId: id,
-        status: { in: ACTIVE_APPOINTMENT_STATUSES },
-        startsAt: { lt: end },
-        endsAt: { gt: start },
-      },
-      select: { startsAt: true, endsAt: true },
-    });
+    const allWindows = windowsForDate(parseWeeklySchedule(provider.weeklySchedule), parseDateOverrides(provider.dateOverrides), date, weekday);
+    const windows = allWindows.filter((window) => windowAllows(window, visitType));
+    if (!allWindows.length) return empty("Not working this day");
+    if (!windows.length) return empty("No hours set aside for this kind of visit on this day", allWindows);
 
-    const length = provider.defaultVisitMinutes;
-    const now = Date.now();
+    const [booked, classes, leave] = await Promise.all([
+      this.prisma.appointment.findMany({
+        where: { organizationId: user.organizationId, providerId: id, status: { in: ACTIVE_APPOINTMENT_STATUSES }, startsAt: { lt: end }, endsAt: { gt: start } },
+        select: { startsAt: true, endsAt: true, visitType: true },
+      }),
+      this.prisma.groupSession.findMany({
+        where: { organizationId: user.organizationId, providerId: id, status: "SCHEDULED", startsAt: { lt: end }, endsAt: { gt: start } },
+        select: { startsAt: true, endsAt: true },
+      }),
+      provider.userId
+        ? this.prisma.timeOff.findFirst({ where: { organizationId: user.organizationId, userId: provider.userId, status: "APPROVED", startDate: { lt: end }, endDate: { gt: start } }, select: { id: true } })
+        : null,
+    ]);
+    if (leave) return empty("Away (approved time off)", allWindows);
+    if (rule?.maxPerDay && booked.filter((row) => row.visitType === visitType).length >= rule.maxPerDay) {
+      return empty("Fully booked for this kind of visit on this day", windows);
+    }
+
+    const length = (rule?.minutes ?? provider.defaultVisitMinutes) + extraMinutes;
+    const buffer = rule?.bufferMinutes ?? 0;
+    // Each booked visit also blocks its own buffer afterwards.
+    const busy = [
+      ...booked.map((row) => ({ startsAt: row.startsAt, endsAt: new Date(row.endsAt.getTime() + (rules[row.visitType as VisitTypeKey]?.bufferMinutes ?? 0) * 60_000) })),
+      ...classes,
+    ];
+    const earliest = Date.now() + (patient && rule ? rule.minNoticeHours * 3_600_000 : 0);
     const slots: Array<{ startsAt: string; endsAt: string; time: string }> = [];
     for (const window of windows) {
-      for (let minute = toMinutes(window.start); minute + length <= toMinutes(window.end); minute += length) {
+      for (let minute = toMinutes(window.start); minute + length <= toMinutes(window.end); minute += length + buffer) {
         const slotStart = zonedTimeToUtc(date, fromMinutes(minute), timeZone);
         const slotEnd = new Date(slotStart.getTime() + length * 60_000);
-        if (slotStart.getTime() <= now) continue;
-        const taken = booked.some((appointment) => appointment.startsAt < slotEnd && appointment.endsAt > slotStart);
+        const blockedUntil = new Date(slotEnd.getTime() + buffer * 60_000);
+        if (slotStart.getTime() <= earliest) continue;
+        const taken = busy.some((row) => row.startsAt < blockedUntil && row.endsAt > slotStart);
         if (!taken) slots.push({ startsAt: slotStart.toISOString(), endsAt: slotEnd.toISOString(), time: fromMinutes(minute) });
       }
     }
 
-    return { date, timeZone, windows, slots, unavailableReason: windows.length ? null : "Not working this day" };
+    return { date, timeZone, windows: allWindows, slots, unavailableReason: slots.length ? null : patient && rule?.minNoticeHours ? "No open times (online booking needs some notice)" : null, minutes: length };
   }
 
   private present(provider: ProviderRecord) {

@@ -24,8 +24,9 @@ import {
   type PaymentSummary,
 } from "../../../lib/api-client";
 import { useAuth } from "../../../lib/auth/AuthProvider";
-import { PAYMENT_METHOD_LABEL, PAYMENT_STATUS, formatDate, formatMoney } from "../../../lib/labels";
+import { PAYMENT_METHOD_LABEL, paymentMethodLabel, PAYMENT_STATUS, formatDate, formatMoney } from "../../../lib/labels";
 import { todayIn } from "../../../lib/zoned-time";
+import { getCatalog } from "../../../lib/sales-client";
 import { PageHeader } from "../../components/WorkspacePage";
 
 type View = "RECEIVED" | "POSTED" | "REVERSED";
@@ -89,7 +90,7 @@ export default function PaymentsPage() {
                     </td>
                     <td className="px-3 py-3 text-ink">{row.source === "PATIENT" ? `Patient · ${row.payerName}` : row.payerName}</td>
                     <td className="px-3 py-3 text-ink-muted">{formatDate(row.paymentDate)}</td>
-                    <td className="px-3 py-3 text-ink-muted">{PAYMENT_METHOD_LABEL[row.method]}</td>
+                    <td className="px-3 py-3 text-ink-muted">{paymentMethodLabel(row.method)}</td>
                     <td className="px-3 py-3 text-right text-ink">{formatMoney(row.amount)}</td>
                     <td className={`px-3 py-3 text-right ${Number(row.unapplied) > 0 ? "font-semibold text-amber-700 dark:text-amber-300" : "text-ink-muted"}`}>{formatMoney(row.unapplied)}</td>
                     <td className="px-3 py-3"><StatusBadge tone={PAYMENT_STATUS[row.status].tone}>{PAYMENT_STATUS[row.status].label}</StatusBadge></td>
@@ -119,6 +120,8 @@ function RecordPaymentDialog({ onClose }: { onClose: () => void }) {
   const [reference, setReference] = useState("");
   const [paymentDate, setPaymentDate] = useState(today);
   const [method, setMethod] = useState<PaymentMethod>("EFT");
+  const [giftCardCode, setGiftCardCode] = useState("");
+  const [customMethods, setCustomMethods] = useState<string[]>([]);
   const [amount, setAmount] = useState("");
   const [notes, setNotes] = useState("");
   const [pending, setPending] = useState(false);
@@ -128,6 +131,7 @@ function RecordPaymentDialog({ onClose }: { onClose: () => void }) {
     let cancelled = false;
     listPayers().then((list) => !cancelled && setPayers(list.filter((payer) => payer.active))).catch(() => !cancelled && setPayers([]));
     listPatientsFromApi().then((list) => !cancelled && setPatients(list)).catch(() => !cancelled && setPatients([]));
+    getCatalog().then((catalog) => !cancelled && setCustomMethods(catalog.paymentMethods.custom)).catch(() => undefined);
     return () => {
       cancelled = true;
     };
@@ -143,6 +147,7 @@ function RecordPaymentDialog({ onClose }: { onClose: () => void }) {
     if (source === "PATIENT" && !patientId) return setError("Choose the patient.");
     if (reference.trim().length < 2) return setError("Enter the check, EFT trace or receipt number.");
     if (!(Number(amount) > 0)) return setError("Enter the amount received.");
+    if (method === "GIFT_CARD" && giftCardCode.replace(/[^a-z0-9]/gi, "").length !== 12) return setError("Enter the 12-character gift card code.");
     setPending(true);
     setError("");
     try {
@@ -153,6 +158,7 @@ function RecordPaymentDialog({ onClose }: { onClose: () => void }) {
         reference: reference.trim(),
         paymentDate,
         method,
+        giftCardCode: method === "GIFT_CARD" ? giftCardCode : undefined,
         amount: Number(amount),
         notes: notes.trim() || undefined,
       });
@@ -221,9 +227,22 @@ function RecordPaymentDialog({ onClose }: { onClose: () => void }) {
         <label className="block text-sm font-semibold text-ink">
           Method
           <select className={`${fieldControlClass} mt-1.5`} value={method} onChange={(event) => setMethod(event.target.value as PaymentMethod)}>
-            {(Object.keys(PAYMENT_METHOD_LABEL) as PaymentMethod[]).map((key) => <option key={key} value={key}>{PAYMENT_METHOD_LABEL[key]}</option>)}
+            {(Object.keys(PAYMENT_METHOD_LABEL) as PaymentMethod[]).map((key) => <option key={key} value={key}>{paymentMethodLabel(key)}</option>)}
+            {source === "PATIENT" && (
+              <>
+                <option value="GIFT_CARD">Gift card</option>
+                {customMethods.map((custom) => <option key={custom} value={custom}>{custom}</option>)}
+              </>
+            )}
           </select>
         </label>
+        {source === "PATIENT" && method === "GIFT_CARD" && (
+          <label className="block text-sm font-semibold text-ink sm:col-span-2">
+            Gift card code
+            <input className={`${fieldControlClass} mt-1.5 font-mono uppercase`} maxLength={20} placeholder="XXXX-XXXX-XXXX" value={giftCardCode} onChange={(event) => setGiftCardCode(event.target.value)} />
+            <span className="mt-1 block text-xs font-normal text-ink-muted">The amount is taken off the card when you record the payment.</span>
+          </label>
+        )}
         <label className="block text-sm font-semibold text-ink sm:col-span-2">
           Notes <span className="font-normal text-ink-muted">(optional)</span>
           <input className={`${fieldControlClass} mt-1.5`} maxLength={500} value={notes} onChange={(event) => setNotes(event.target.value)} />

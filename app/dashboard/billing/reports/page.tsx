@@ -1,7 +1,7 @@
 "use client";
 
 import { PageHeader } from "../../components/WorkspacePage";
-import RevenueReportView from "../../components/RevenueReportView";
+import ReportsHub from "../../components/reports/ReportsHub";
 
 export default function BillingReportsPage() {
   return (
@@ -9,9 +9,9 @@ export default function BillingReportsPage() {
       <PageHeader
         eyebrow="Revenue Cycle"
         title="Billing Reports"
-        description="Charges, collections, denials and receivables for a period, calculated from your claims and posted payments."
+        description="Revenue, payer performance and receivables for a period, calculated from your claims and posted payments. Every report exports to CSV."
       />
-      <RevenueReportView />
+      <ReportsHub />
     </>
   );
 }

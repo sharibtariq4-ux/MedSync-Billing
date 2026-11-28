@@ -16,7 +16,7 @@ const balanceSelect = {
   claimNumber: true,
   status: true,
   serviceDate: true,
-  billedAmount: true,
+  billedAmount: true, transferredToSecondary: true,
   payerName: true,
   patientId: true,
   provider: { select: { fullName: true } },
@@ -70,7 +70,7 @@ export class StatementService {
 
     const byPatient = new Map<string, { patient: { id: string; firstName: string; lastName: string; hasPortal: boolean }; balance: Prisma.Decimal; credit: Prisma.Decimal; claims: number; oldest: Date }>();
     for (const claim of claims) {
-      const financials = claimFinancials(claim.billedAmount, claim.allocations, claim.refunds);
+      const financials = claimFinancials(claim.billedAmount, claim.allocations, claim.refunds, claim.transferredToSecondary);
       if (financials.patientBalance.isZero()) continue;
       const row = byPatient.get(claim.patientId) ?? {
         patient: { id: claim.patient.id, firstName: claim.patient.firstName, lastName: claim.patient.lastName, hasPortal: Boolean(claim.patient.userId) },
@@ -104,7 +104,7 @@ export class StatementService {
     });
     if (!patient) throw new NotFoundException("Patient not found.");
     const items = (await this.patientClaims(user.organizationId, patient.id))
-      .map((claim) => ({ claim, financials: claimFinancials(claim.billedAmount, claim.allocations, claim.refunds) }))
+      .map((claim) => ({ claim, financials: claimFinancials(claim.billedAmount, claim.allocations, claim.refunds, claim.transferredToSecondary) }))
       .filter(({ financials }) => financials.patientBalance.gt(ZERO));
     if (!items.length) throw new BadRequestException("This patient doesn't owe anything right now.");
 
@@ -154,6 +154,57 @@ export class StatementService {
     return this.presentStatement(statement, patient);
   }
 
+  /** Who a statement run would send to, with the reasons others are skipped. */
+  async batchPreview(user: AuthenticatedUser, minBalance = 5, skipIfSentWithinDays = 25) {
+    const rows = await this.balances(user);
+    const cutoff = new Date(Date.now() - skipIfSentWithinDays * 86_400_000);
+    const eligible: typeof rows = [];
+    let belowMinimum = 0;
+    let sentRecently = 0;
+    for (const row of rows) {
+      const balance = Number(row.balance);
+      if (balance <= 0) continue;
+      if (balance < minBalance) belowMinimum += 1;
+      else if (row.lastStatementDate && row.lastStatementDate > cutoff) sentRecently += 1;
+      else eligible.push(row);
+    }
+    return {
+      minBalance,
+      skipIfSentWithinDays,
+      eligible,
+      total: amount(sum(eligible.map((row) => money(row.balance)))),
+      skipped: { belowMinimum, sentRecently },
+    };
+  }
+
+  /** Statement run: issues a statement to every eligible patient. One failure doesn't stop the rest. */
+  async issueBatch(user: AuthenticatedUser, minBalance = 5, skipIfSentWithinDays = 25, ipAddress?: string) {
+    const preview = await this.batchPreview(user, minBalance, skipIfSentWithinDays);
+    if (preview.eligible.length > 1000) throw new BadRequestException("More than 1,000 patients qualify. Raise the minimum balance and run it in parts.");
+    const issued: Array<{ patientId: string; name: string; statementNumber: string; amountDue: string; portal: boolean }> = [];
+    const failed: Array<{ patientId: string; name: string; reason: string }> = [];
+    for (const row of preview.eligible) {
+      const name = `${row.patient.firstName} ${row.patient.lastName}`;
+      try {
+        const statement = await this.issue(row.patient.id, user, ipAddress);
+        issued.push({ patientId: row.patient.id, name, statementNumber: statement.statementNumber, amountDue: statement.amountDue, portal: row.patient.hasPortal });
+      } catch (error) {
+        failed.push({ patientId: row.patient.id, name, reason: error instanceof Error ? error.message : "Could not issue." });
+      }
+    }
+    await recordAudit(this.prisma, user, "STATEMENT_RUN", "Organization", user.organizationId, {
+      details: { issued: issued.length, failed: failed.length, minBalance, skipIfSentWithinDays },
+      ipAddress,
+    });
+    return {
+      issued,
+      failed,
+      total: amount(sum(issued.map((row) => money(row.amountDue)))),
+      withoutPortal: issued.filter((row) => !row.portal).length,
+      skipped: preview.skipped,
+    };
+  }
+
   async listStatements(user: AuthenticatedUser, patientId?: string) {
     const statements = await this.prisma.patientStatement.findMany({
       where: { organizationId: user.organizationId, ...(patientId ? { patientId } : {}) },
@@ -189,7 +240,7 @@ export class StatementService {
       select: { ...balanceSelect, patient: { select: { id: true, firstName: true, lastName: true } } },
     });
     return claims
-      .map((claim) => ({ claim, financials: claimFinancials(claim.billedAmount, claim.allocations, claim.refunds) }))
+      .map((claim) => ({ claim, financials: claimFinancials(claim.billedAmount, claim.allocations, claim.refunds, claim.transferredToSecondary) }))
       .filter(({ financials }) => financials.patientBalance.lt(ZERO))
       .map(({ claim, financials }) => ({
         claimId: claim.id,
@@ -236,7 +287,7 @@ export class StatementService {
       async (tx) => {
         const claim = await tx.claim.findFirst({ where: { id: dto.claimId, organizationId: user.organizationId }, select: balanceSelect });
         if (!claim) throw new NotFoundException("Claim not found.");
-        const credit = claimFinancials(claim.billedAmount, claim.allocations, claim.refunds).patientBalance.negated();
+        const credit = claimFinancials(claim.billedAmount, claim.allocations, claim.refunds, claim.transferredToSecondary).patientBalance.negated();
         const value = new Prisma.Decimal(dto.amount);
         if (credit.lte(ZERO)) throw new BadRequestException("The patient has no credit on this claim.");
         if (value.gt(credit)) throw new BadRequestException(`The patient's credit on this claim is ${amount(credit)}.`);
@@ -298,7 +349,7 @@ export class StatementService {
     ]);
 
     const visits = claims.map((claim) => {
-      const financials = claimFinancials(claim.billedAmount, claim.allocations, claim.refunds);
+      const financials = claimFinancials(claim.billedAmount, claim.allocations, claim.refunds, claim.transferredToSecondary);
       return {
         claimNumber: claim.claimNumber,
         serviceDate: claim.serviceDate,
@@ -313,7 +364,7 @@ export class StatementService {
         youOwe: amount(financials.patientBalance),
       };
     });
-    const balance = sum(claims.map((claim) => claimFinancials(claim.billedAmount, claim.allocations, claim.refunds).patientBalance));
+    const balance = sum(claims.map((claim) => claimFinancials(claim.billedAmount, claim.allocations, claim.refunds, claim.transferredToSecondary).patientBalance));
 
     return {
       balance: amount(balance),

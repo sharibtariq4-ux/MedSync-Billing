@@ -6,6 +6,8 @@ import { Suspense, useEffect, useState } from "react";
 import { useAuth } from "../../../lib/auth/AuthProvider";
 import { InviteToPortalButton, PatientAppointmentsCard } from "./RecordExtras";
 import VisitHistoryCard from "./VisitHistoryCard";
+import FamilyCard from "./FamilyCard";
+import PatientTasksCard from "./PatientTasksCard";
 import { getPatientFromApi, type ApiPatientRecord } from "../../../lib/api-client";
 
 /** The chart as this page displays it, flattened from the API record and its primary policy. */
@@ -35,6 +37,8 @@ type Patient = {
   emergencyContactName: string;
   emergencyContactRelationship: string;
   emergencyContactPhone: string;
+  referralSource: string;
+  referralDetail: string;
   createdAt: string;
 };
 
@@ -69,6 +73,8 @@ function fromApiPatient(record: ApiPatientRecord): Patient {
     emergencyContactName: record.emergencyContactName ?? "",
     emergencyContactRelationship: record.emergencyContactRelationship ?? "",
     emergencyContactPhone: record.emergencyContactPhone ?? "",
+    referralSource: record.referralSource ?? "",
+    referralDetail: record.referralDetail ?? "",
   };
 }
 
@@ -89,7 +95,8 @@ export default function PatientDetailsPage() {
 function PatientDetailsContent() {
   const params = useParams<{ id: string }>();
   const patientId = params.id;
-  const { user } = useAuth();
+  const { user, can } = useAuth();
+  const seesBilling = can("claims.read") || can("invoices.read");
   const isPatient = user.role === "PATIENT";
   const backHref = isPatient ? "/dashboard/patient" : DIRECTORY_URL;
   const [patient, setPatient] = useState<Patient | null>(null);
@@ -176,6 +183,37 @@ function PatientDetailsContent() {
                   name={`${patient.firstName} ${patient.lastName}`}
                   hasPortalAccount={hasPortalAccount}
                 />
+                {can("clinical.read") && (
+                  <Link href={`/dashboard/patients/${patient.id}/care`} className="rounded-md border border-line px-4 py-2 text-center text-sm hover:bg-surface-muted">
+                    Care plan
+                  </Link>
+                )}
+                <Link href={`/dashboard/patients/${patient.id}/documents`} className="rounded-md border border-line px-4 py-2 text-center text-sm hover:bg-surface-muted">
+                  Documents
+                </Link>
+                {can("clinical.read") && (
+                  <Link href={`/dashboard/patients/${patient.id}/photos`} className="rounded-md border border-line px-4 py-2 text-center text-sm hover:bg-surface-muted">
+                    Progress photos
+                  </Link>
+                )}
+                <Link href={`/dashboard/patients/${patient.id}/forms`} className="rounded-md border border-line px-4 py-2 text-center text-sm hover:bg-surface-muted">
+                  Forms
+                </Link>
+                {!isPatient && (can("sales.write") || can("invoices.read") || can("appointments.write")) && (
+                  <Link href={`/dashboard/patients/${patient.id}/wallet`} className="rounded-md border border-line px-4 py-2 text-center text-sm hover:bg-surface-muted">
+                    Packages & account
+                  </Link>
+                )}
+                {seesBilling && (
+                  <>
+                    <Link href={`/dashboard/patients/${patient.id}/ledger`} className="rounded-md border border-line px-4 py-2 text-center text-sm hover:bg-surface-muted">
+                      Ledger
+                    </Link>
+                    <Link href="/dashboard/billing/prior-auths" className="rounded-md border border-line px-4 py-2 text-center text-sm hover:bg-surface-muted">
+                      Prior auths
+                    </Link>
+                  </>
+                )}
                 <Link
                   href={DIRECTORY_URL}
                   className="rounded-md border border-line px-4 py-2 text-center text-sm hover:bg-surface-muted"
@@ -195,6 +233,12 @@ function PatientDetailsContent() {
             <Info label="City" value={patient.city} />
             <Info label="State" value={patient.state} />
             <Info label="ZIP code" value={patient.zipCode} />
+            {!isPatient && (
+              <Info
+                label="Heard about us"
+                value={[patient.referralSource, patient.referralDetail].filter(Boolean).join(" · ")}
+              />
+            )}
           </InfoSection>
 
           <InfoSection title="Insurance information">
@@ -231,6 +275,10 @@ function PatientDetailsContent() {
         </div>
 
         <PatientAppointmentsCard patientId={patient.id} />
+
+        {!isPatient && <FamilyCard patientId={patient.id} lastName={patient.lastName} canEdit={can("patients.write")} />}
+
+        {!isPatient && <PatientTasksCard patientId={patient.id} patientName={`${patient.firstName} ${patient.lastName}`} />}
 
         <VisitHistoryCard patientId={patient.id} />
 

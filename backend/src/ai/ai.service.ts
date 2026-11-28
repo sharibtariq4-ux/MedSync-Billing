@@ -390,6 +390,94 @@ export class AiService {
     emit({ type: "done", messageId: saved.id });
   }
 
+  /* ---------- AI scribe ---------- */
+
+  /**
+   * Turns a clinician's dictated or typed visit summary into a draft SOAP note.
+   * The draft is returned for the clinician to review and edit; nothing is saved here.
+   * The transcript itself is never stored or written to the audit log.
+   */
+  async scribe(input: { transcript: string; encounterId: string }, user: AuthenticatedUser, ipAddress?: string) {
+    const organization = await this.organization(user);
+    const reason = this.unavailableReason(user, organization);
+    if (reason) throw new ForbiddenException(AI_UNAVAILABLE_MESSAGES[reason]);
+    const encounter = await this.prisma.encounter.findFirst({
+      where: { id: input.encounterId, organizationId: user.organizationId },
+      select: { id: true, status: true, provider: { select: { userId: true } }, patient: { select: { sex: true, dateOfBirth: true } } },
+    });
+    if (!encounter) throw new NotFoundException("Encounter not found.");
+    if (encounter.status !== "OPEN") throw new ForbiddenException("Only draft notes can be written with the scribe.");
+    if (encounter.provider.userId !== user.id) throw new ForbiddenException("Only the clinician writing this note can use the scribe on it.");
+
+    const environment = aiEnvironment();
+    this.client ??= new Anthropic({ apiKey: environment.apiKey ?? undefined, maxRetries: 2, timeout: 120_000 });
+    const age = encounter.patient.dateOfBirth ? Math.floor((Date.now() - encounter.patient.dateOfBirth.getTime()) / (365.25 * 86_400_000)) : null;
+
+    let message: Anthropic.Beta.BetaMessage;
+    try {
+      message = await this.client.beta.messages.create({
+        model: environment.model,
+        max_tokens: 16000,
+        system: [
+          "You are a medical scribe drafting a visit note for a clinician to review and sign.",
+          "Write only what the dictation states. Never add findings, vital signs, diagnoses, doses or plans that were not said; if a section has nothing, return an empty string for it.",
+          "Use concise clinical style and standard abbreviations. Keep numbers exactly as dictated.",
+          "chiefComplaint: one short line. clinicalNote: subjective history then examination findings, as short labelled paragraphs or bullet lines. assessment: numbered problems with status if stated. plan: bullet lines per problem (tests, medications, education, follow-up).",
+          "Also list anything ambiguous or that the clinician should double-check (misheard drug names, unclear numbers) in reviewNotes.",
+        ].join("\n"),
+        messages: [
+          {
+            role: "user",
+            content: `Patient: ${age !== null ? `${age}-year-old` : "age not recorded"}${encounter.patient.sex ? `, ${encounter.patient.sex.toLowerCase()}` : ""}.\n\nDictation:\n<dictation>\n${input.transcript}\n</dictation>`,
+          },
+        ],
+        output_config: {
+          effort: "low",
+          format: {
+            type: "json_schema",
+            schema: {
+              type: "object",
+              properties: {
+                chiefComplaint: { type: "string" },
+                clinicalNote: { type: "string" },
+                assessment: { type: "string" },
+                plan: { type: "string" },
+                reviewNotes: { type: "array", items: { type: "string" } },
+              },
+              required: ["chiefComplaint", "clinicalNote", "assessment", "plan", "reviewNotes"],
+              additionalProperties: false,
+            },
+          },
+        },
+        ...(supportsFallback(environment.model) ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const } : {}),
+      });
+    } catch (error) {
+      this.logger.warn(`Scribe request failed: ${error instanceof Error ? error.name : "unknown"}`);
+      throw new HttpException(this.describeFailure(error).replace(/MedBot/g, "The scribe"), HttpStatus.BAD_GATEWAY);
+    }
+
+    if (message.stop_reason === "refusal") throw new HttpException("The scribe couldn't draft this note. Write it manually.", HttpStatus.UNPROCESSABLE_ENTITY);
+    if (message.stop_reason === "max_tokens") throw new HttpException("The dictation was too long to draft in one go. Split it into parts.", HttpStatus.UNPROCESSABLE_ENTITY);
+    let draft: { chiefComplaint: string; clinicalNote: string; assessment: string; plan: string; reviewNotes: string[] };
+    try {
+      draft = JSON.parse(textOf(message.content));
+    } catch {
+      throw new HttpException("The scribe returned an unreadable draft. Try again.", HttpStatus.BAD_GATEWAY);
+    }
+    await recordAudit(this.prisma, user, "AI_SCRIBE_DRAFTED", "Encounter", encounter.id, {
+      details: { model: message.model, inputTokens: message.usage.input_tokens, outputTokens: message.usage.output_tokens },
+      ipAddress,
+    });
+    return {
+      chiefComplaint: draft.chiefComplaint.slice(0, 500),
+      clinicalNote: draft.clinicalNote.slice(0, 20_000),
+      assessment: draft.assessment.slice(0, 20_000),
+      plan: draft.plan.slice(0, 20_000),
+      reviewNotes: (draft.reviewNotes ?? []).slice(0, 20).map((note) => note.slice(0, 300)),
+      model: message.model,
+    };
+  }
+
   private describeFailure(error: unknown): string {
     if (error instanceof Anthropic.APIUserAbortError) return "The reply was stopped.";
     if (error instanceof Anthropic.AuthenticationError || error instanceof Anthropic.PermissionDeniedError) {

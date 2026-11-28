@@ -1,7 +1,9 @@
 import { BadRequestException } from "@nestjs/common";
 import { DATE_PATTERN, TIME_PATTERN, toMinutes, WEEKDAYS, type Weekday } from "../common/zoned-time";
+import { VISIT_TYPE_KEYS } from "../appointments/visit-types";
 
-export type TimeWindow = { start: string; end: string };
+/** visitTypes: availability tag limiting the window to these visit types (absent = any). */
+export type TimeWindow = { start: string; end: string; visitTypes?: string[] };
 export type WeeklySchedule = Record<Weekday, TimeWindow[]>;
 export type DateOverride = { unavailable: true } | { unavailable: false; slots: TimeWindow[] };
 export type DateOverrides = Record<string, DateOverride>;
@@ -35,7 +37,14 @@ function parseWindows(value: unknown, where: string, strict: boolean): TimeWindo
       if (strict) throw new BadRequestException(`${where} has an invalid time range (use HH:mm, end after start).`);
       continue;
     }
-    windows.push({ start, end });
+    const tags = isRecord(entry) ? entry.visitTypes : undefined;
+    let visitTypes: string[] | undefined;
+    if (Array.isArray(tags) && tags.length) {
+      const valid = tags.filter((tag): tag is string => typeof tag === "string" && (VISIT_TYPE_KEYS as readonly string[]).includes(tag));
+      if (strict && valid.length !== tags.length) throw new BadRequestException(`${where} has an unknown visit type.`);
+      if (valid.length) visitTypes = [...new Set(valid)];
+    }
+    windows.push(visitTypes ? { start, end, visitTypes } : { start, end });
   }
 
   windows.sort((a, b) => toMinutes(a.start) - toMinutes(b.start));
@@ -82,6 +91,11 @@ export function parseDateOverrides(value: unknown, strict = false): DateOverride
 }
 
 /** Working windows for a local date: the date exception wins over the weekly pattern. */
+/** Whether a window allows a visit type (untagged windows allow any). */
+export function windowAllows(window: TimeWindow, visitType: string | undefined) {
+  return !window.visitTypes?.length || !visitType || window.visitTypes.includes(visitType);
+}
+
 export function windowsForDate(
   weekly: WeeklySchedule,
   overrides: DateOverrides,

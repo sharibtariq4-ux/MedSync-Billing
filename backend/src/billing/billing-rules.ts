@@ -66,3 +66,35 @@ export function addDays(date: Date, days: number): Date {
 export function isoDate(date: Date): string {
   return date.toISOString().slice(0, 10);
 }
+
+/** Health Care Provider Taxonomy code: 10 characters ending in X, e.g. 207Q00000X. */
+export function isValidTaxonomy(code: string | null | undefined): boolean {
+  return /^[0-9]{3}[0-9A-Z]{6}X$/.test((code ?? "").trim().toUpperCase());
+}
+
+export const NDC_UNITS = { UN: "Units", ML: "Milliliters", GR: "Grams", F2: "International units", ME: "Milligrams" } as const;
+export type NdcUnit = keyof typeof NDC_UNITS;
+
+/**
+ * Converts an NDC as printed on the package (4-4-2, 5-3-2 or 5-4-1 with hyphens, or
+ * already 11 digits) into the 11-digit 5-4-2 form claims require. Null when it can't.
+ */
+export function normalizeNdc(input: string | null | undefined): string | null {
+  const value = (input ?? "").trim();
+  if (!value) return null;
+  if (/^\d{11}$/.test(value)) return value;
+  const parts = value.split(/[-\s]/);
+  if (parts.length !== 3 || parts.some((part) => !/^\d+$/.test(part))) return null;
+  const [labeler, product, pack] = parts;
+  const shape = `${labeler.length}-${product.length}-${pack.length}`;
+  if (!["4-4-2", "5-3-2", "5-4-1", "5-4-2"].includes(shape)) return null;
+  return labeler.padStart(5, "0") + product.padStart(4, "0") + pack.padStart(2, "0");
+}
+
+/** 11-digit NDC shown as 5-4-2. */
+export function formatNdc(ndc: string | null | undefined): string | null {
+  return ndc && /^\d{11}$/.test(ndc) ? `${ndc.slice(0, 5)}-${ndc.slice(5, 9)}-${ndc.slice(9)}` : null;
+}
+
+export const REFERRING_QUALIFIERS = { DN: "Referring provider", DK: "Ordering provider", DQ: "Supervising provider" } as const;
+

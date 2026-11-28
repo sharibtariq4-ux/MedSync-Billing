@@ -28,6 +28,8 @@ export class PatientService {
         city: true,
         region: true,
         postalCode: true,
+        referralSource: true,
+        referralDetail: true,
         userId: true,
         ...(this.canViewClinical(user.role)
           ? {
@@ -82,6 +84,8 @@ export class PatientService {
         city: true,
         region: true,
         postalCode: true,
+        referralSource: true,
+        referralDetail: true,
         userId: true,
         ...(this.canViewClinical(user.role)
           ? {
@@ -149,6 +153,8 @@ export class PatientService {
           emergencyContactName: dto.emergencyContactName?.trim(),
           emergencyContactRelationship: dto.emergencyContactRelationship?.trim(),
           emergencyContactPhone: dto.emergencyContactPhone?.trim(),
+          ...(user.role !== UserRole.PATIENT && dto.referralSource !== undefined && { referralSource: dto.referralSource.trim() || null }),
+          ...(user.role !== UserRole.PATIENT && dto.referralDetail !== undefined && { referralDetail: dto.referralDetail.trim() || null }),
         },
         select: { id: true },
       });
@@ -230,6 +236,8 @@ export class PatientService {
           emergencyContactName: dto.emergencyContactName?.trim(),
           emergencyContactRelationship: dto.emergencyContactRelationship?.trim(),
           emergencyContactPhone: dto.emergencyContactPhone?.trim(),
+          ...(user.role !== UserRole.PATIENT && dto.referralSource !== undefined && { referralSource: dto.referralSource.trim() || null }),
+          ...(user.role !== UserRole.PATIENT && dto.referralDetail !== undefined && { referralDetail: dto.referralDetail.trim() || null }),
         },
       });
       if (updated.count !== 1) throw new NotFoundException("Patient record was not found.");

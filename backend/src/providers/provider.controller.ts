@@ -42,7 +42,7 @@ export class ProviderController {
   /** Free slots only; never reveals who holds the booked times. */
   @Get(":id/availability")
   availability(@Param("id") id: string, @Query() query: AvailabilityQueryDto, @CurrentUser() user: AuthenticatedUser) {
-    return this.providers.availability(id, query.date, user);
+    return this.providers.availability(id, query.date, user, query.visitType, query.extraMinutes ?? 0);
   }
 
   @Post()

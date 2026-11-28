@@ -22,6 +22,7 @@ import { ResetPasswordDto } from "./dto/reset-password.dto";
 import { VerifyEmailDto } from "./dto/email-verification.dto";
 import { AuthenticatedUser } from "./auth.types";
 import { createOpaqueToken, hashToken } from "./tokens";
+import { TwoFactorService } from "./two-factor.service";
 import { CODE_TTL_MINUTES, RESEND_COOLDOWN_SECONDS, VerificationService } from "./verification.service";
 import { MailService } from "../mail/mail.service";
 import { NotificationService } from "../notifications/notification.service";
@@ -75,6 +76,7 @@ export class AuthService {
     private readonly notifications: NotificationService,
     private readonly mail: MailService,
     private readonly verification: VerificationService,
+    private readonly twoFactor: TwoFactorService,
   ) {}
 
   async registerOrganization(dto: RegisterOrganizationDto, client: ClientContext) {
@@ -548,6 +550,58 @@ export class AuthService {
       });
     }
 
+    if (user.totpEnabledAt) {
+      // Password proven; the session starts only after the authenticator code (completeTwoFactor).
+      await this.audit(user.organizationId, user.id, "AUTH_LOGIN_2FA_CHALLENGED", "User", user.id, client.ipAddress);
+      const challenge = await this.jwt.signAsync(
+        { sub: user.id, org: user.organizationId, purpose: "2fa" },
+        { secret: this.challengeSecret(), expiresIn: "5m" },
+      );
+      return { twoFactorRequired: true as const, challenge };
+    }
+
+    await this.audit(user.organizationId, user.id, "AUTH_LOGIN_SUCCEEDED", "User", user.id, client.ipAddress);
+    return this.startSession(user, client);
+  }
+
+  /** Separate from the access-token secret, so a challenge can never be used as a session. */
+  private challengeSecret() {
+    return `${this.config.getOrThrow<string>("JWT_ACCESS_SECRET")}:2fa-challenge`;
+  }
+
+  /** Second step of sign-in: the authenticator or recovery code for a valid challenge. */
+  async completeTwoFactor(challenge: string, code: string, client: ClientContext): Promise<IssuedSession> {
+    let payload: { sub: string; org: string; purpose: string };
+    try {
+      payload = await this.jwt.verifyAsync(challenge, { secret: this.challengeSecret() });
+    } catch {
+      throw new UnauthorizedException("This sign-in has expired. Enter your email and password again.");
+    }
+    if (payload.purpose !== "2fa") throw new UnauthorizedException("Sign in again.");
+    const user = await this.prisma.user.findFirst({
+      where: { id: payload.sub, organizationId: payload.org },
+      include: { organization: { select: { status: true } } },
+    });
+    const now = new Date();
+    if (!user || user.status !== UserStatus.ACTIVE || user.organization.status !== OrganizationStatus.ACTIVE) {
+      throw new UnauthorizedException("Sign in again.");
+    }
+    if (user.lockedUntil && user.lockedUntil > now) {
+      throw new UnauthorizedException(`Too many attempts. Sign-in is paused for ${LOCKOUT_MINUTES} minutes.`);
+    }
+    if (!(await this.twoFactor.check(user, code))) {
+      // Wrong codes count toward the same lockout as wrong passwords.
+      const failures = user.failedLoginCount + 1;
+      await this.prisma.user.update({
+        where: { id: user.id },
+        data: failures >= MAX_FAILED_LOGINS
+          ? { failedLoginCount: 0, lockedUntil: new Date(now.getTime() + LOCKOUT_MINUTES * 60_000) }
+          : { failedLoginCount: failures },
+      });
+      await this.audit(user.organizationId, user.id, "AUTH_LOGIN_2FA_FAILED", "User", user.id, client.ipAddress);
+      throw new UnauthorizedException("That code didn't match. Use the newest code from your authenticator app, or a recovery code.");
+    }
+    await this.prisma.user.update({ where: { id: user.id }, data: { failedLoginCount: 0, lockedUntil: null } });
     await this.audit(user.organizationId, user.id, "AUTH_LOGIN_SUCCEEDED", "User", user.id, client.ipAddress);
     return this.startSession(user, client);
   }
@@ -647,16 +701,20 @@ export class AuthService {
         jobTitle: true,
         avatarKey: true,
         preferences: true,
-        organization: { select: { name: true, slug: true, timezone: true } },
+        organization: { select: { name: true, slug: true, timezone: true, requireTwoFactor: true, idleTimeoutMinutes: true } },
         patientProfile: { select: { id: true } },
         providerProfile: { select: { id: true, specialty: true } },
+        totpEnabledAt: true,
       },
     });
     if (!record) throw new NotFoundException("Account not found.");
 
-    const { avatarKey, patientProfile, providerProfile, preferences, ...profile } = record;
+    const { avatarKey, patientProfile, providerProfile, preferences, totpEnabledAt, organization, ...profile } = record;
+    const { requireTwoFactor, ...organizationInfo } = organization;
     return {
       ...profile,
+      organization: organizationInfo,
+      twoFactor: { enabled: Boolean(totpEnabledAt), required: requireTwoFactor && record.role !== UserRole.PATIENT },
       avatarUrl: avatarUrlFor(record.id, avatarKey),
       preferences: resolvePreferences(preferences),
       patientId: patientProfile?.id ?? null,

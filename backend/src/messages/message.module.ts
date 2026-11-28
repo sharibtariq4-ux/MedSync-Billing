@@ -1,5 +1,9 @@
-import { Body, Controller, Get, Module, Param, Patch, Post, Query, Req, UseGuards } from "@nestjs/common";
-import { Request } from "express";
+import { Body, Controller, Get, Module, Param, Patch, Post, Query, Req, Res, UploadedFile, UseGuards, UseInterceptors } from "@nestjs/common";
+import { FileInterceptor } from "@nestjs/platform-express";
+import { memoryStorage } from "multer";
+import { Request, Response } from "express";
+import { DOCUMENT_MAX_BYTES } from "../patient-records/documents.service";
+import { PatientRecordsModule } from "../patient-records/patient-records.module";
 import { AccessTokenGuard } from "../auth/access-token.guard";
 import { AuthModule } from "../auth/auth.module";
 import { AuthenticatedUser } from "../auth/auth.types";
@@ -38,6 +42,34 @@ export class MessageController {
     return this.messages.reply(id, dto, user, request.ip);
   }
 
+  @Post(":id/attachments")
+  @UseInterceptors(FileInterceptor("file", { storage: memoryStorage(), limits: { fileSize: DOCUMENT_MAX_BYTES, files: 1, fields: 2 } }))
+  attach(
+    @Param("id") id: string,
+    @UploadedFile() file: Express.Multer.File | undefined,
+    @Body("body") body: string | undefined,
+    @CurrentUser() user: AuthenticatedUser,
+    @Req() request: Request,
+  ) {
+    return this.messages.sendAttachment(id, file, typeof body === "string" ? body : undefined, user, request.ip);
+  }
+
+  @Get(":id/attachments/:documentId")
+  async download(
+    @Param("id") id: string,
+    @Param("documentId") documentId: string,
+    @CurrentUser() user: AuthenticatedUser,
+    @Req() request: Request,
+    @Res() response: Response,
+  ) {
+    const file = await this.messages.attachment(id, documentId, user, request.ip);
+    response.setHeader("Content-Type", file.mimeType);
+    response.setHeader("Content-Disposition", `attachment; filename="${file.fileName.replace(/[^\w.\- ]/g, "_")}"`);
+    response.setHeader("Cache-Control", "no-store");
+    response.setHeader("X-Content-Type-Options", "nosniff");
+    response.send(file.buffer);
+  }
+
   @Patch(":id")
   update(@Param("id") id: string, @Body() dto: UpdateThreadDto, @CurrentUser() user: AuthenticatedUser, @Req() request: Request) {
     return this.messages.update(id, dto, user, request.ip);
@@ -45,7 +77,7 @@ export class MessageController {
 }
 
 @Module({
-  imports: [AuthModule],
+  imports: [AuthModule, PatientRecordsModule],
   controllers: [MessageController],
   providers: [MessageService],
 })

@@ -6,7 +6,7 @@ import { CurrentUser } from "../auth/current-user.decorator";
 import { Permission } from "../auth/permissions";
 import { RequirePermissions } from "../auth/permissions.decorator";
 import { PermissionsGuard } from "../auth/permissions.guard";
-import { ChangeStatusDto, CreateAppointmentDto, ListAppointmentsDto, UpdateAppointmentDto } from "./dto/appointment.dto";
+import { CancelSeriesDto, ChangeStatusDto, CreateAppointmentDto, CreateGroupDto, CreateSeriesDto, GroupRangeDto, JoinGroupDto, ListAppointmentsDto, UpdateAppointmentDto } from "./dto/appointment.dto";
 import { AppointmentService } from "./appointment.service";
 
 /**
@@ -24,6 +24,19 @@ export class AppointmentController {
     return this.appointments.list(query, user);
   }
 
+  @Get("attendance/:patientId")
+  attendance(@Param("patientId") patientId: string, @CurrentUser() user: AuthenticatedUser) {
+    this.assertCanRead(user);
+    return this.appointments.attendance(patientId, user);
+  }
+
+  // Declared before ":id" so "groups" isn't read as an appointment id.
+  @Get("groups")
+  listGroups(@Query() query: GroupRangeDto, @CurrentUser() user: AuthenticatedUser) {
+    this.assertCanRead(user);
+    return this.appointments.listGroups(user, query);
+  }
+
   @Get(":id")
   get(@Param("id") id: string, @CurrentUser() user: AuthenticatedUser) {
     this.assertCanRead(user);
@@ -34,6 +47,45 @@ export class AppointmentController {
   create(@Body() dto: CreateAppointmentDto, @CurrentUser() user: AuthenticatedUser, @Req() request: Request) {
     this.assertCanWrite(user);
     return this.appointments.create(dto, user, request.ip);
+  }
+
+  @Post("groups")
+  @RequirePermissions(Permission.AppointmentsWrite)
+  createGroup(@Body() dto: CreateGroupDto, @CurrentUser() user: AuthenticatedUser, @Req() request: Request) {
+    return this.appointments.createGroup(dto, user, request.ip);
+  }
+
+  @Post("groups/:id/join")
+  @HttpCode(200)
+  joinGroup(@Param("id") id: string, @Body() dto: JoinGroupDto, @CurrentUser() user: AuthenticatedUser, @Req() request: Request) {
+    this.assertCanWrite(user);
+    return this.appointments.joinGroup(id, dto.patientId, user, request.ip);
+  }
+
+  @Post("groups/:id/cancel")
+  @HttpCode(200)
+  @RequirePermissions(Permission.AppointmentsWrite)
+  cancelGroup(@Param("id") id: string, @Body() dto: CancelSeriesDto, @CurrentUser() user: AuthenticatedUser, @Req() request: Request) {
+    return this.appointments.cancelGroup(id, dto.reason, user, request.ip);
+  }
+
+  @Get(":id/video")
+  video(@Param("id") id: string, @CurrentUser() user: AuthenticatedUser, @Req() request: Request) {
+    this.assertCanRead(user);
+    return this.appointments.videoLink(id, user, request.ip);
+  }
+
+  @Post("series")
+  @RequirePermissions(Permission.AppointmentsWrite)
+  createSeries(@Body() dto: CreateSeriesDto, @CurrentUser() user: AuthenticatedUser, @Req() request: Request) {
+    return this.appointments.createSeries(dto, user, request.ip);
+  }
+
+  @Post(":id/cancel-series")
+  @HttpCode(200)
+  @RequirePermissions(Permission.AppointmentsWrite)
+  cancelSeries(@Param("id") id: string, @Body() dto: CancelSeriesDto, @CurrentUser() user: AuthenticatedUser, @Req() request: Request) {
+    return this.appointments.cancelSeries(id, dto.reason, user, request.ip);
   }
 
   @Patch(":id")

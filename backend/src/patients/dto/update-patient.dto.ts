@@ -119,4 +119,14 @@ export class UpdatePatientDto {
   @IsString()
   @MaxLength(3000)
   medications?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(60)
+  referralSource?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(160)
+  referralDetail?: string;
 }

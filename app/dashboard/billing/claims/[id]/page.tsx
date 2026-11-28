@@ -24,12 +24,14 @@ import {
   type Claim,
   type PayerResponseType,
 } from "../../../../lib/api-client";
+import { NDC_UNITS } from "../../../../lib/billing-edi-client";
 import { useAuth } from "../../../../lib/auth/AuthProvider";
 import { celebrate } from "../../../../lib/effects";
 import { APPEAL_STATUS, CLAIM_EVENT_SOURCE, CLAIM_STATUS, PAYMENT_STATUS, formatDate, formatMoney } from "../../../../lib/labels";
 import { formatDateTimeIn, todayIn } from "../../../../lib/zoned-time";
 import { PageHeader } from "../../../components/WorkspacePage";
 import ClaimAssignee from "../ClaimAssignee";
+import { AttachmentsCard, CoordinationCard } from "./ClaimExtras";
 import { ReadinessCard } from "../Readiness";
 
 export default function ClaimPage() {
@@ -92,13 +94,15 @@ function ClaimView({ claim, onChange }: { claim: Claim; onChange: (claim: Claim)
           <ClaimAssignee claim={claim} onChange={onChange} />
           <BalanceCard claim={claim} />
           <ActionsCard claim={claim} timeZone={timeZone} onChange={onChange} />
+          <CoordinationCard claim={claim} onChange={onChange} />
+          <AttachmentsCard claim={claim} onChange={onChange} />
           <DenialsCard claim={claim} />
           <Card title="Details">
             <dl className="space-y-2 text-sm">
               <Row term="Rendering provider">{claim.provider.fullName}{claim.provider.npi ? ` · NPI ${claim.provider.npi}` : ""}</Row>
               <Row term="Payer ID">{claim.payer?.payerCode ?? "Not set"}</Row>
               <Row term="Payer claim number">{claim.externalReference ?? "—"}</Row>
-              <Row term="Submitted">{claim.submittedAt ? `${formatDate(claim.submittedAt)}${claim.submissionMethod === "MANUAL" ? " · recorded manually" : ""}` : "—"}</Row>
+              <Row term="Submitted">{claim.submittedAt ? `${formatDate(claim.submittedAt)}${claim.submissionMethod === "MANUAL" ? " · recorded manually" : claim.submissionMethod === "EDI_FILE" ? " · 837P file" : ""}` : "—"}</Row>
               {claim.approvedAt && <Row term="Approved">{formatDate(claim.approvedAt)}{claim.approvedBy ? ` by ${claim.approvedBy}` : ""}</Row>}
               {claim.closedReason && <Row term="Closed because">{claim.closedReason}</Row>}
             </dl>
@@ -160,7 +164,7 @@ function IssuesCard({ claim }: { claim: Claim }) {
   );
 }
 
-type LineDraft = { id: string; chargeAmount: string; units: string; modifiers: string; placeOfService: string };
+type LineDraft = { id: string; chargeAmount: string; units: string; modifiers: string; placeOfService: string; ndcCode: string; ndcUnit: string; ndcQuantity: string };
 
 function LinesCard({ claim, onSaved }: { claim: Claim; onSaved: (claim: Claim) => void }) {
   const initial = claim.lines.map((line) => ({
@@ -169,7 +173,11 @@ function LinesCard({ claim, onSaved }: { claim: Claim; onSaved: (claim: Claim) =
     units: String(line.units),
     modifiers: line.modifiers.join(", "),
     placeOfService: line.placeOfService ?? "",
+    ndcCode: line.ndc?.code ?? "",
+    ndcUnit: line.ndc?.unit ?? "UN",
+    ndcQuantity: line.ndc?.quantity == null ? "" : String(line.ndc.quantity),
   }));
+  const [showNdc, setShowNdc] = useState<string[]>([]);
   const [draft, setDraft] = useState<LineDraft[]>(initial);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -189,6 +197,8 @@ function LinesCard({ claim, onSaved }: { claim: Claim; onSaved: (claim: Claim) =
             units: Number(line.units),
             modifiers: line.modifiers.split(/[,\s]+/).filter(Boolean),
             placeOfService: line.placeOfService || undefined,
+            ndcCode: line.ndcCode.trim(),
+            ...(line.ndcCode.trim() ? { ndcUnit: line.ndcUnit, ndcQuantity: Number(line.ndcQuantity) } : {}),
           })),
         ),
       );
@@ -213,9 +223,7 @@ function LinesCard({ claim, onSaved }: { claim: Claim; onSaved: (claim: Claim) =
       ) : undefined}
     >
       <div className="-mx-5 overflow-x-auto sm:-mx-6">
-        <table className="w-full .min-w-\[720px\] {
-    min-width: 720px;
-} text-left text-sm">
+        <table className="w-full min-w-[720px] text-left text-sm">
           <thead className="border-b border-line text-xs uppercase tracking-wide text-ink-muted">
             <tr>
               <th scope="col" className="px-5 py-2 font-semibold sm:px-6">#</th>
@@ -230,7 +238,9 @@ function LinesCard({ claim, onSaved }: { claim: Claim; onSaved: (claim: Claim) =
           <tbody className="divide-y divide-line">
             {claim.lines.map((line) => {
               const row = draft.find((item) => item.id === line.id)!;
-              return (
+              const drug = line.codeSystem === "HCPCS" && /^J/i.test(line.code);
+              const ndcOpen = Boolean(line.ndc) || Boolean(row.ndcCode) || drug || showNdc.includes(line.id);
+              return [
                 <tr key={line.id}>
                   <td className="px-5 py-3 text-ink-muted sm:px-6">{line.lineNumber}</td>
                   <td className="px-3 py-3">
@@ -266,8 +276,53 @@ function LinesCard({ claim, onSaved }: { claim: Claim; onSaved: (claim: Claim) =
                       <span className="text-ink">{formatMoney(line.chargeAmount)}</span>
                     )}
                   </td>
-                </tr>
-              );
+                </tr>,
+                ndcOpen ? (
+                  <tr key={`${line.id}-ndc`} className="bg-surface-muted/50">
+                    <td />
+                    <td colSpan={6} className="px-3 py-2 text-xs">
+                      {editable ? (
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-semibold text-ink">Drug NDC</span>
+                          <input
+                            aria-label={`NDC for line ${line.lineNumber}`}
+                            className={`${inlineFieldClass} w-36 py-1 font-mono`}
+                            maxLength={13}
+                            placeholder="0409-4888-02"
+                            value={row.ndcCode}
+                            onChange={(event) => update(line.id, { ndcCode: event.target.value.replace(/[^\d-]/g, "") })}
+                          />
+                          <select aria-label={`NDC unit for line ${line.lineNumber}`} className={`${inlineFieldClass} py-1`} value={row.ndcUnit} onChange={(event) => update(line.id, { ndcUnit: event.target.value })}>
+                            {Object.entries(NDC_UNITS).map(([code, label]) => <option key={code} value={code}>{code} · {label}</option>)}
+                          </select>
+                          <input
+                            aria-label={`NDC quantity for line ${line.lineNumber}`}
+                            type="number"
+                            min={0.001}
+                            step="any"
+                            className={`${inlineFieldClass} w-24 py-1`}
+                            placeholder="Qty"
+                            value={row.ndcQuantity}
+                            onChange={(event) => update(line.id, { ndcQuantity: event.target.value })}
+                          />
+                          <span className="text-ink-muted">{drug && !row.ndcCode ? "Most payers need the NDC from the vial for J-codes." : "Enter it as printed; it's converted to 11 digits."}</span>
+                        </div>
+                      ) : line.ndc ? (
+                        <span className="text-ink">Drug NDC <span className="font-mono">{line.ndc.code}</span> · {line.ndc.unit} {line.ndc.quantity}</span>
+                      ) : (
+                        <span className="text-ink-muted">No NDC recorded.</span>
+                      )}
+                    </td>
+                  </tr>
+                ) : editable ? (
+                  <tr key={`${line.id}-ndc`}>
+                    <td />
+                    <td colSpan={6} className="px-3 pb-2">
+                      <button type="button" className="text-xs font-semibold text-brand-blue hover:text-teal" onClick={() => setShowNdc((ids) => [...ids, line.id])}>+ Add drug NDC</button>
+                    </td>
+                  </tr>
+                ) : null,
+              ];
             })}
           </tbody>
           <tfoot className="border-t border-line">
@@ -622,7 +677,10 @@ function HistoryCard({ claim, timeZone }: { claim: Claim; timeZone: string }) {
     <Card title="History" description="Every status change and where it came from.">
       <ol className="space-y-3 border-l-2 border-line pl-4">
         {[...claim.events].reverse().map((event) => {
-          const details = event.details as { reason?: string; source?: string; channel?: string; note?: string; errors?: number };
+          const details = event.details as {
+            reason?: string; source?: string; channel?: string; note?: string; errors?: number; file?: string;
+            adjustments?: Array<{ group: string; reason: string; amount: number }>;
+          };
           return (
             <li key={event.id} className="text-sm">
               <p className="text-ink">
@@ -636,6 +694,8 @@ function HistoryCard({ claim, timeZone }: { claim: Claim; timeZone: string }) {
                 {details.source ? ` · ${details.source}` : ""}
                 {details.reason ? ` · ${details.reason}` : ""}
                 {details.note ? ` · ${details.note}` : ""}
+                {details.file ? ` · ${details.file}` : ""}
+                {details.adjustments?.length ? ` · ${details.adjustments.map((row) => `${row.group}-${row.reason} ${Number(row.amount).toFixed(2)}`).join(", ")}` : ""}
                 {typeof details.errors === "number" && details.errors > 0 ? ` · ${details.errors} problem${details.errors === 1 ? "" : "s"}` : ""}
               </p>
             </li>

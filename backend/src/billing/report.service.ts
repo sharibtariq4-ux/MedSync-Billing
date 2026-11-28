@@ -36,7 +36,7 @@ export class ReportService {
       // Charges by date of service (excludes closed claims, which were voided or abandoned).
       this.prisma.claim.findMany({
         where: { organizationId: org, serviceDate: { gte: from, lte: to }, status: { not: ClaimStatus.CLOSED } },
-        select: { id: true, billedAmount: true, serviceDate: true, payerName: true, status: true, provider: { select: { fullName: true } } },
+        select: { id: true, billedAmount: true, payerSequence: true, serviceDate: true, payerName: true, status: true, provider: { select: { fullName: true } } },
       }),
       // Money by payment date.
       this.prisma.paymentAllocation.findMany({
@@ -58,7 +58,8 @@ export class ReportService {
       this.receivables.aging(user),
     ]);
 
-    const charges = sum(claims.map((claim) => claim.billedAmount));
+    // Secondary/tertiary claims re-bill the same visit, so charges count primary claims only.
+    const charges = sum(claims.filter((claim) => claim.payerSequence === "PRIMARY").map((claim) => claim.billedAmount));
     const payer = allocations.filter((row) => row.payment.source === "PAYER");
     const patient = allocations.filter((row) => row.payment.source === "PATIENT");
     const payerPayments = sum(payer.map((row) => row.amount));
@@ -75,7 +76,7 @@ export class ReportService {
     // Average daily charges over the 90 days before the end of the period, for days in A/R.
     const ninetyStart = new Date(to.getTime() - 90 * 86_400_000);
     const recentCharges = await this.prisma.claim.aggregate({
-      where: { organizationId: org, serviceDate: { gte: ninetyStart, lte: to }, status: { not: ClaimStatus.CLOSED } },
+      where: { organizationId: org, serviceDate: { gte: ninetyStart, lte: to }, status: { not: ClaimStatus.CLOSED }, payerSequence: "PRIMARY" },
       _sum: { billedAmount: true },
     });
     const dailyCharges = money(recentCharges._sum.billedAmount).dividedBy(90);
@@ -97,7 +98,7 @@ export class ReportService {
     }
 
     const byProvider = new Map<string, { claims: number; billed: Prisma.Decimal }>();
-    for (const claim of claims) {
+    for (const claim of claims.filter((candidate) => candidate.payerSequence === "PRIMARY")) {
       const row = byProvider.get(claim.provider.fullName) ?? { claims: 0, billed: ZERO };
       row.claims += 1;
       row.billed = row.billed.plus(claim.billedAmount);

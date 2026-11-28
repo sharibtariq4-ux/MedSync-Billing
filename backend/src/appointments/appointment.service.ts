@@ -3,19 +3,26 @@ import {
   ConflictException,
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
 } from "@nestjs/common";
 import { AppointmentStatus, PatientStatus, Prisma, UserRole } from "@prisma/client";
+import { randomBytes, randomUUID } from "node:crypto";
 import { AuthenticatedUser } from "../auth/auth.types";
+import { FormsService } from "../patient-records/forms.service";
+import { WaitlistService } from "../patient-records/waitlist.service";
 import { recordAudit } from "../common/audit";
-import { toMinutes, zonedParts } from "../common/zoned-time";
+import { toMinutes, zonedDayRange, zonedParts } from "../common/zoned-time";
 import { NotificationService } from "../notifications/notification.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { ACTIVE_APPOINTMENT_STATUSES } from "../providers/provider.service";
-import { parseDateOverrides, parseWeeklySchedule, windowsForDate } from "../providers/schedule";
+import { parseDateOverrides, parseWeeklySchedule, windowAllows, windowsForDate } from "../providers/schedule";
+import { parseAddOns, parseVisitTypeSettings, type AddOn, type VisitTypeKey } from "./visit-types";
 import {
   ChangeStatusDto,
   CreateAppointmentDto,
+  CreateGroupDto,
+  CreateSeriesDto,
   ListAppointmentsDto,
   UpdateAppointmentDto,
 } from "./dto/appointment.dto";
@@ -58,23 +65,54 @@ const appointmentSelect = {
   updatedAt: true,
   patient: { select: { id: true, firstName: true, lastName: true, dateOfBirth: true, phone: true, userId: true } },
   provider: { select: { id: true, fullName: true, specialty: true, userId: true } },
+  locationId: true,
+  roomId: true,
+  equipmentIds: true,
+  telehealthRoom: true,
+  groupSessionId: true,
+  addOns: true,
 } satisfies Prisma.AppointmentSelect;
 
 type AppointmentRecord = Prisma.AppointmentGetPayload<{ select: typeof appointmentSelect }>;
 
 @Injectable()
 export class AppointmentService {
+  private readonly logger = new Logger(AppointmentService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly notifications: NotificationService,
+    private readonly forms: FormsService,
+    private readonly waitlist: WaitlistService,
   ) {}
 
   /** Patients see their own visits; doctors their own schedule; staff the organization. */
   private scope(user: AuthenticatedUser): Prisma.AppointmentWhereInput {
     const base = { organizationId: user.organizationId };
-    if (user.role === UserRole.PATIENT) return { ...base, patient: { userId: user.id } };
+    if (user.role === UserRole.PATIENT) {
+      // Their own visits plus those of family members they manage in the portal.
+      return {
+        ...base,
+        patient: {
+          OR: [{ userId: user.id }, { familyMemberships: { some: { portalAccess: true, guardian: { userId: user.id } } } }],
+        },
+      };
+    }
     if (user.role === UserRole.DOCTOR) return { ...base, provider: { userId: user.id } };
     return base;
+  }
+
+  /** The patient a portal user books for: themselves, or a family member they manage. */
+  private async portalPatientId(user: AuthenticatedUser, requested?: string): Promise<string> {
+    const own = await this.prisma.patient.findFirst({ where: { userId: user.id, organizationId: user.organizationId }, select: { id: true } });
+    if (!own) throw new BadRequestException("Your portal account isn't linked to a patient record yet. Contact the practice to book.");
+    if (!requested || requested === own.id) return own.id;
+    const link = await this.prisma.familyLink.findFirst({
+      where: { organizationId: user.organizationId, guardianId: own.id, patientId: requested, portalAccess: true },
+      select: { patientId: true },
+    });
+    if (!link) throw new ForbiddenException("You can only book for yourself and family members the practice has linked to your account.");
+    return link.patientId;
   }
 
   private actor(user: AuthenticatedUser): Actor {
@@ -107,17 +145,10 @@ export class AppointmentService {
     return this.present(appointment, user);
   }
 
-  async create(dto: CreateAppointmentDto, user: AuthenticatedUser, ipAddress?: string) {
+  async create(dto: CreateAppointmentDto, user: AuthenticatedUser, ipAddress?: string, seriesId?: string) {
     const actor = this.actor(user);
     let patientId = dto.patientId;
-    if (actor === "patient") {
-      const own = await this.prisma.patient.findFirst({
-        where: { userId: user.id, organizationId: user.organizationId },
-        select: { id: true },
-      });
-      if (!own) throw new BadRequestException("Your portal account isn't linked to a patient record yet. Contact the practice to book.");
-      patientId = own.id;
-    }
+    if (actor === "patient") patientId = await this.portalPatientId(user, dto.patientId);
     if (!patientId) throw new BadRequestException("Choose the patient for this appointment.");
 
     const provider = await this.loadProvider(dto.providerId, user);
@@ -132,13 +163,30 @@ export class AppointmentService {
     if (!patient) throw new NotFoundException("Patient not found.");
     if (patient.status !== PatientStatus.ACTIVE) throw new BadRequestException("This patient's record isn't active.");
 
+    const booking = await this.bookingSettings(user);
+    const rule = booking.rules[dto.visitType as VisitTypeKey];
+    const addOns = this.pickAddOns(booking.addOns, dto.addOnIds);
+    const extra = addOns.reduce((total, addOn) => total + addOn.minutes, 0);
     const startsAt = new Date(dto.startsAt);
-    const endsAt = dto.endsAt ? new Date(dto.endsAt) : new Date(startsAt.getTime() + provider.defaultVisitMinutes * 60_000);
+    const endsAt = dto.endsAt ? new Date(dto.endsAt) : new Date(startsAt.getTime() + ((rule.minutes ?? provider.defaultVisitMinutes) + extra) * 60_000);
     this.assertTimes(startsAt, endsAt, { allowPast: false });
-    await this.assertWithinHours(provider, startsAt, endsAt, user, dto.overrideWorkingHours && actor !== "patient");
+    const override = Boolean(dto.overrideWorkingHours && actor !== "patient");
+    if (actor === "patient") {
+      if (!rule.onlineBookable) throw new BadRequestException("This kind of visit is booked by phone. Please call the practice.");
+      if (startsAt.getTime() < Date.now() + rule.minNoticeHours * 3_600_000) {
+        throw new BadRequestException(`Online bookings need at least ${rule.minNoticeHours} hour${rule.minNoticeHours === 1 ? "" : "s"} notice. Please call the practice.`);
+      }
+      if (startsAt.getTime() > Date.now() + booking.onlineBookingDays * 86_400_000) {
+        throw new BadRequestException(`You can book up to ${booking.onlineBookingDays} days ahead online.`);
+      }
+    }
+    await this.assertWithinHours(provider, startsAt, endsAt, user, override, dto.visitType);
+    if (!override) await this.assertDailyLimit(user, provider.id, dto.visitType, rule.maxPerDay, startsAt);
+
+    const resources = actor === "patient" ? { locationId: null, roomId: null, equipmentIds: [] } : await this.resolveResources(dto, user);
 
     const created = await this.serializable(async (transaction) => {
-      await this.assertNoConflicts(transaction, user, { providerId: provider.id, patientId: patient.id, startsAt, endsAt });
+      await this.assertNoConflicts(transaction, user, { providerId: provider.id, patientId: patient.id, startsAt, endsAt, roomId: resources.roomId, equipmentIds: resources.equipmentIds, bufferMinutes: rule.bufferMinutes, buffers: this.buffers(booking.rules) });
       const appointment = await transaction.appointment.create({
         data: {
           organizationId: user.organizationId,
@@ -151,6 +199,12 @@ export class AppointmentService {
           reason: dto.reason?.trim() || null,
           location: dto.location?.trim() || provider.location,
           bookedVia: actor === "patient" ? "PORTAL" : "STAFF",
+          seriesId: seriesId ?? null,
+          locationId: resources.locationId,
+          roomId: resources.roomId,
+          equipmentIds: resources.equipmentIds,
+          telehealthRoom: dto.visitType === "TELEHEALTH" ? randomBytes(12).toString("base64url") : null,
+          addOns: addOns as unknown as Prisma.InputJsonValue,
         },
         select: appointmentSelect,
       });
@@ -178,7 +232,63 @@ export class AppointmentService {
         link: "/dashboard/appointments",
       });
     }
+    // Intake/consent forms set to go out with this kind of visit. Never blocks the booking.
+    try {
+      await this.forms.autoSendForAppointment(
+        { id: created.id, organizationId: user.organizationId, patientId: patient.id, visitType: created.visitType, startsAt: created.startsAt },
+        user.id,
+      );
+    } catch (error) {
+      this.logger.warn(`Forms weren't sent for appointment ${created.id}: ${String(error)}`);
+    }
     return this.present(created, user);
+  }
+
+  /**
+   * Books the same visit repeatedly (weekly, every two weeks or monthly). Each one is
+   * checked like a single booking; occurrences that conflict are skipped and reported.
+   */
+  async createSeries(dto: CreateSeriesDto, user: AuthenticatedUser, ipAddress?: string) {
+    if (this.actor(user) === "patient") throw new ForbiddenException("Recurring visits are booked by the practice.");
+    const seriesId = randomUUID();
+    const start = new Date(dto.startsAt);
+    const length = dto.endsAt ? new Date(dto.endsAt).getTime() - start.getTime() : null;
+    const booked: Array<ReturnType<AppointmentService["present"]>> = [];
+    const skipped: Array<{ startsAt: string; reason: string }> = [];
+    for (let index = 0; index < dto.occurrences; index += 1) {
+      const at = new Date(start);
+      if (dto.frequency === "MONTHLY") at.setUTCMonth(at.getUTCMonth() + index);
+      else at.setUTCDate(at.getUTCDate() + index * (dto.frequency === "WEEKLY" ? 7 : 14));
+      try {
+        const appointment = await this.create(
+          { ...dto, startsAt: at.toISOString(), endsAt: length !== null ? new Date(at.getTime() + length).toISOString() : undefined },
+          user,
+          ipAddress,
+          seriesId,
+        );
+        booked.push(appointment);
+      } catch (error) {
+        skipped.push({ startsAt: at.toISOString(), reason: error instanceof Error ? error.message : "Couldn't be booked." });
+      }
+    }
+    return { seriesId, booked, skipped };
+  }
+
+  /** Cancels the remaining visits in a series from this one on. */
+  async cancelSeries(id: string, reason: string, user: AuthenticatedUser, ipAddress?: string) {
+    const appointment = await this.prisma.appointment.findFirst({ where: { id, ...this.scope(user) }, select: { seriesId: true, startsAt: true } });
+    if (!appointment?.seriesId) throw new BadRequestException("This visit isn't part of a series.");
+    const upcoming = await this.prisma.appointment.findMany({
+      where: { organizationId: user.organizationId, seriesId: appointment.seriesId, startsAt: { gte: appointment.startsAt }, status: { in: [S.SCHEDULED, S.CONFIRMED] } },
+      select: { id: true },
+      orderBy: { startsAt: "asc" },
+    });
+    let cancelled = 0;
+    for (const visit of upcoming) {
+      await this.changeStatus(visit.id, { status: S.CANCELLED, reason }, user, ipAddress);
+      cancelled += 1;
+    }
+    return { cancelled };
   }
 
   /** Reschedule or edit details. Staff for any appointment; doctors for their own. */
@@ -200,26 +310,48 @@ export class AppointmentService {
     }
 
     const timeChanged = dto.startsAt !== undefined || dto.endsAt !== undefined || dto.providerId !== undefined;
+    const resourcesChanged = dto.roomId !== undefined || dto.equipmentIds !== undefined || dto.locationId !== undefined;
+    const resources = resourcesChanged
+      ? await this.resolveResources(
+          {
+            locationId: dto.locationId !== undefined ? dto.locationId : existing.locationId,
+            roomId: dto.roomId !== undefined ? dto.roomId : existing.roomId,
+            equipmentIds: dto.equipmentIds ?? existing.equipmentIds,
+          },
+          user,
+        )
+      : { locationId: existing.locationId, roomId: existing.roomId, equipmentIds: existing.equipmentIds };
+    const booking = await this.bookingSettings(user);
+    const visitType = dto.visitType ?? existing.visitType;
+    const rule = booking.rules[visitType as VisitTypeKey];
+    const oldAddOns = parseAddOns(existing.addOns);
+    const addOns = dto.addOnIds ? this.pickAddOns(booking.addOns, dto.addOnIds) : oldAddOns;
+    const addOnDelta = (addOns.reduce((t, a) => t + a.minutes, 0) - oldAddOns.reduce((t, a) => t + a.minutes, 0)) * 60_000;
     const startsAt = dto.startsAt ? new Date(dto.startsAt) : existing.startsAt;
     const endsAt = dto.endsAt
       ? new Date(dto.endsAt)
-      : dto.startsAt
-        ? new Date(startsAt.getTime() + (existing.endsAt.getTime() - existing.startsAt.getTime()))
-        : existing.endsAt;
+      : new Date(startsAt.getTime() + (existing.endsAt.getTime() - existing.startsAt.getTime()) + (dto.addOnIds ? addOnDelta : 0));
+    const lengthChanged = endsAt.getTime() - startsAt.getTime() !== existing.endsAt.getTime() - existing.startsAt.getTime();
+    const scheduleChanged = timeChanged || lengthChanged || (dto.visitType !== undefined && dto.visitType !== existing.visitType);
 
-    if (timeChanged) {
+    if (scheduleChanged) {
       this.assertTimes(startsAt, endsAt, { allowPast: false });
-      await this.assertWithinHours(provider, startsAt, endsAt, user, dto.overrideWorkingHours);
+      await this.assertWithinHours(provider, startsAt, endsAt, user, dto.overrideWorkingHours, visitType);
+      if (!dto.overrideWorkingHours) await this.assertDailyLimit(user, provider.id, visitType, rule.maxPerDay, startsAt, id);
     }
 
     const updated = await this.serializable(async (transaction) => {
-      if (timeChanged) {
+      if (scheduleChanged || resourcesChanged) {
         await this.assertNoConflicts(transaction, user, {
           providerId: provider.id,
           patientId: existing.patient.id,
           startsAt,
           endsAt,
           excludeId: id,
+          roomId: resources.roomId,
+          equipmentIds: resources.equipmentIds,
+          bufferMinutes: rule.bufferMinutes,
+          buffers: this.buffers(booking.rules),
         });
       }
       const result = await transaction.appointment.update({
@@ -231,6 +363,11 @@ export class AppointmentService {
           visitType: dto.visitType,
           reason: dto.reason === undefined ? undefined : dto.reason.trim() || null,
           location: dto.location === undefined ? undefined : dto.location.trim() || null,
+          locationId: resources.locationId,
+          roomId: resources.roomId,
+          equipmentIds: resources.equipmentIds,
+          ...(dto.addOnIds ? { addOns: addOns as unknown as Prisma.InputJsonValue } : {}),
+          ...((dto.visitType ?? existing.visitType) === "TELEHEALTH" && !existing.telehealthRoom ? { telehealthRoom: randomBytes(12).toString("base64url") } : {}),
           // A new time needs to be confirmed with the patient again.
           ...(timeChanged ? { status: S.SCHEDULED, confirmedAt: null } : {}),
         },
@@ -327,8 +464,153 @@ export class AppointmentService {
           link: "/dashboard/appointments",
         });
       }
+      // Tell the front desk if a waitlisted patient fits the freed slot.
+      try {
+        await this.waitlist.onSlotFreed({ organizationId: user.organizationId, providerId: updated.provider.id, startsAt: updated.startsAt, visitType: updated.visitType });
+      } catch (error) {
+        this.logger.warn(`Waitlist check failed for appointment ${id}: ${String(error)}`);
+      }
     }
     return this.present(updated, user);
+  }
+
+  /* ---------- Group classes ---------- */
+
+  async listGroups(user: AuthenticatedUser, range: { from?: string; to?: string }) {
+    const from = range.from ? new Date(range.from) : new Date(Date.now() - 86_400_000);
+    const to = range.to ? new Date(range.to) : new Date(Date.now() + 60 * 86_400_000);
+    const actor = this.actor(user);
+    const own = actor === "patient" ? await this.prisma.patient.findFirst({ where: { userId: user.id, organizationId: user.organizationId }, select: { id: true } }) : null;
+    const sessions = await this.prisma.groupSession.findMany({
+      where: {
+        organizationId: user.organizationId,
+        startsAt: { gte: from, lt: to },
+        ...(actor === "patient" ? { status: "SCHEDULED", openForPortal: true, startsAt: { gte: new Date(), lt: to } } : {}),
+      },
+      orderBy: { startsAt: "asc" },
+      take: 300,
+    });
+    const ids = sessions.map((session) => session.id);
+    const attendees = await this.prisma.appointment.findMany({
+      where: { organizationId: user.organizationId, groupSessionId: { in: ids }, status: { notIn: [S.CANCELLED] } },
+      select: { id: true, groupSessionId: true, status: true, patientId: true, patient: { select: { id: true, firstName: true, lastName: true } } },
+    });
+    const providers = await this.prisma.provider.findMany({ where: { id: { in: sessions.map((session) => session.providerId) } }, select: { id: true, fullName: true } });
+    return sessions.map(({ telehealthRoom: _room, ...session }) => {
+      const list = attendees.filter((row) => row.groupSessionId === session.id);
+      return {
+        ...session,
+        provider: providers.find((provider) => provider.id === session.providerId) ?? null,
+        booked: list.length,
+        spotsLeft: Math.max(0, session.capacity - list.length),
+        ...(actor === "patient"
+          ? { myAppointmentId: list.find((row) => row.patientId === own?.id)?.id ?? null }
+          : { attendees: list.map((row) => ({ appointmentId: row.id, status: row.status, patient: row.patient })) }),
+      };
+    });
+  }
+
+  async createGroup(dto: CreateGroupDto, user: AuthenticatedUser, ipAddress?: string) {
+    if (this.actor(user) === "patient") throw new ForbiddenException("Classes are set up by the practice.");
+    const provider = await this.loadProvider(dto.providerId, user);
+    if (this.actor(user) === "doctor" && provider.userId !== user.id) throw new ForbiddenException("Doctors can only schedule classes they run.");
+    const startsAt = new Date(dto.startsAt);
+    const endsAt = new Date(dto.endsAt);
+    this.assertTimes(startsAt, endsAt, { allowPast: false });
+    await this.assertWithinHours(provider, startsAt, endsAt, user, dto.overrideWorkingHours);
+    const resources = await this.resolveResources({ locationId: dto.locationId, roomId: dto.roomId }, user);
+    const session = await this.serializable(async (transaction) => {
+      const overlap = { organizationId: user.organizationId, startsAt: { lt: endsAt }, endsAt: { gt: startsAt } };
+      const busy = await transaction.appointment.count({ where: { ...overlap, status: { in: ACTIVE_APPOINTMENT_STATUSES }, providerId: provider.id } });
+      const otherClass = await transaction.groupSession.count({ where: { ...overlap, status: "SCHEDULED", providerId: provider.id } });
+      if (busy || otherClass) throw new ConflictException(`${provider.fullName} already has a visit or class at that time.`);
+      if (resources.roomId) {
+        const roomBusy = await transaction.appointment.count({ where: { ...overlap, status: { in: ACTIVE_APPOINTMENT_STATUSES }, roomId: resources.roomId } });
+        const roomClass = await transaction.groupSession.count({ where: { ...overlap, status: "SCHEDULED", roomId: resources.roomId } });
+        if (roomBusy || roomClass) throw new ConflictException("That room is already booked at that time.");
+      }
+      const created = await transaction.groupSession.create({
+        data: {
+          organizationId: user.organizationId,
+          providerId: provider.id,
+          title: dto.title.trim(),
+          description: dto.description?.trim() || null,
+          visitType: dto.visitType,
+          startsAt,
+          endsAt,
+          capacity: dto.capacity,
+          locationId: resources.locationId,
+          roomId: resources.roomId,
+          openForPortal: dto.openForPortal ?? true,
+          telehealthRoom: dto.visitType === "TELEHEALTH" ? randomBytes(12).toString("base64url") : null,
+          createdById: user.id,
+        },
+      });
+      await recordAudit(transaction, user, "GROUP_SESSION_CREATED", "GroupSession", created.id, { ipAddress });
+      return created;
+    });
+    return session;
+  }
+
+  /** Adds a patient to a class (staff choose the patient; patients add themselves). Respects capacity. */
+  async joinGroup(sessionId: string, patientId: string | undefined, user: AuthenticatedUser, ipAddress?: string) {
+    const actor = this.actor(user);
+    let targetId = patientId;
+    if (actor === "patient") targetId = await this.portalPatientId(user, patientId);
+    if (!targetId) throw new BadRequestException("Choose the patient.");
+    const session = await this.prisma.groupSession.findFirst({ where: { id: sessionId, organizationId: user.organizationId } });
+    if (!session || session.status !== "SCHEDULED") throw new NotFoundException("Class not found.");
+    if (actor === "patient" && !session.openForPortal) throw new NotFoundException("Class not found.");
+    if (session.startsAt < new Date()) throw new BadRequestException("This class has already started.");
+    const patient = await this.prisma.patient.findFirst({ where: { id: targetId, organizationId: user.organizationId }, select: { id: true, status: true, userId: true } });
+    if (!patient || patient.status !== PatientStatus.ACTIVE) throw new NotFoundException("Patient not found.");
+
+    const created = await this.serializable(async (transaction) => {
+      const taken = await transaction.appointment.count({ where: { organizationId: user.organizationId, groupSessionId: session.id, status: { not: S.CANCELLED } } });
+      if (taken >= session.capacity) throw new ConflictException("This class is full.");
+      const already = await transaction.appointment.count({ where: { organizationId: user.organizationId, groupSessionId: session.id, patientId: patient.id, status: { not: S.CANCELLED } } });
+      if (already) throw new ConflictException("Already booked into this class.");
+      const clash = await transaction.appointment.count({
+        where: { organizationId: user.organizationId, patientId: patient.id, status: { in: ACTIVE_APPOINTMENT_STATUSES }, startsAt: { lt: session.endsAt }, endsAt: { gt: session.startsAt } },
+      });
+      if (clash) throw new ConflictException("The patient already has an appointment at that time.");
+      const appointment = await transaction.appointment.create({
+        data: {
+          organizationId: user.organizationId,
+          patientId: patient.id,
+          providerId: session.providerId,
+          createdById: user.id,
+          startsAt: session.startsAt,
+          endsAt: session.endsAt,
+          visitType: session.visitType,
+          reason: session.title,
+          locationId: session.locationId,
+          roomId: session.roomId,
+          telehealthRoom: session.telehealthRoom,
+          groupSessionId: session.id,
+          bookedVia: actor === "patient" ? "PORTAL" : "STAFF",
+        },
+        select: appointmentSelect,
+      });
+      await recordAudit(transaction, user, "GROUP_SESSION_JOINED", "Appointment", appointment.id, { details: { sessionId: session.id }, ipAddress });
+      return appointment;
+    });
+    return this.present(created, user);
+  }
+
+  async cancelGroup(sessionId: string, reason: string, user: AuthenticatedUser, ipAddress?: string) {
+    if (this.actor(user) === "patient") throw new ForbiddenException("Only the practice can cancel a class.");
+    const session = await this.prisma.groupSession.findFirst({ where: { id: sessionId, organizationId: user.organizationId } });
+    if (!session) throw new NotFoundException("Class not found.");
+    if (session.status === "CANCELLED") throw new BadRequestException("This class is already cancelled.");
+    const attendees = await this.prisma.appointment.findMany({
+      where: { organizationId: user.organizationId, groupSessionId: sessionId, status: { in: [S.SCHEDULED, S.CONFIRMED] } },
+      select: { id: true },
+    });
+    for (const attendee of attendees) await this.changeStatus(attendee.id, { status: S.CANCELLED, reason }, user, ipAddress);
+    await this.prisma.groupSession.update({ where: { id: sessionId }, data: { status: "CANCELLED" } });
+    await recordAudit(this.prisma, user, "GROUP_SESSION_CANCELLED", "GroupSession", sessionId, { details: { attendees: attendees.length }, ipAddress });
+    return { cancelled: attendees.length };
   }
 
   /* ---------- helpers ---------- */
@@ -366,13 +648,21 @@ export class AppointmentService {
   }
 
   private async assertWithinHours(
-    provider: { fullName: string; weeklySchedule: Prisma.JsonValue; dateOverrides: Prisma.JsonValue },
+    provider: { fullName: string; userId?: string | null; weeklySchedule: Prisma.JsonValue; dateOverrides: Prisma.JsonValue },
     startsAt: Date,
     endsAt: Date,
     user: AuthenticatedUser,
     override: boolean | undefined,
+    visitType?: string,
   ) {
     if (override) return;
+    if (provider.userId) {
+      const leave = await this.prisma.timeOff.findFirst({
+        where: { organizationId: user.organizationId, userId: provider.userId, status: "APPROVED", startDate: { lt: endsAt }, endDate: { gt: startsAt } },
+        select: { startDate: true, endDate: true },
+      });
+      if (leave) throw new BadRequestException(`${provider.fullName} is on approved time off then.`);
+    }
     const timeZone = await this.timeZone(user);
     const start = zonedParts(startsAt, timeZone);
     const end = zonedParts(new Date(endsAt.getTime() - 1), timeZone);
@@ -382,9 +672,11 @@ export class AppointmentService {
       start.date,
       start.weekday,
     );
-    const fits =
-      start.date === end.date &&
-      windows.some((window) => toMinutes(window.start) <= start.minutes && end.minutes < toMinutes(window.end));
+    const inside = (window: (typeof windows)[number]) => start.date === end.date && toMinutes(window.start) <= start.minutes && end.minutes < toMinutes(window.end);
+    const fits = windows.some((window) => inside(window) && windowAllows(window, visitType));
+    if (!fits && windows.some(inside)) {
+      throw new BadRequestException(`${provider.fullName}'s hours at that time are kept for other kinds of visits.`);
+    }
     if (!fits) {
       throw new BadRequestException(
         windows.length
@@ -397,8 +689,16 @@ export class AppointmentService {
   private async assertNoConflicts(
     transaction: Prisma.TransactionClient,
     user: AuthenticatedUser,
-    input: { providerId: string; patientId: string; startsAt: Date; endsAt: Date; excludeId?: string },
+    input: {
+      providerId: string; patientId: string; startsAt: Date; endsAt: Date; excludeId?: string; roomId?: string | null; equipmentIds?: string[];
+      bufferMinutes?: number;
+      /** Buffer kept after each kind of visit, so existing visits' buffers are respected too. */
+      buffers?: Record<string, number>;
+    },
   ) {
+    // The provider needs the buffer after this visit, and after the one before it, kept free.
+    const providerUntil = new Date(input.endsAt.getTime() + (input.bufferMinutes ?? 0) * 60_000);
+    const maxBuffer = Math.max(0, ...Object.values(input.buffers ?? {}));
     const overlap = {
       organizationId: user.organizationId,
       status: { in: ACTIVE_APPOINTMENT_STATUSES },
@@ -406,12 +706,84 @@ export class AppointmentService {
       endsAt: { gt: input.startsAt },
       ...(input.excludeId ? { id: { not: input.excludeId } } : {}),
     };
-    const [providerClash, patientClash] = await Promise.all([
-      transaction.appointment.count({ where: { ...overlap, providerId: input.providerId } }),
+    const [providerRows, patientClash, classClash] = await Promise.all([
+      transaction.appointment.findMany({
+        where: { ...overlap, startsAt: { lt: providerUntil }, endsAt: { gt: new Date(input.startsAt.getTime() - maxBuffer * 60_000) }, providerId: input.providerId },
+        select: { endsAt: true, visitType: true },
+      }),
       transaction.appointment.count({ where: { ...overlap, patientId: input.patientId } }),
+      transaction.groupSession.count({
+        where: { organizationId: overlap.organizationId, status: "SCHEDULED", providerId: input.providerId, startsAt: { lt: input.endsAt }, endsAt: { gt: input.startsAt } },
+      }),
     ]);
-    if (providerClash) throw new ConflictException("The provider already has an appointment at that time. Choose another slot.");
+    const providerClash = providerRows.some((row) => row.endsAt.getTime() + (input.buffers?.[row.visitType] ?? 0) * 60_000 > input.startsAt.getTime());
+    if (classClash) throw new ConflictException("The provider is running a class at that time.");
+    if (providerClash) {
+      throw new ConflictException(maxBuffer || input.bufferMinutes ? "The provider already has an appointment at that time, or the buffer kept free around it overlaps. Choose another slot." : "The provider already has an appointment at that time. Choose another slot.");
+    }
     if (patientClash) throw new ConflictException("This patient already has an appointment that overlaps that time.");
+    if (input.roomId) {
+      const roomClash = await transaction.appointment.count({ where: { ...overlap, roomId: input.roomId } });
+      if (roomClash) throw new ConflictException("That room is already booked at that time.");
+    }
+    if (input.equipmentIds?.length) {
+      const clash = await transaction.appointment.findFirst({ where: { ...overlap, equipmentIds: { hasSome: input.equipmentIds } }, select: { equipmentIds: true } });
+      if (clash) {
+        const busy = clash.equipmentIds.filter((value) => input.equipmentIds!.includes(value));
+        const names = await transaction.room.findMany({ where: { id: { in: busy } }, select: { name: true } });
+        throw new ConflictException(`${names.map((row) => row.name).join(", ") || "That equipment"} is already in use at that time.`);
+      }
+    }
+  }
+
+  /** Checks the location, room and equipment belong to the organization and are active. */
+  private async resolveResources(input: { locationId?: string | null; roomId?: string | null; equipmentIds?: string[] }, user: AuthenticatedUser) {
+    const locationId = input.locationId || null;
+    const roomId = input.roomId || null;
+    const equipmentIds = [...new Set(input.equipmentIds ?? [])];
+    if (locationId) {
+      const location = await this.prisma.location.findFirst({ where: { id: locationId, organizationId: user.organizationId, active: true }, select: { id: true } });
+      if (!location) throw new BadRequestException("Choose an active location.");
+    }
+    const ids = [...(roomId ? [roomId] : []), ...equipmentIds];
+    if (ids.length) {
+      const found = await this.prisma.room.findMany({ where: { id: { in: ids }, organizationId: user.organizationId, active: true }, select: { id: true, kind: true } });
+      const kind = new Map(found.map((row) => [row.id, row.kind]));
+      if (roomId && kind.get(roomId) !== "ROOM") throw new BadRequestException("Choose an active room.");
+      if (equipmentIds.some((id) => kind.get(id) !== "EQUIPMENT")) throw new BadRequestException("Choose active equipment.");
+    }
+    return { locationId, roomId, equipmentIds };
+  }
+
+  /**
+   * The meeting link for a video visit, for the patient, their provider or staff.
+   * Available from 30 minutes before until an hour after the visit.
+   */
+  async videoLink(id: string, user: AuthenticatedUser, ipAddress?: string) {
+    const appointment = await this.prisma.appointment.findFirst({
+      where: { id, ...this.scope(user) },
+      select: { id: true, visitType: true, startsAt: true, endsAt: true, status: true, telehealthRoom: true },
+    });
+    if (!appointment) throw new NotFoundException("Appointment not found.");
+    if (appointment.visitType !== "TELEHEALTH") throw new BadRequestException("This isn't a video visit.");
+    if (appointment.status === S.CANCELLED || appointment.status === S.NO_SHOW || appointment.status === S.COMPLETED) {
+      throw new BadRequestException("This visit is no longer open.");
+    }
+    const now = Date.now();
+    if (now < appointment.startsAt.getTime() - 30 * 60_000) throw new BadRequestException("The video room opens 30 minutes before the visit.");
+    if (now > appointment.endsAt.getTime() + 60 * 60_000) throw new BadRequestException("This video visit has ended.");
+    let room = appointment.telehealthRoom;
+    if (!room) {
+      room = randomBytes(12).toString("base64url");
+      await this.prisma.appointment.update({ where: { id }, data: { telehealthRoom: room } });
+    }
+    const org = await this.prisma.organization.findUniqueOrThrow({ where: { id: user.organizationId }, select: { telehealthBaseUrl: true } });
+    const base = (org.telehealthBaseUrl?.trim() || "https://meet.jit.si").replace(/\/$/, "");
+    await recordAudit(this.prisma, user, "TELEHEALTH_JOINED", "Appointment", id, { ipAddress });
+    return {
+      url: `${base}/MedSync-${room}`,
+      publicServer: base === "https://meet.jit.si",
+    };
   }
 
   /** Serializable isolation so two bookings can't take the same slot concurrently. */
@@ -424,6 +796,67 @@ export class AppointmentService {
       }
       throw error;
     }
+  }
+
+  private async bookingSettings(user: AuthenticatedUser) {
+    const organization = await this.prisma.organization.findUniqueOrThrow({
+      where: { id: user.organizationId },
+      select: { visitTypeSettings: true, appointmentAddOns: true, onlineBookingDays: true },
+    });
+    return { rules: parseVisitTypeSettings(organization.visitTypeSettings), addOns: parseAddOns(organization.appointmentAddOns), onlineBookingDays: organization.onlineBookingDays };
+  }
+
+  private buffers(rules: Record<string, { bufferMinutes: number }>) {
+    return Object.fromEntries(Object.entries(rules).map(([type, rule]) => [type, rule.bufferMinutes]));
+  }
+
+  private pickAddOns(available: AddOn[], ids: string[] | undefined): AddOn[] {
+    if (!ids?.length) return [];
+    const picked = [...new Set(ids)].map((id) => available.find((addOn) => addOn.id === id));
+    if (picked.some((addOn) => !addOn)) throw new BadRequestException("One of the add-ons is no longer offered.");
+    return picked as AddOn[];
+  }
+
+  /** The practice's cap on visits of one type per provider per day. */
+  private async assertDailyLimit(user: AuthenticatedUser, providerId: string, visitType: string, maxPerDay: number | null, startsAt: Date, excludeId?: string) {
+    if (!maxPerDay) return;
+    const timeZone = await this.timeZone(user);
+    const { date } = zonedParts(startsAt, timeZone);
+    const { start, end } = zonedDayRange(date, timeZone);
+    const count = await this.prisma.appointment.count({
+      where: { organizationId: user.organizationId, providerId, visitType, status: { in: ACTIVE_APPOINTMENT_STATUSES }, startsAt: { gte: start, lt: end }, ...(excludeId ? { id: { not: excludeId } } : {}) },
+    });
+    if (count >= maxPerDay) throw new BadRequestException(`The provider already has the most visits of this kind allowed that day (${maxPerDay}).`);
+  }
+
+  /**
+   * A patient's attendance: no-shows, cancellations (late = under 24 hours before)
+   * and completed visits, for the front desk and clinicians.
+   */
+  async attendance(patientId: string, user: AuthenticatedUser) {
+    if (this.actor(user) === "patient") throw new ForbiddenException("Attendance history is for the practice.");
+    const patient = await this.prisma.patient.findFirst({ where: { id: patientId, organizationId: user.organizationId }, select: { id: true } });
+    if (!patient) throw new NotFoundException("Patient not found.");
+    const rows = await this.prisma.appointment.findMany({
+      where: { organizationId: user.organizationId, patientId, status: { in: [S.NO_SHOW, S.CANCELLED, S.COMPLETED] } },
+      select: { status: true, startsAt: true, cancelledAt: true },
+      orderBy: { startsAt: "desc" },
+      take: 500,
+    });
+    const yearAgo = Date.now() - 365 * 86_400_000;
+    const late = (row: (typeof rows)[number]) => row.status === S.CANCELLED && row.cancelledAt !== null && row.startsAt.getTime() - row.cancelledAt.getTime() < PATIENT_CANCELLATION_NOTICE_HOURS * 3_600_000;
+    const noShows = rows.filter((row) => row.status === S.NO_SHOW);
+    const completed = rows.filter((row) => row.status === S.COMPLETED).length;
+    return {
+      completed,
+      noShows: noShows.length,
+      noShowsLastYear: noShows.filter((row) => row.startsAt.getTime() >= yearAgo).length,
+      cancellations: rows.filter((row) => row.status === S.CANCELLED).length,
+      lateCancellations: rows.filter(late).length,
+      lastNoShowAt: noShows[0]?.startsAt ?? null,
+      /** Share of finished visits the patient missed. */
+      noShowRate: completed + noShows.length ? Math.round((noShows.length / (completed + noShows.length)) * 1000) / 10 : 0,
+    };
   }
 
   private async timeZone(user: AuthenticatedUser): Promise<string> {
@@ -442,7 +875,7 @@ export class AppointmentService {
   /** Strips internal account links from the response and adds what the caller may do next. */
   private present(appointment: AppointmentRecord, user: AuthenticatedUser) {
     const actor = this.actor(user);
-    const { patient, provider, ...rest } = appointment;
+    const { patient, provider, telehealthRoom: _room, addOns, ...rest } = appointment;
     const allowedTransitions = Object.entries(TRANSITIONS[appointment.status])
       .filter(([, actors]) => actors?.includes(actor))
       .map(([status]) => status as AppointmentStatus)
@@ -462,6 +895,8 @@ export class AppointmentService {
       provider: { id: provider.id, fullName: provider.fullName, specialty: provider.specialty },
       allowedTransitions,
       canReschedule: actor !== "patient" && (appointment.status === S.SCHEDULED || appointment.status === S.CONFIRMED),
+      isVideoVisit: appointment.visitType === "TELEHEALTH",
+      addOns: parseAddOns(addOns),
     };
   }
 }

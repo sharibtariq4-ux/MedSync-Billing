@@ -11,6 +11,7 @@ import { canAccessRoute, navigationFor } from "../../lib/navigation";
 import { workspaceHome } from "../../lib/roles";
 import Sidebar from "./Sidebar";
 import Topbar from "./Topbar";
+import IdleSignOut from "./IdleSignOut";
 
 /** The persistent frame for every /dashboard route: sidebar, header and access check. */
 export default function AppShell({ children }: { children: ReactNode }) {
@@ -26,6 +27,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
   return (
     <div className="medsync-shell min-h-screen bg-canvas text-ink">
       <ThemeSync appearance={{ theme, density, skin, motion, accent, companion }} />
+      <IdleSignOut />
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-60 focus:rounded-lg focus:bg-surface focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:shadow-lg"
@@ -48,6 +50,12 @@ export default function AppShell({ children }: { children: ReactNode }) {
         <Topbar sections={sections} onOpenMobile={() => setMobileOpen(true)} mobileOpen={mobileOpen} />
         <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-6 focus:outline-none sm:px-6 sm:py-8 lg:px-8">
           {/* Keyed by path so each page gets a short entry transition (motion settings permitting). */}
+          {user.twoFactor?.required && !user.twoFactor.enabled && !pathname.startsWith("/dashboard/settings/security") && (
+            <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm print:hidden">
+              <span className="text-ink"><strong>Two-step sign-in is required.</strong> Your organization asks every staff account to turn it on.</span>
+              <Link href="/dashboard/settings/security" className="font-semibold text-brand-blue hover:text-teal">Turn it on →</Link>
+            </div>
+          )}
           <div key={pathname} className="medsync-page-enter">
             {allowed ? children : <AccessDenied home={workspaceHome(user.role)} />}
           </div>

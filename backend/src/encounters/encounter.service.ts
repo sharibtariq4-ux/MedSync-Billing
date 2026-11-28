@@ -65,6 +65,7 @@ const detailInclude = {
   appointment: { select: { id: true, startsAt: true, visitType: true, reason: true, status: true } },
   signedBy: personName,
   codedBy: personName,
+  cosigner: personName,
   diagnoses: { orderBy: { sequence: "asc" } },
   procedures: { orderBy: { createdAt: "asc" } },
   amendments: { orderBy: { createdAt: "desc" }, include: { author: personName } },
@@ -130,11 +131,13 @@ export class EncounterService {
   /* ---------- Reads ---------- */
 
   async list(query: ListEncountersDto, user: AuthenticatedUser) {
-    const mine = this.isDoctor(user) && (query.mine ?? !query.patientId);
+    const awaiting = this.isDoctor(user) && query.awaitingMyCosign === true;
+    const mine = !awaiting && this.isDoctor(user) && (query.mine ?? !query.patientId);
     const rows = await this.prisma.encounter.findMany({
       where: {
         ...this.readScope(user),
         ...(mine ? { provider: { userId: user.id } } : {}),
+        ...(awaiting ? { cosignerId: user.id, cosignedAt: null, status: { in: SIGNED_STATUSES } } : {}),
         ...(query.patientId ? { patientId: query.patientId } : {}),
         ...(query.providerId ? { providerId: query.providerId } : {}),
         ...(query.status?.length ? { status: { in: query.status } } : {}),
@@ -301,28 +304,166 @@ export class EncounterService {
     return this.present(await this.load(id, user), user);
   }
 
-  async sign(id: string, user: AuthenticatedUser, ipAddress?: string) {
+  async sign(id: string, user: AuthenticatedUser, ipAddress?: string, requestedCosignerId?: string) {
     const encounter = await this.load(id, user);
     this.assertAuthor(encounter, user);
     if (encounter.status !== EncounterStatus.OPEN) throw new BadRequestException("This encounter is already signed.");
     const errors = this.signChecks(encounter).filter((check) => check.level === "error");
     if (errors.length) throw new BadRequestException(errors.map((check) => check.message).join(" "));
+    const cosignerId = await this.resolveCosigner(encounter, user, requestedCosignerId);
 
     const now = new Date();
     // Conditional on OPEN so a double submit can't sign twice.
     const updated = await this.prisma.encounter.updateMany({
       where: { id: encounter.id, status: EncounterStatus.OPEN },
-      data: { status: EncounterStatus.SIGNED, signedAt: now, signedById: user.id, codingStatus: CodingStatus.READY_FOR_CODING },
+      data: {
+        status: EncounterStatus.SIGNED,
+        signedAt: now,
+        signedById: user.id,
+        // A note waiting for a co-signature isn't sent to billing yet.
+        codingStatus: cosignerId ? CodingStatus.NOT_READY : CodingStatus.READY_FOR_CODING,
+        ...(cosignerId ? { cosignerId, cosignRequestedAt: now, cosignedAt: null } : {}),
+      },
     });
     if (updated.count !== 1) throw new ConflictException("This encounter was just signed.");
-    await recordAudit(this.prisma, user, "ENCOUNTER_SIGNED", "Encounter", encounter.id, { ipAddress });
-    await this.notifications.notifyRoles(user.organizationId, [UserRole.BILLING_SPECIALIST], {
+    await recordAudit(this.prisma, user, "ENCOUNTER_SIGNED", "Encounter", encounter.id, { details: cosignerId ? { cosignRequested: true } : undefined, ipAddress });
+    if (cosignerId) {
+      await this.notifications.notifyUser(user.organizationId, cosignerId, {
+        type: "COSIGN_REQUESTED",
+        title: "Note waiting for your co-signature",
+        body: `${encounter.provider.fullName} signed a visit from ${this.day(encounter.serviceAt)} and asked you to co-sign.`,
+        link: `/dashboard/encounters/${encounter.id}`,
+      });
+    } else {
+      await this.notifyReadyForCoding(encounter, user);
+    }
+    return this.present(await this.load(id, user), user);
+  }
+
+  private notifyReadyForCoding(encounter: EncounterDetail, user: AuthenticatedUser) {
+    return this.notifications.notifyRoles(user.organizationId, [UserRole.BILLING_SPECIALIST], {
       type: "ENCOUNTER_SIGNED",
       title: "Encounter ready for coding",
       body: `${encounter.provider.fullName} signed a visit from ${this.day(encounter.serviceAt)}.`,
       link: `/dashboard/encounters/${encounter.id}`,
     });
+  }
+
+  /**
+   * Supervised providers (students, residents, associates) always need their
+   * supervisor's co-signature; anyone else may ask a colleague.
+   */
+  private async resolveCosigner(encounter: EncounterDetail, user: AuthenticatedUser, requested?: string): Promise<string | null> {
+    const author = await this.prisma.provider.findFirst({
+      where: { id: encounter.provider.id, organizationId: user.organizationId },
+      select: { supervisorProviderId: true },
+    });
+    if (author?.supervisorProviderId) {
+      const supervisor = await this.prisma.provider.findFirst({
+        where: { id: author.supervisorProviderId, organizationId: user.organizationId },
+        select: { userId: true, fullName: true, user: { select: { status: true, role: true } } },
+      });
+      if (!supervisor?.userId || supervisor.user?.status !== "ACTIVE" || supervisor.user.role !== UserRole.DOCTOR) {
+        throw new BadRequestException("Your notes need your supervisor's co-signature, but their account isn't active. Ask an administrator to update your supervisor in Providers.");
+      }
+      return supervisor.userId;
+    }
+    if (!requested) return null;
+    if (requested === user.id) throw new BadRequestException("Choose someone else to co-sign.");
+    const colleague = await this.prisma.user.findFirst({
+      where: { id: requested, organizationId: user.organizationId, role: UserRole.DOCTOR, status: "ACTIVE" },
+      select: { id: true },
+    });
+    if (!colleague) throw new BadRequestException("Choose an active clinician to co-sign.");
+    return colleague.id;
+  }
+
+  /** Clinicians who can be asked to co-sign. */
+  async cosigners(user: AuthenticatedUser) {
+    const doctors = await this.prisma.user.findMany({
+      where: { organizationId: user.organizationId, role: UserRole.DOCTOR, status: "ACTIVE", id: { not: user.id } },
+      select: { id: true, firstName: true, lastName: true, providerProfile: { select: { fullName: true, specialty: true } } },
+      orderBy: [{ lastName: "asc" }, { firstName: "asc" }],
+    });
+    const own = await this.prisma.provider.findFirst({
+      where: { userId: user.id, organizationId: user.organizationId },
+      select: { supervisorProviderId: true },
+    });
+    const supervisor = own?.supervisorProviderId
+      ? await this.prisma.provider.findFirst({ where: { id: own.supervisorProviderId, organizationId: user.organizationId }, select: { userId: true, fullName: true } })
+      : null;
+    return {
+      cosigners: doctors.map((doctor) => ({
+        id: doctor.id,
+        name: doctor.providerProfile?.fullName ?? [doctor.firstName, doctor.lastName].filter(Boolean).join(" "),
+        specialty: doctor.providerProfile?.specialty ?? null,
+      })),
+      requiredCosigner: supervisor?.userId ? { id: supervisor.userId, name: supervisor.fullName } : null,
+    };
+  }
+
+  /** The co-signer confirms a supervised note; it then goes to billing. */
+  async cosign(id: string, user: AuthenticatedUser, ipAddress?: string) {
+    const encounter = await this.load(id, user);
+    if (encounter.cosignerId !== user.id) throw new ForbiddenException("Only the clinician asked to co-sign can co-sign this note.");
+    if (!SIGNED_STATUSES.includes(encounter.status)) throw new BadRequestException("The note must be signed before it can be co-signed.");
+    if (encounter.cosignedAt) throw new BadRequestException("This note is already co-signed.");
+    const sendToBilling = encounter.codingStatus === CodingStatus.NOT_READY;
+    const updated = await this.prisma.encounter.updateMany({
+      where: { id: encounter.id, cosignerId: user.id, cosignedAt: null },
+      data: { cosignedAt: new Date(), ...(sendToBilling ? { codingStatus: CodingStatus.READY_FOR_CODING } : {}) },
+    });
+    if (updated.count !== 1) throw new ConflictException("This note was just co-signed.");
+    await recordAudit(this.prisma, user, "ENCOUNTER_COSIGNED", "Encounter", encounter.id, { ipAddress });
+    if (encounter.provider.userId) {
+      await this.notifications.notifyUser(user.organizationId, encounter.provider.userId, {
+        type: "ENCOUNTER_COSIGNED",
+        title: "Your note was co-signed",
+        body: `Your visit note from ${this.day(encounter.serviceAt)} was co-signed.`,
+        link: `/dashboard/encounters/${encounter.id}`,
+      });
+    }
+    if (sendToBilling) await this.notifyReadyForCoding(encounter, user);
     return this.present(await this.load(id, user), user);
+  }
+
+  /** The patient's earlier signed notes, to copy forward into this draft. */
+  async previousNotes(id: string, user: AuthenticatedUser) {
+    const encounter = await this.load(id, user);
+    this.assertAuthor(encounter, user);
+    const rows = await this.prisma.encounter.findMany({
+      where: {
+        organizationId: user.organizationId,
+        patientId: encounter.patient.id,
+        id: { not: encounter.id },
+        status: { in: SIGNED_STATUSES },
+        serviceAt: { lte: encounter.serviceAt },
+      },
+      orderBy: { serviceAt: "desc" },
+      take: 5,
+      select: {
+        id: true,
+        serviceAt: true,
+        chiefComplaint: true,
+        clinicalNote: true,
+        assessment: true,
+        plan: true,
+        provider: { select: { fullName: true } },
+        appointment: { select: { visitType: true } },
+        diagnoses: { orderBy: { sequence: "asc" }, select: { code: true, codeSystem: true, description: true } },
+      },
+    });
+    return rows.map((row) => ({
+      id: row.id,
+      serviceAt: row.serviceAt,
+      provider: row.provider.fullName,
+      visitType: row.appointment?.visitType ?? null,
+      chiefComplaint: row.chiefComplaint,
+      clinicalNote: row.clinicalNote,
+      assessment: row.assessment,
+      plan: row.plan,
+      diagnoses: row.diagnoses.map((diagnosis) => ({ code: diagnosis.code, display: displayCode(diagnosis.codeSystem, diagnosis.code), description: diagnosis.description })),
+    }));
   }
 
   /** Changes to a signed note keep the replaced text and the reason. */
@@ -353,11 +494,22 @@ export class EncounterService {
           ...(reopensCoding ? { codingStatus: CodingStatus.IN_REVIEW, codedAt: null, codedById: null } : {}),
         },
       });
+      if (encounter.cosignerId && encounter.cosignedAt) {
+        await tx.encounter.update({ where: { id: encounter.id }, data: { cosignedAt: null, cosignRequestedAt: new Date() } });
+      }
       await recordAudit(tx, user, "ENCOUNTER_AMENDED", "Encounter", encounter.id, {
         details: { fields: Object.keys(changes), reopenedCoding: reopensCoding },
         ipAddress,
       });
     });
+    if (encounter.cosignerId) {
+      await this.notifications.notifyUser(user.organizationId, encounter.cosignerId, {
+        type: "COSIGN_REQUESTED",
+        title: "Amended note needs your co-signature",
+        body: `${encounter.provider.fullName} amended a visit note from ${this.day(encounter.serviceAt)}.`,
+        link: `/dashboard/encounters/${encounter.id}`,
+      });
+    }
     if (encounter.codingStatus !== CodingStatus.NOT_READY) {
       await this.notifications.notifyRoles(user.organizationId, [UserRole.BILLING_SPECIALIST], {
         type: "ENCOUNTER_AMENDED",
@@ -620,6 +772,9 @@ export class EncounterService {
       checks.push({ level: "error", message: "Write the note or the assessment before signing." });
     }
     if (!encounter.plan?.trim()) checks.push({ level: "warning", message: "No plan recorded." });
+    if (NOTE_FIELDS.some((field) => encounter[field]?.includes("***"))) {
+      checks.push({ level: "error", message: "Fill in the *** blanks left by a saved phrase or template." });
+    }
     if (!encounter.diagnoses.length) checks.push({ level: "error", message: "Add at least one diagnosis." });
     if (!encounter.procedures.length) {
       checks.push({ level: "warning", message: "No billable service recorded. Billing will need one to create charges." });
@@ -682,6 +837,9 @@ export class EncounterService {
       signedBy: name(encounter.signedBy),
       codedAt: encounter.codedAt,
       codedBy: name(encounter.codedBy),
+      cosign: encounter.cosignerId
+        ? { cosigner: name(encounter.cosigner), requestedAt: encounter.cosignRequestedAt, cosignedAt: encounter.cosignedAt }
+        : null,
       createdAt: encounter.createdAt,
       updatedAt: encounter.updatedAt,
       patient: {
@@ -741,6 +899,7 @@ export class EncounterService {
         completeCoding: isCoder && (encounter.codingStatus === CodingStatus.IN_REVIEW || encounter.codingStatus === CodingStatus.READY_FOR_CODING),
         reopenCoding: isCoder && encounter.codingStatus === CodingStatus.CODED,
         addFollowUp: isAuthor,
+        cosign: signed && encounter.cosignerId === user.id && !encounter.cosignedAt && user.permissions.includes(Permission.EncountersSign),
       },
     };
   }

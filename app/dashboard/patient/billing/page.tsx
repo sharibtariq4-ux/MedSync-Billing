@@ -7,7 +7,7 @@ import Card from "../../../components/ui/Card";
 import Spinner from "../../../components/ui/Spinner";
 import StatusBadge from "../../../components/ui/StatusBadge";
 import { getMyBilling, type MyBilling } from "../../../lib/api-client";
-import { PAYMENT_METHOD_LABEL, formatDate, formatMoney } from "../../../lib/labels";
+import { paymentMethodLabel, formatDate, formatMoney } from "../../../lib/labels";
 import { PageHeader } from "../../components/WorkspacePage";
 
 /** The patient's own bills: what they owe after insurance, statements, and payments. */
@@ -109,7 +109,7 @@ export default function MyBillingPage() {
           <ul className="divide-y divide-line">
             {data.payments.map((payment) => (
               <li key={payment.id} className="flex items-center justify-between py-3 text-sm">
-                <span className="text-ink">{formatDate(payment.paymentDate)} · {PAYMENT_METHOD_LABEL[payment.method]} · receipt {payment.reference}</span>
+                <span className="text-ink">{formatDate(payment.paymentDate)} · {paymentMethodLabel(payment.method)} · receipt {payment.reference}</span>
                 <span className="font-semibold text-ink">{formatMoney(payment.amount)}</span>
               </li>
             ))}

@@ -10,7 +10,12 @@ import {
   amount,
   CLOSABLE_CLAIM_STATUSES,
   EDITABLE_CLAIM_STATUSES,
+  formatNdc,
+  isValidNpi,
   money,
+  NDC_UNITS,
+  normalizeNdc,
+  REFERRING_QUALIFIERS,
   PAYMENT_STATUSES,
   RESPONSE_TRANSITIONS,
   sum,
@@ -19,12 +24,15 @@ import {
 import { ClaimReadinessService, readinessSelect } from "./claim-readiness";
 import { DenialInsightsService } from "./denial-insights.service";
 import { claimFinancials, ClaimIssue, scrubClaim, scrubInclude } from "./claim-scrubber";
+import { applyClaimRules } from "./claim-rules";
+import type { CobDetails } from "./claim-form";
 import {
   CloseClaimDto,
   CreateClaimDto,
   ListClaimsDto,
   RecordResponseDto,
   RecordSubmissionDto,
+  ReferringProviderDto,
   UpdateClaimLinesDto,
 } from "./dto/billing.dto";
 
@@ -50,7 +58,12 @@ const detailInclude = {
   allocations: { ...allocationInclude, orderBy: { createdAt: "asc" } },
   denials: { orderBy: { createdAt: "desc" }, include: { assignedTo: { select: { id: true, firstName: true, lastName: true } } } },
   refunds: { orderBy: { issuedAt: "desc" } },
+  primaryClaim: { select: { id: true, claimNumber: true, payerName: true, payerSequence: true, insurancePolicyId: true } },
+  followingClaims: { select: { id: true, claimNumber: true, payerName: true, payerSequence: true, status: true } },
+  attachments: { orderBy: { createdAt: "asc" } },
 } satisfies Prisma.ClaimInclude;
+
+const NEXT_SEQUENCE: Record<string, string | undefined> = { PRIMARY: "SECONDARY", SECONDARY: "TERTIARY" };
 
 type ClaimDetail = Prisma.ClaimGetPayload<{ include: typeof detailInclude }>;
 
@@ -171,6 +184,7 @@ export class ClaimService {
     if (open) throw new ConflictException(`Claim ${open.claimNumber} is already open for this encounter and policy.`);
 
     const fees = await this.feeMap(user.organizationId);
+    const priorAuthNumber = await this.matchingPriorAuth(user.organizationId, encounter.patientId, encounter.serviceAt, encounter.procedures.map((procedure) => procedure.code));
     const codeBySequence = new Map(encounter.diagnoses.map((diagnosis) => [diagnosis.sequence, diagnosis.code]));
     const placeOfService = encounter.appointment?.visitType === "TELEHEALTH" ? "10" : "11";
     const lines = encounter.procedures.map((procedure, index) => {
@@ -207,6 +221,7 @@ export class ClaimService {
           payerName: payer.name,
           claimNumber: `${organization.claimPrefix}-${String(organization.claimSequence).padStart(6, "0")}`,
           serviceDate: encounter.serviceAt,
+          priorAuthNumber,
           billedAmount: sum(lines.map((line) => line.chargeAmount)),
           lines: { createMany: { data: lines.map(({ organizationId: _org, ...line }) => line) } },
         },
@@ -350,6 +365,22 @@ export class ClaimService {
       if (modifiers.some((modifier) => !isModifierFormat(modifier))) throw new BadRequestException("Modifiers are 2 letters or digits.");
       line.modifiers = [...new Set(modifiers)];
     }
+    // Drug lines: NDC in 11-digit form with a unit and quantity, or nothing.
+    const ndc = new Map<string, { ndcCode: string | null; ndcUnit: string | null; ndcQuantity: Prisma.Decimal | null } | undefined>();
+    for (const line of dto.lines) {
+      if (line.ndcCode === undefined) continue;
+      if (!line.ndcCode.trim()) {
+        ndc.set(line.id, { ndcCode: null, ndcUnit: null, ndcQuantity: null });
+        continue;
+      }
+      const code = normalizeNdc(line.ndcCode);
+      const label = `Line ${byId.get(line.id)!.lineNumber}`;
+      if (!code) throw new BadRequestException(`${label}: enter the NDC as printed on the package (for example 0409-4888-02) or as 11 digits.`);
+      const unit = (line.ndcUnit ?? "").toUpperCase();
+      if (!(unit in NDC_UNITS)) throw new BadRequestException(`${label}: choose the NDC unit (UN, ML, GR, F2 or ME).`);
+      if (!line.ndcQuantity || line.ndcQuantity <= 0) throw new BadRequestException(`${label}: enter the NDC quantity given.`);
+      ndc.set(line.id, { ndcCode: code, ndcUnit: unit, ndcQuantity: new Prisma.Decimal(line.ndcQuantity) });
+    }
 
     await this.prisma.$transaction(async (tx) => {
       for (const line of dto.lines) {
@@ -360,6 +391,7 @@ export class ClaimService {
             units: new Prisma.Decimal(line.units),
             modifiers: line.modifiers,
             placeOfService: line.placeOfService ?? byId.get(line.id)!.placeOfService,
+            ...(ndc.get(line.id) ?? {}),
           },
         });
       }
@@ -403,8 +435,10 @@ export class ClaimService {
   private async validateNow(id: string, user: Actor) {
     const claim = await this.prisma.claim.findFirst({ where: { id, organizationId: user.organizationId }, include: scrubInclude });
     if (!claim) throw new NotFoundException("Claim not found.");
+    const rules = await this.prisma.claimRule.findMany({ where: { organizationId: user.organizationId, active: true } });
     const issues = [
       ...scrubClaim(claim, await this.duplicateCount(claim.id, user)),
+      ...applyClaimRules(claim, rules),
       ...(await this.denialInsights.patternWarnings(user.organizationId, {
         id: claim.id,
         payerId: claim.payerId,
@@ -436,15 +470,17 @@ export class ClaimService {
   private async duplicateCount(claimId: string, user: Actor) {
     const claim = await this.prisma.claim.findFirst({
       where: { id: claimId, organizationId: user.organizationId },
-      select: { patientId: true, serviceDate: true, lines: { select: { serviceCode: true } } },
+      select: { patientId: true, serviceDate: true, primaryClaimId: true, lines: { select: { serviceCode: true } } },
     });
     if (!claim) return 0;
+    // Claims in the same coordination-of-benefits chain re-bill the same visit on purpose.
     const day = new Date(claim.serviceDate);
     day.setUTCHours(0, 0, 0, 0);
     return this.prisma.claim.count({
       where: {
         organizationId: user.organizationId,
-        id: { not: claimId },
+        id: { notIn: [claimId, ...(claim.primaryClaimId ? [claim.primaryClaimId] : [])] },
+        OR: [{ primaryClaimId: null }, { primaryClaimId: { not: claimId } }],
         patientId: claim.patientId,
         status: { not: S.CLOSED },
         serviceDate: { gte: day, lt: new Date(day.getTime() + 86_400_000) },
@@ -551,8 +587,20 @@ export class ClaimService {
     if (claim.allocations.some((allocation) => allocation.payment.status === "RECEIVED")) {
       throw new BadRequestException("A payment that hasn't been posted is allocated to this claim. Post or change it first.");
     }
+    if (claim.followingClaims.some((following) => following.status !== S.CLOSED)) {
+      throw new BadRequestException("Close the claim to the next payer first.");
+    }
     await this.prisma.$transaction(async (tx) => {
       await this.transition(tx, user, claim.id, claim.status, S.CLOSED, "USER", { reason: dto.reason.trim() }, { closedReason: dto.reason.trim() });
+      if (claim.primaryClaimId) {
+        // What this payer didn't cover goes back to the patient on the earlier claim.
+        const uncovered = claimFinancials(claim.billedAmount, claim.allocations, claim.refunds, claim.transferredToSecondary).insuranceBalance;
+        const primary = await tx.claim.findFirst({ where: { id: claim.primaryClaimId, organizationId: user.organizationId }, select: { transferredToSecondary: true } });
+        if (primary) {
+          const next = money(primary.transferredToSecondary).minus(uncovered);
+          await tx.claim.update({ where: { id: claim.primaryClaimId }, data: { transferredToSecondary: next.lt(ZERO) ? ZERO : next } });
+        }
+      }
       await recordAudit(tx, user, "CLAIM_CLOSED", "Claim", claim.id, { ipAddress });
     });
     return this.get(claim.id, user);
@@ -585,6 +633,219 @@ export class ClaimService {
         }, {}, reference);
       }
     }
+  }
+
+  /* ---------- Coordination of benefits ---------- */
+
+  /**
+   * Bills what the earlier payer left (the patient responsibility still unpaid) to the
+   * patient's next insurance. The amount moves from the patient's balance on the earlier
+   * claim to the new claim, and comes back if the new claim closes unpaid.
+   */
+  async createSecondary(id: string, policyId: string | undefined, user: AuthenticatedUser, ipAddress?: string) {
+    const primary = await this.load(id, user);
+    const nextSequence = NEXT_SEQUENCE[primary.payerSequence];
+    if (!nextSequence) throw new BadRequestException("A tertiary claim is the last payer in the chain.");
+    if (primary.status === S.CLOSED) throw new BadRequestException("This claim is closed.");
+    if (primary.followingClaims.some((claim) => claim.status !== S.CLOSED)) throw new ConflictException("A claim to the next payer is already open.");
+    const financials = claimFinancials(primary.billedAmount, primary.allocations, primary.refunds, primary.transferredToSecondary);
+    if (!financials.processed) throw new BadRequestException("Post this payer's payment or adjustment first, so the next payer can see what it paid.");
+    const crossover = financials.patientBalance;
+    if (crossover.lte(ZERO)) throw new BadRequestException("Nothing is left for another payer: the patient owes nothing on this claim.");
+
+    const policies = await this.prisma.insurancePolicy.findMany({
+      where: { organizationId: user.organizationId, patientId: primary.patientId },
+      orderBy: [{ isPrimary: "desc" }, { createdAt: "asc" }],
+    });
+    const used = new Set([primary.insurancePolicyId, primary.primaryClaim?.insurancePolicyId].filter(Boolean));
+    const policy = policyId ? policies.find((candidate) => candidate.id === policyId) : policies.find((candidate) => !used.has(candidate.id));
+    if (!policy) throw new BadRequestException("Add the patient's other insurance policy on their record first.");
+    if (used.has(policy.id)) throw new BadRequestException("Choose a different policy from the one already billed.");
+
+    let payerId = policy.payerId;
+    if (!payerId) {
+      const match = await this.prisma.payer.findFirst({ where: { organizationId: user.organizationId, name: { equals: policy.payerName, mode: "insensitive" } }, select: { id: true } });
+      payerId = match?.id ?? null;
+    }
+    if (!payerId) throw new BadRequestException(`"${policy.payerName}" isn't set up as a payer. Add it in Billing configuration.`);
+    const payer = await this.prisma.payer.findFirst({ where: { id: payerId, organizationId: user.organizationId } });
+    if (!payer) throw new NotFoundException("Payer not found.");
+
+    const cob = await this.cobFor(primary, financials);
+
+    const claimId = await this.prisma.$transaction(async (tx) => {
+      if (!policy.payerId) await tx.insurancePolicy.update({ where: { id: policy.id }, data: { payerId: payer.id } });
+      const organization = await tx.organization.update({
+        where: { id: user.organizationId },
+        data: { claimSequence: { increment: 1 } },
+        select: { claimSequence: true, claimPrefix: true },
+      });
+      const claim = await tx.claim.create({
+        data: {
+          organizationId: user.organizationId,
+          patientId: primary.patientId,
+          providerId: primary.providerId,
+          encounterId: primary.encounterId,
+          insurancePolicyId: policy.id,
+          payerId: payer.id,
+          payerName: payer.name,
+          claimNumber: `${organization.claimPrefix}-${String(organization.claimSequence).padStart(6, "0")}`,
+          serviceDate: primary.serviceDate,
+          billedAmount: crossover,
+          payerSequence: nextSequence,
+          primaryClaimId: primary.id,
+          priorPayerPaid: money(primary.priorPayerPaid).plus(financials.payerPaid),
+          priorAdjustments: money(primary.priorAdjustments).plus(financials.adjustments),
+          cobDetails: cob as unknown as Prisma.InputJsonValue,
+          priorAuthNumber: primary.priorAuthNumber,
+          referringProviderName: primary.referringProviderName,
+          referringProviderNpi: primary.referringProviderNpi,
+          referringProviderQualifier: primary.referringProviderQualifier,
+          lines: {
+            createMany: {
+              data: primary.lines.map((line) => ({
+                lineNumber: line.lineNumber,
+                serviceCodeSystem: line.serviceCodeSystem,
+                serviceCode: line.serviceCode,
+                description: line.description,
+                units: line.units,
+                modifiers: line.modifiers,
+                placeOfService: line.placeOfService,
+                chargeAmount: line.chargeAmount,
+                diagnosisCodes: line.diagnosisCodes,
+                ndcCode: line.ndcCode,
+                ndcUnit: line.ndcUnit,
+                ndcQuantity: line.ndcQuantity,
+              })),
+            },
+          },
+        },
+        select: { id: true },
+      });
+      await tx.claim.update({ where: { id: primary.id }, data: { transferredToSecondary: money(primary.transferredToSecondary).plus(crossover) } });
+      await this.event(tx, user, claim.id, null, S.DRAFT, "SYSTEM", { note: `${nextSequence.toLowerCase()} claim after ${primary.claimNumber}`, crossover: amount(crossover) });
+      await recordAudit(tx, user, "CLAIM_SECONDARY_CREATED", "Claim", claim.id, { details: { primaryClaimId: primary.id, amount: amount(crossover) }, ipAddress });
+      return claim.id;
+    });
+    await this.validateNow(claimId, user);
+    return this.get(claimId, user);
+  }
+
+  /** The earlier payer's adjudication, for the next payer: from an imported ERA when we have one. */
+  private async cobFor(primary: ClaimDetail, financials: ReturnType<typeof claimFinancials>): Promise<CobDetails> {
+    const policy = primary.insurancePolicyId
+      ? await this.prisma.insurancePolicy.findFirst({
+          where: { id: primary.insurancePolicyId, organizationId: primary.organizationId },
+          select: { memberId: true, groupNumber: true, policyHolder: true, relationship: true },
+        })
+      : null;
+    const posted = primary.allocations.filter((allocation) => allocation.payment.source === "PAYER" && ["POSTED", "RECONCILED"].includes(allocation.payment.status));
+    const lastPaid = posted.map((allocation) => allocation.payment.paymentDate).sort((a, b) => b.getTime() - a.getTime())[0] ?? null;
+
+    // Detailed adjustments are recorded on the claim when an 835 is posted.
+    const eraEvent = [...primary.statusEvents].reverse().find((event) => Array.isArray((event.details as { adjustments?: unknown } | null)?.adjustments));
+    let adjustments: CobDetails["adjustments"];
+    if (eraEvent) {
+      adjustments = (eraEvent.details as { adjustments: Array<{ group: string; reason: string; amount: number }> }).adjustments.map((row) => ({
+        group: row.group, reason: row.reason, amount: Number(row.amount).toFixed(2),
+      }));
+    } else {
+      adjustments = [
+        ...posted.filter((allocation) => !money(allocation.adjustment).isZero()).map((allocation) => ({
+          group: allocation.adjustmentGroup ?? "CO",
+          reason: allocation.adjustmentReason ?? "45",
+          amount: amount(money(allocation.adjustment)),
+        })),
+        // Without an ERA the patient-responsibility total is known but not its reason; coinsurance (2) is assumed.
+        ...(financials.patientResponsibility.gt(ZERO) ? [{ group: "PR", reason: "2", amount: amount(financials.patientResponsibility) }] : []),
+      ];
+    }
+    return {
+      payerName: primary.payer?.name ?? primary.payerName,
+      payerCode: primary.payer?.payerCode ?? null,
+      payerSequence: primary.payerSequence,
+      memberId: policy?.memberId ?? null,
+      groupNumber: policy?.groupNumber ?? null,
+      policyHolder: policy?.policyHolder ?? null,
+      relationship: !policy?.relationship || /self/i.test(policy.relationship) ? "18" : "G8",
+      paidDate: lastPaid ? lastPaid.toISOString().slice(0, 10) : null,
+      paid: amount(financials.payerPaid),
+      adjustments,
+    };
+  }
+
+  /** Prior authorization number for a new claim: an approved auth covering the date and one of the services. */
+  async matchingPriorAuth(organizationId: string, patientId: string, serviceAt: Date, codes: string[]) {
+    const auths = await this.prisma.priorAuthorization.findMany({
+      where: {
+        organizationId, patientId, status: "APPROVED", authNumber: { not: null },
+        AND: [
+          { OR: [{ startDate: null }, { startDate: { lte: serviceAt } }] },
+          { OR: [{ endDate: null }, { endDate: { gte: new Date(serviceAt.getTime() - 86_400_000) } }] },
+        ],
+      },
+      orderBy: { createdAt: "desc" },
+      select: { authNumber: true, serviceCodes: true },
+    });
+    const match = auths.find((auth) => !auth.serviceCodes.length || auth.serviceCodes.some((code) => codes.includes(code)));
+    return match?.authNumber ?? null;
+  }
+
+  /** Staff edit the prior authorization number on a claim that hasn't been submitted. */
+  async setPriorAuthNumber(id: string, value: string | null, user: AuthenticatedUser, ipAddress?: string) {
+    const claim = await this.load(id, user);
+    if (!EDITABLE_CLAIM_STATUSES.includes(claim.status)) throw new BadRequestException("This claim can't be edited in its current status.");
+    await this.prisma.$transaction(async (tx) => {
+      await tx.claim.update({ where: { id: claim.id }, data: { priorAuthNumber: value?.trim() || null } });
+      await recordAudit(tx, user, "CLAIM_PRIOR_AUTH_SET", "Claim", claim.id, { ipAddress });
+    });
+    await this.validateNow(claim.id, user);
+    return this.get(claim.id, user);
+  }
+
+  /** Referring, ordering or supervising provider (CMS-1500 box 17). Empty name clears it. */
+  async setReferringProvider(id: string, dto: ReferringProviderDto, user: AuthenticatedUser, ipAddress?: string) {
+    const claim = await this.load(id, user);
+    if (!EDITABLE_CLAIM_STATUSES.includes(claim.status)) throw new BadRequestException("This claim can't be edited in its current status.");
+    const name = dto.name?.trim().replace(/\s+/g, " ") ?? "";
+    let data: { referringProviderName: string | null; referringProviderNpi: string | null; referringProviderQualifier: string | null };
+    if (!name) {
+      data = { referringProviderName: null, referringProviderNpi: null, referringProviderQualifier: null };
+    } else {
+      const npi = (dto.npi ?? "").replace(/\D/g, "");
+      if (!isValidNpi(npi)) throw new BadRequestException("Enter the referring provider's 10-digit NPI. Look it up on the NPPES registry if you don't have it.");
+      const qualifier = (dto.qualifier ?? "DN").toUpperCase();
+      if (!(qualifier in REFERRING_QUALIFIERS)) throw new BadRequestException("Choose referring, ordering or supervising provider.");
+      data = { referringProviderName: name, referringProviderNpi: npi, referringProviderQualifier: qualifier };
+    }
+    await this.prisma.$transaction(async (tx) => {
+      await tx.claim.update({ where: { id: claim.id }, data });
+      await recordAudit(tx, user, "CLAIM_REFERRING_PROVIDER_SET", "Claim", claim.id, { details: { cleared: !name }, ipAddress });
+    });
+    await this.validateNow(claim.id, user);
+    return this.get(claim.id, user);
+  }
+
+  /** Claims in an 837 batch move from APPROVED to SUBMITTED inside the batch's transaction. */
+  async markSubmittedElectronically(tx: Tx, user: AuthenticatedUser, claimId: string, batch: { id: string; controlNumber: number; fileName: string }) {
+    await this.transition(
+      tx, user, claimId, S.APPROVED, S.SUBMITTED, "EDI_837",
+      { batch: batch.controlNumber, file: batch.fileName },
+      { submittedAt: new Date(), submissionMethod: "EDI_FILE", submissionBatchId: batch.id },
+      String(batch.controlNumber),
+    );
+  }
+
+  /** Notes an imported remittance on the claim's history (status unchanged), with its adjustment detail. */
+  async recordRemittanceEvent(tx: Tx, user: AuthenticatedUser, claimId: string, details: Record<string, unknown>, externalReference?: string) {
+    await this.recordEdiEvent(tx, user, claimId, "EDI_835", details, externalReference);
+  }
+
+  /** Notes an electronic response (835, 277, 999) on the claim's history without changing its status. */
+  async recordEdiEvent(tx: Tx, user: AuthenticatedUser, claimId: string, source: string, details: Record<string, unknown>, externalReference?: string) {
+    const claim = await tx.claim.findFirst({ where: { id: claimId, organizationId: user.organizationId }, select: { status: true } });
+    if (!claim) return;
+    await this.event(tx, user, claimId, claim.status, claim.status, source, details, externalReference);
   }
 
   /* ---------- Helpers ---------- */
@@ -642,7 +903,7 @@ export class ClaimService {
   }
 
   private present(claim: ClaimDetail, user: AuthenticatedUser, actorName: Map<string, string | null>) {
-    const financials = claimFinancials(claim.billedAmount, claim.allocations, claim.refunds);
+    const financials = claimFinancials(claim.billedAmount, claim.allocations, claim.refunds, claim.transferredToSecondary);
     const issues = (claim.validationIssues as ClaimIssue[] | null) ?? [];
     const canWrite = user.permissions.includes(Permission.ClaimsWrite);
     const canSubmit = user.permissions.includes(Permission.ClaimsSubmit);
@@ -674,6 +935,7 @@ export class ClaimService {
         placeOfService: line.placeOfService,
         chargeAmount: amount(money(line.chargeAmount)),
         diagnosisCodes: line.diagnosisCodes.map((code) => displayCode("ICD10CM", code)),
+        ndc: line.ndcCode ? { code: formatNdc(line.ndcCode), unit: line.ndcUnit, quantity: line.ndcQuantity === null ? null : Number(line.ndcQuantity) } : null,
       })),
       billedAmount: amount(financials.billed),
       financials: {
@@ -702,6 +964,24 @@ export class ClaimService {
       submittedAt: claim.submittedAt,
       externalReference: claim.externalReference,
       closedReason: claim.closedReason,
+      payerSequence: claim.payerSequence,
+      priorAuthNumber: claim.priorAuthNumber,
+      referringProvider: claim.referringProviderName
+        ? { name: claim.referringProviderName, npi: claim.referringProviderNpi, qualifier: claim.referringProviderQualifier ?? "DN" }
+        : null,
+      priorPayerPaid: amount(money(claim.priorPayerPaid)),
+      transferredToSecondary: amount(money(claim.transferredToSecondary)),
+      primaryClaim: claim.primaryClaim ? { id: claim.primaryClaim.id, claimNumber: claim.primaryClaim.claimNumber, payerName: claim.primaryClaim.payerName, payerSequence: claim.primaryClaim.payerSequence } : null,
+      followingClaims: claim.followingClaims,
+      attachments: claim.attachments.map((attachment) => ({
+        id: attachment.id,
+        fileName: attachment.fileName,
+        mimeType: attachment.mimeType,
+        sizeBytes: attachment.sizeBytes,
+        reportType: attachment.reportType,
+        description: attachment.description,
+        createdAt: attachment.createdAt,
+      })),
       assignedTo: claim.assignedTo ? { id: claim.assignedTo.id, name: name(claim.assignedTo) } : null,
       events: claim.statusEvents.map((event) => {
         const details = (event.details ?? {}) as Record<string, unknown> & { by?: string };
@@ -742,8 +1022,11 @@ export class ClaimService {
         assignedTo: denial.assignedTo ? { id: denial.assignedTo.id, name: name(denial.assignedTo) } : null,
         createdAt: denial.createdAt,
       })),
-      /** No clearinghouse is connected; submission is recorded manually. */
-      electronicSubmission: { available: false, reason: "No clearinghouse is connected. Submit through the payer's portal or on paper, then record it here." },
+      /** 837P files are generated for upload to a clearinghouse; there is no direct transmission yet. */
+      electronicSubmission: {
+        available: true,
+        reason: "Approved claims can be sent in an 837P file (Billing → Electronic claims) and uploaded to your clearinghouse, such as Office Ally.",
+      },
       can: {
         editLines: canWrite && EDITABLE_CLAIM_STATUSES.includes(claim.status),
         validate: canWrite && EDITABLE_CLAIM_STATUSES.includes(claim.status),
@@ -754,6 +1037,15 @@ export class ClaimService {
           : [],
         correct: canWrite && (claim.status === S.REJECTED || claim.status === S.DENIED),
         close: canWrite && CLOSABLE_CLAIM_STATUSES.includes(claim.status),
+        editPriorAuth: canWrite && EDITABLE_CLAIM_STATUSES.includes(claim.status),
+        attach: canWrite && claim.status !== S.CLOSED,
+        createSecondary:
+          canWrite &&
+          Boolean(NEXT_SEQUENCE[claim.payerSequence]) &&
+          claim.status !== S.CLOSED &&
+          financials.processed &&
+          financials.patientBalance.gt(ZERO) &&
+          !claim.followingClaims.some((following) => following.status !== S.CLOSED),
       },
     };
   }

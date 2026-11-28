@@ -11,6 +11,7 @@ import StatusBadge from "../../../components/ui/StatusBadge";
 import TextField, { fieldControlClass, inlineFieldClass } from "../../../components/ui/TextField";
 import {
   createInvitation,
+  apiRequest,
   listInvitations,
   listProviders,
   listUsers,
@@ -77,6 +78,19 @@ export default function UsersPage() {
       setNotice(message);
     } catch (changeError) {
       setRowError({ id: user.id, message: changeError instanceof Error ? changeError.message : "That change could not be saved." });
+    }
+  }
+
+  /** For someone who lost their phone and recovery codes; also signs them out everywhere. */
+  async function resetTwoFactor(user: OrgUser) {
+    if (!window.confirm(`Turn off two-step sign-in for ${personName(user)}? They'll be signed out and can set it up again.`)) return;
+    setRowError(null);
+    try {
+      await apiRequest(`/users/${encodeURIComponent(user.id)}/reset-two-factor`, { method: "POST" });
+      setUsers((current) => current?.map((item) => (item.id === user.id ? { ...item, twoFactorEnabled: false } : item)) ?? null);
+      setNotice(`Two-step sign-in was reset for ${personName(user)}.`);
+    } catch (resetError) {
+      setRowError({ id: user.id, message: resetError instanceof Error ? resetError.message : "It could not be reset." });
     }
   }
 
@@ -199,6 +213,9 @@ export default function UsersPage() {
                       )}
                       {user.locked && user.status === "ACTIVE" && !user.isSelf && (
                         <Button size="sm" variant="ghost" onClick={() => void change(user, { status: "ACTIVE" }, `Sign-in lock cleared for ${personName(user)}.`)}>Unlock</Button>
+                      )}
+                      {user.twoFactorEnabled && !user.isSelf && (
+                        <Button size="sm" variant="ghost" onClick={() => void resetTwoFactor(user)}>Reset 2-step</Button>
                       )}
                       {rowError?.id === user.id && <p role="alert" className="mt-1 text-xs font-medium text-red-600">{rowError.message}</p>}
                     </td>

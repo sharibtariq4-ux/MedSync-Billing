@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { CalendarPlus, ChevronLeft, ChevronRight } from "lucide-react";
+import { CalendarPlus, ChevronLeft, ChevronRight, EyeOff } from "lucide-react";
 import Alert from "../../components/ui/Alert";
 import Button from "../../components/ui/Button";
 import EmptyState from "../../components/ui/EmptyState";
@@ -32,14 +32,29 @@ import {
 import { PageHeader } from "../components/WorkspacePage";
 import { AppointmentDetailsDialog, StatusActions } from "./AppointmentDetails";
 import BookingDialog, { type PatientOption, type ProviderOption } from "./BookingDialog";
+import ScheduleColumns, { MoveDialog, type Move } from "./ScheduleColumns";
+import { getSchedulingSettings, type StaffSchedulingSettings } from "../../lib/scheduling-client";
+import { listResources, type Location } from "../../lib/practice-client";
+import type { VisitType } from "../../lib/api-client";
 
-type View = "day" | "week" | "month";
+const PROVIDER_COLORS = ["#2563eb", "#0d9488", "#9333ea", "#ea580c", "#db2777", "#16a34a", "#0891b2", "#ca8a04"];
+const PRIVACY_KEY = "medsync-calendar-privacy";
+
+function readPrivacy() {
+  try {
+    return window.localStorage.getItem(PRIVACY_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+type View = "day" | "columns" | "week" | "month";
 type StatusFilter = "active" | "all" | AppointmentStatus;
 
 const ACTIVE: AppointmentStatus[] = ["SCHEDULED", "CONFIRMED", "CHECKED_IN", "IN_PROGRESS", "COMPLETED"];
 
 function rangeFor(view: View, anchor: string): { start: string; days: number } {
-  if (view === "day") return { start: anchor, days: 1 };
+  if (view === "day" || view === "columns") return { start: anchor, days: 1 };
   if (view === "week") return { start: startOfWeek(anchor), days: 7 };
   return { start: startOfMonth(anchor), days: daysInMonth(anchor) };
 }
@@ -64,6 +79,51 @@ export default function StaffSchedule() {
   const [booking, setBooking] = useState<{ reschedule?: Appointment; date?: string } | null>(null);
   const [notice, setNotice] = useState("");
   const [reloadKey, setReloadKey] = useState(0);
+  const [locationFilter, setLocationFilter] = useState("");
+  const [visitFilter, setVisitFilter] = useState<"" | VisitType>("");
+  const [colorBy, setColorBy] = useState<"type" | "provider">("type");
+  const [privacy, setPrivacy] = useState(false);
+  const [rules, setRules] = useState<StaffSchedulingSettings["rules"] | null>(null);
+  const [locations, setLocations] = useState<Location[]>([]);
+  const [weekMove, setWeekMove] = useState<Move | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    const timer = window.setTimeout(() => !cancelled && setPrivacy(readPrivacy()), 0);
+    getSchedulingSettings().then((result) => !cancelled && setRules(result.rules)).catch(() => undefined);
+    listResources().then((result) => !cancelled && setLocations(result.locations.filter((location) => location.active))).catch(() => undefined);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, []);
+
+  function togglePrivacy() {
+    setPrivacy((current) => {
+      try {
+        window.localStorage.setItem(PRIVACY_KEY, current ? "0" : "1");
+      } catch {
+        // Not saved; still applies to this page.
+      }
+      return !current;
+    });
+  }
+
+  /** Privacy mode shows initials only, for screens patients can see. */
+  const nameOf = useCallback(
+    (appointment: Appointment) => (privacy ? `${appointment.patient.firstName[0] ?? ""}.${appointment.patient.lastName[0] ?? ""}.` : `${appointment.patient.firstName} ${appointment.patient.lastName}`),
+    [privacy],
+  );
+  const colorOf = useCallback(
+    (appointment: Appointment) => {
+      if (colorBy === "provider") {
+        const index = providers.findIndex((provider) => provider.id === appointment.provider.id);
+        return PROVIDER_COLORS[(index < 0 ? 0 : index) % PROVIDER_COLORS.length];
+      }
+      return rules?.[appointment.visitType]?.color ?? "#64748b";
+    },
+    [colorBy, providers, rules],
+  );
 
   const range = rangeFor(view, anchor);
   const rangeStart = zonedDayRange(range.start, timeZone).start.toISOString();
@@ -112,9 +172,12 @@ export default function StaffSchedule() {
   const visible = useMemo(() => {
     const term = search.trim().toLowerCase();
     return (appointments ?? []).filter(
-      (appointment) => !term || `${appointment.patient.firstName} ${appointment.patient.lastName}`.toLowerCase().includes(term),
+      (appointment) =>
+        (!term || `${appointment.patient.firstName} ${appointment.patient.lastName}`.toLowerCase().includes(term)) &&
+        (!locationFilter || appointment.locationId === locationFilter) &&
+        (!visitFilter || appointment.visitType === visitFilter),
     );
-  }, [appointments, search]);
+  }, [appointments, search, locationFilter, visitFilter]);
 
   const byDate = useMemo(() => {
     const map = new Map<string, Appointment[]>();
@@ -137,7 +200,7 @@ export default function StaffSchedule() {
   }, []);
 
   function move(direction: -1 | 1) {
-    if (view === "day") setAnchor(addDays(anchor, direction));
+    if (view === "day" || view === "columns") setAnchor(addDays(anchor, direction));
     else if (view === "week") setAnchor(addDays(anchor, direction * 7));
     else {
       const [year, month] = anchor.split("-").map(Number);
@@ -147,7 +210,7 @@ export default function StaffSchedule() {
   }
 
   const title =
-    view === "day"
+    view === "day" || view === "columns"
       ? formatCalendarDate(anchor, { weekday: "long", month: "long", day: "numeric", year: "numeric" })
       : view === "week"
         ? `${formatCalendarDate(range.start, { month: "short", day: "numeric" })} – ${formatCalendarDate(addDays(range.start, 6), { month: "short", day: "numeric", year: "numeric" })}`
@@ -191,7 +254,7 @@ export default function StaffSchedule() {
 
           <div className="flex flex-wrap items-center gap-2 xl:ml-auto">
             <div role="tablist" aria-label="Calendar view" className="inline-flex rounded-xl border border-line bg-surface-muted p-1">
-              {(["day", "week", "month"] as View[]).map((option) => (
+              {(["day", "columns", "week", "month"] as View[]).map((option) => (
                 <button
                   key={option}
                   role="tab"
@@ -200,7 +263,7 @@ export default function StaffSchedule() {
                   onClick={() => setView(option)}
                   className={`rounded-lg px-3 py-1.5 text-sm font-medium capitalize transition ${view === option ? "bg-surface text-ink shadow-sm" : "text-ink-muted hover:text-ink"}`}
                 >
-                  {option}
+                  {option === "day" ? "List" : option === "columns" ? "Day" : option}
                 </button>
               ))}
             </div>
@@ -217,7 +280,24 @@ export default function StaffSchedule() {
                 <option key={status} value={status}>{APPOINTMENT_STATUS[status].label}</option>
               ))}
             </select>
+            {locations.length > 0 && (
+              <select aria-label="Location" className={`${inlineFieldClass} w-auto py-2`} value={locationFilter} onChange={(event) => setLocationFilter(event.target.value)}>
+                <option value="">All locations</option>
+                {locations.map((location) => <option key={location.id} value={location.id}>{location.name}</option>)}
+              </select>
+            )}
+            <select aria-label="Visit type" className={`${inlineFieldClass} w-auto py-2`} value={visitFilter} onChange={(event) => setVisitFilter(event.target.value as "" | VisitType)}>
+              <option value="">All visit types</option>
+              {(Object.keys(VISIT_TYPE_LABEL) as VisitType[]).map((type) => <option key={type} value={type}>{VISIT_TYPE_LABEL[type]}</option>)}
+            </select>
+            <select aria-label="Colour by" className={`${inlineFieldClass} w-auto py-2`} value={colorBy} onChange={(event) => setColorBy(event.target.value as "type" | "provider")}>
+              <option value="type">Colour by visit type</option>
+              <option value="provider">Colour by provider</option>
+            </select>
             <input aria-label="Search patients" className={`${inlineFieldClass} w-44 py-2`} placeholder="Find patient…" value={search} onChange={(event) => setSearch(event.target.value)} />
+            <Button size="sm" variant={privacy ? "primary" : "secondary"} aria-pressed={privacy} onClick={togglePrivacy} icon={<EyeOff className="size-4" aria-hidden="true" />}>
+              {privacy ? "Privacy on" : "Privacy"}
+            </Button>
           </div>
         </div>
 
@@ -236,9 +316,29 @@ export default function StaffSchedule() {
           {error && <Alert tone="error" action={<Button size="sm" variant="secondary" onClick={() => setReloadKey((key) => key + 1)}>Retry</Button>}>{error}</Alert>}
           {!appointments && !error && <p role="status" className="flex items-center gap-2 py-8 text-sm text-ink-muted"><Spinner size="sm" /> Loading schedule…</p>}
 
+          {appointments && view === "columns" && (
+            <ScheduleColumns
+              date={anchor}
+              timeZone={timeZone}
+              providers={(providerFilter ? providers.filter((provider) => provider.id === providerFilter) : providers).filter((provider) => !isDoctor || provider.id === user.provider?.id)}
+              appointments={byDate.get(anchor) ?? []}
+              colorOf={colorOf}
+              nameOf={nameOf}
+              canMove={canBook}
+              onOpen={setSelected}
+              onMoved={(updated) => {
+                replace(updated);
+                setNotice(`Moved ${nameOf(updated)} to ${formatTime(updated.startsAt, timeZone)} with ${updated.provider.fullName}.`);
+                setReloadKey((key) => key + 1);
+              }}
+            />
+          )}
+
           {appointments && view === "day" && (
             <DayList
               items={byDate.get(anchor) ?? []}
+              nameOf={nameOf}
+              colorOf={colorOf}
               timeZone={timeZone}
               onOpen={setSelected}
               onChanged={replace}
@@ -257,14 +357,29 @@ export default function StaffSchedule() {
             <div className="-mx-4 overflow-x-auto px-4">
               <div className="grid min-w-[840px] grid-cols-7 gap-2">
                 {Array.from({ length: 7 }, (_, index) => addDays(range.start, index)).map((date) => (
-                  <div key={date} className={`min-h-48 rounded-xl border p-2 ${date === today ? "border-brand-blue/50 bg-brand-blue/[0.04]" : "border-line"}`}>
+                  <div
+                    key={date}
+                    className={`min-h-48 rounded-xl border p-2 ${date === today ? "border-brand-blue/50 bg-brand-blue/[0.04]" : "border-line"}`}
+                    onDragOver={(event) => {
+                      if (canBook && event.dataTransfer.types.includes("text/appointment-id")) event.preventDefault();
+                    }}
+                    onDrop={(event) => {
+                      event.preventDefault();
+                      const moving = visible.find((item) => item.id === event.dataTransfer.getData("text/appointment-id"));
+                      if (!moving) return;
+                      const parts = zonedParts(new Date(moving.startsAt), timeZone);
+                      if (parts.date === date) return;
+                      const time = `${String(Math.floor(parts.minutes / 60)).padStart(2, "0")}:${String(parts.minutes % 60).padStart(2, "0")}`;
+                      setWeekMove({ appointment: moving, date, time, providerId: moving.provider.id, providerName: moving.provider.fullName });
+                    }}
+                  >
                     <button type="button" onClick={() => { setAnchor(date); setView("day"); }} className="mb-2 w-full text-left text-xs font-semibold text-ink hover:text-brand-blue">
                       {formatCalendarDate(date)}
                     </button>
                     <ul className="space-y-1.5">
                       {(byDate.get(date) ?? []).map((appointment) => (
                         <li key={appointment.id}>
-                          <AppointmentChip appointment={appointment} timeZone={timeZone} onOpen={setSelected} />
+                          <AppointmentChip appointment={appointment} timeZone={timeZone} onOpen={setSelected} nameOf={nameOf} colorOf={colorOf} draggable={canBook && appointment.canReschedule} />
                         </li>
                       ))}
                     </ul>
@@ -285,6 +400,20 @@ export default function StaffSchedule() {
           )}
         </div>
       </section>
+
+      {weekMove && (
+        <MoveDialog
+          move={weekMove}
+          timeZone={timeZone}
+          nameOf={nameOf}
+          onClose={() => setWeekMove(null)}
+          onMoved={(updated) => {
+            setWeekMove(null);
+            setNotice(`Moved ${nameOf(updated)} to ${formatCalendarDate(zonedParts(new Date(updated.startsAt), timeZone).date)} at ${formatTime(updated.startsAt, timeZone)}.`);
+            setReloadKey((key) => key + 1);
+          }}
+        />
+      )}
 
       <AppointmentDetailsDialog
         appointment={selected}
@@ -320,6 +449,8 @@ export default function StaffSchedule() {
 
 function DayList({
   items,
+  nameOf,
+  colorOf,
   timeZone,
   onOpen,
   onChanged,
@@ -327,6 +458,8 @@ function DayList({
   empty,
 }: {
   items: Appointment[];
+  nameOf: (appointment: Appointment) => string;
+  colorOf: (appointment: Appointment) => string;
   timeZone: string;
   onOpen: (appointment: Appointment) => void;
   onChanged: (appointment: Appointment) => void;
@@ -339,14 +472,14 @@ function DayList({
       {items.map((appointment) => {
         const status = APPOINTMENT_STATUS[appointment.status];
         return (
-          <li key={appointment.id} className="flex flex-col gap-3 py-3 lg:flex-row lg:items-center">
+          <li key={appointment.id} className="flex flex-col gap-3 border-l-4 py-3 pl-3 lg:flex-row lg:items-center" style={{ borderLeftColor: colorOf(appointment) }}>
             <div className="w-32 shrink-0">
               <p className="text-sm font-semibold text-ink">{formatTime(appointment.startsAt, timeZone)}</p>
               <p className="text-xs text-ink-muted">until {formatTime(appointment.endsAt, timeZone)}</p>
             </div>
             <button type="button" onClick={() => onOpen(appointment)} className="min-w-0 flex-1 text-left">
               <p className="truncate font-semibold text-ink hover:text-brand-blue">
-                {appointment.patient.firstName} {appointment.patient.lastName}
+                {nameOf(appointment)}
                 {appointment.bookedVia === "PORTAL" && <span className="ml-2 text-xs font-normal text-ink-muted">booked online</span>}
               </p>
               <p className="truncate text-xs text-ink-muted">
@@ -365,17 +498,38 @@ function DayList({
   );
 }
 
-function AppointmentChip({ appointment, timeZone, onOpen }: { appointment: Appointment; timeZone: string; onOpen: (appointment: Appointment) => void }) {
+function AppointmentChip({
+  appointment,
+  timeZone,
+  onOpen,
+  nameOf,
+  colorOf,
+  draggable,
+}: {
+  appointment: Appointment;
+  timeZone: string;
+  onOpen: (appointment: Appointment) => void;
+  nameOf: (appointment: Appointment) => string;
+  colorOf: (appointment: Appointment) => string;
+  draggable: boolean;
+}) {
   const status = APPOINTMENT_STATUS[appointment.status];
   const muted = appointment.status === "CANCELLED" || appointment.status === "NO_SHOW";
   return (
     <button
       type="button"
       onClick={() => onOpen(appointment)}
-      className={`w-full rounded-lg border border-line bg-surface-muted px-2 py-1.5 text-left text-xs transition hover:border-brand-blue/40 ${muted ? "opacity-60" : ""}`}
+      draggable={draggable}
+      onDragStart={(event) => {
+        event.dataTransfer.setData("text/appointment-id", appointment.id);
+        event.dataTransfer.effectAllowed = "move";
+      }}
+      title={draggable ? "Drag to another day to reschedule" : undefined}
+      style={{ borderLeftColor: colorOf(appointment) }}
+      className={`w-full rounded-lg border border-l-4 border-line bg-surface-muted px-2 py-1.5 text-left text-xs transition hover:border-brand-blue/40 ${draggable ? "cursor-grab" : ""} ${muted ? "opacity-60" : ""}`}
     >
       <span className="block font-semibold text-ink">{formatTime(appointment.startsAt, timeZone)}</span>
-      <span className="block truncate text-ink">{appointment.patient.firstName} {appointment.patient.lastName}</span>
+      <span className="block truncate text-ink">{nameOf(appointment)}</span>
       <span className="block truncate text-ink-muted">{status.label}</span>
     </button>
   );

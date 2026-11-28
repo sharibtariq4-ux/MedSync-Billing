@@ -21,6 +21,8 @@ import {
   ListPaymentsDto,
   CreateRefundDto,
   IssueStatementDto,
+  StatementBatchDto,
+  StatementBatchQuery,
   PayerDto,
   ReconcilePaymentDto,
   ReportPeriodDto,
@@ -37,6 +39,7 @@ import {
 import { PaymentService } from "./payment.service";
 import { DenialInsightsService } from "./denial-insights.service";
 import { ReceivablesService } from "./receivables.service";
+import { PerformanceReportService } from "./performance-report.service";
 import { ReportService } from "./report.service";
 import { StatementService } from "./statement.service";
 
@@ -324,10 +327,22 @@ export class StatementController {
     return this.statements.listStatements(user, patientId || undefined);
   }
 
+  @Get("statements/batch-preview")
+  @RequirePermissions(Permission.InvoicesRead, Permission.ChargesWrite)
+  batchPreview(@Query() dto: StatementBatchQuery, @CurrentUser() user: AuthenticatedUser) {
+    return this.statements.batchPreview(user, dto.minBalance ?? 5, dto.skipIfSentWithinDays ?? 25);
+  }
+
   @Get("statements/:id")
   @RequirePermissions(Permission.InvoicesRead)
   get(@Param("id") id: string, @CurrentUser() user: AuthenticatedUser) {
     return this.statements.getStatement(id, user);
+  }
+
+  @Post("statements/batch")
+  @RequirePermissions(Permission.InvoicesRead, Permission.ChargesWrite)
+  issueBatch(@Body() dto: StatementBatchDto, @CurrentUser() user: AuthenticatedUser, @Req() request: Request) {
+    return this.statements.issueBatch(user, dto.minBalance ?? 5, dto.skipIfSentWithinDays ?? 25, request.ip);
   }
 
   @Post("statements")
@@ -396,7 +411,22 @@ export class PortalController {
 @UseGuards(AccessTokenGuard, PermissionsGuard)
 @RequirePermissions(Permission.ReportsFinancial)
 export class ReportController {
-  constructor(private readonly reports: ReportService) {}
+  constructor(
+    private readonly reports: ReportService,
+    private readonly performance: PerformanceReportService,
+  ) {}
+
+  @Get("payers")
+  payers(@Query() query: ReportPeriodDto, @CurrentUser() user: AuthenticatedUser) {
+    return this.performance.payerScorecard(query.from, query.to, user);
+  }
+
+  /** Scheduling figures: administrators see the organization, clinicians their own schedule. */
+  @Get("operations")
+  @RequirePermissions(Permission.ReportsOperational)
+  operations(@Query() query: ReportPeriodDto, @CurrentUser() user: AuthenticatedUser) {
+    return this.performance.operations(query.from, query.to, user);
+  }
 
   @Get("revenue")
   revenue(@Query() query: ReportPeriodDto, @CurrentUser() user: AuthenticatedUser) {

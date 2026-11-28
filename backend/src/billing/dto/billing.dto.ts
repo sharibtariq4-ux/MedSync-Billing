@@ -74,6 +74,17 @@ export class ClaimLineUpdate {
   @IsNumber(MONEY) @Min(0.01) @Max(999) units!: number;
   @IsArray() @ArrayMaxSize(4) @IsString({ each: true }) @MaxLength(2, { each: true }) modifiers!: string[];
   @IsOptional() @IsString() @Matches(/^\d{2}$/, { message: "Place of service is a 2-digit code." }) placeOfService?: string;
+  /** Drug lines. Empty string clears the NDC. */
+  @IsOptional() @IsString() @MaxLength(20) ndcCode?: string;
+  @IsOptional() @IsString() @MaxLength(2) ndcUnit?: string;
+  @IsOptional() @IsNumber({ maxDecimalPlaces: 3 }) @Min(0) @Max(99_999) ndcQuantity?: number;
+}
+
+export class ReferringProviderDto {
+  /** Empty name clears the referring provider. */
+  @IsOptional() @IsString() @MaxLength(120) name?: string;
+  @IsOptional() @IsString() @MaxLength(10) npi?: string;
+  @IsOptional() @IsString() @MaxLength(2) qualifier?: string;
 }
 
 export class UpdateClaimLinesDto {
@@ -147,7 +158,10 @@ export class CreatePaymentDto {
   /** Check, EFT trace or receipt number; unique in the organization. */
   @IsString() @MinLength(2) @MaxLength(60) reference!: string;
   @Matches(DATE, DATE_MESSAGE) paymentDate!: string;
-  @IsIn(["EFT", "CHECK", "VIRTUAL_CARD", "CARD", "CASH", "OTHER"]) method!: string;
+  /** EFT, CHECK, VIRTUAL_CARD, CARD, CASH, OTHER; for patients also GIFT_CARD or one of the practice's own methods. */
+  @IsString() @MinLength(2) @MaxLength(40) method!: string;
+  /** Required when method is GIFT_CARD. */
+  @IsOptional() @IsString() @MaxLength(20) giftCardCode?: string;
   @IsNumber(MONEY) @Min(0.01) @Max(10_000_000) amount!: number;
   @IsOptional() @IsString() @MaxLength(500) notes?: string;
   @IsOptional() @IsArray() @ArrayMaxSize(200) @ValidateNested({ each: true }) @Type(() => AllocationDto) allocations?: AllocationDto[];
@@ -195,6 +209,18 @@ export class ListDenialsDto {
 
 export class IssueStatementDto {
   @IsString() @MaxLength(40) patientId!: string;
+}
+
+export class StatementBatchQuery {
+  @IsOptional() @Type(() => Number) @IsNumber(MONEY) @Min(0) @Max(100_000) minBalance?: number;
+  @IsOptional() @Type(() => Number) @IsNumber() @Min(0) @Max(365) skipIfSentWithinDays?: number;
+}
+
+export class StatementBatchDto {
+  /** Only patients who owe at least this much. */
+  @IsOptional() @IsNumber(MONEY) @Min(0) @Max(100_000) minBalance?: number;
+  /** Skip patients sent a statement within this many days. */
+  @IsOptional() @IsNumber() @Min(0) @Max(365) skipIfSentWithinDays?: number;
 }
 
 export class VoidDto {

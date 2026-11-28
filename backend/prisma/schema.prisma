@@ -120,6 +120,8 @@ model Organization {
   /// Billing provider identifiers printed on claims (CMS-1500 boxes 25 and 33a).
   taxId                        String?
   billingNpi                   String?
+  /// Billing provider taxonomy (837P 2000A PRV, CMS-1500 box 33b), e.g. 207Q00000X.
+  billingTaxonomyCode          String?
   /// Sandbox organizations hold demo data only. MedBot reads records only from a
   /// sandbox unless the server runs with AI_BAA_IN_PLACE=true. Not editable in the app.
   isSandbox                    Boolean                 @default(false)
@@ -162,6 +164,75 @@ model Organization {
   automationMarkers            AutomationMarker[]
   aiConversations              AiConversation[]
   aiMessages                   AiMessage[]
+  /// Electronic claims (X12 837P): submitter ID (ETIN) assigned by the clearinghouse, and the receiver.
+  ediSubmitterId               String?
+  ediSubmitterContact          String?
+  ediSubmitterPhone            String?
+  ediReceiverId                String?
+  ediReceiverName              String?
+  /// false = test files (ISA15 "T"); true = production ("P").
+  ediProductionMode            Boolean                 @default(false)
+  ediControlNumber             Int                     @default(0)
+  submissionBatches            ClaimSubmissionBatch[]
+  remittanceFiles              RemittanceFile[]
+  priorAuthorizations          PriorAuthorization[]
+  claimAttachments             ClaimAttachment[]
+  claimRules                   ClaimRule[]
+  inboundEdiFiles              EdiInboundFile[]
+  paymentPlans                 PaymentPlan[]
+  payerContractRates           PayerContractRate[]
+  /// Staff must turn on two-step sign-in.
+  requireTwoFactor             Boolean                 @default(false)
+  patientDocuments             PatientDocument[]
+  formTemplates                FormTemplate[]
+  formSubmissions              FormSubmission[]
+  waitlistEntries              WaitlistEntry[]
+  /// Video visits: meeting server base URL (default public Jitsi Meet; self-host for a BAA).
+  telehealthBaseUrl            String?
+  /// Ask patients to rate completed visits.
+  reviewRequestsEnabled        Boolean                 @default(false)
+  /// Optional public review page (e.g. Google) offered to patients who rate 4-5 stars.
+  publicReviewUrl              String?
+  locations                    Location[]
+  rooms                        Room[]
+  treatmentPlans               TreatmentPlan[]
+  reviews                      Review[]
+  timesheets                   Timesheet[]
+  noteTemplates                NoteTemplate[]
+  groupSessions                GroupSession[]
+  staffShifts                  StaffShift[]
+  timeOff                      TimeOff[]
+  /// Last point-of-sale receipt number issued (S-000123).
+  saleSequence                 Int                     @default(0)
+  /// Extra payment methods the practice accepts, e.g. ["HSA/FSA card", "Bank transfer"].
+  customPaymentMethods         Json                    @default("[]")
+  products                     Product[]
+  stockMovements               StockMovement[]
+  packageOffers                PackageOffer[]
+  patientPackages              PatientPackage[]
+  packageRedemptions           PackageRedemption[]
+  giftCards                    GiftCard[]
+  giftCardTransactions         GiftCardTransaction[]
+  creditMemos                  CreditMemo[]
+  sales                        Sale[]
+  saleLines                    SaleLine[]
+  saleTenders                  SaleTender[]
+  /// Per visit type: { [visitType]: { onlineBookable, minutes, bufferMinutes, minNoticeHours, maxPerDay, color } }.
+  visitTypeSettings            Json                    @default("{}")
+  /// How many days ahead patients may book online.
+  onlineBookingDays            Int                     @default(60)
+  /// Signed-in sessions end after this many minutes without activity.
+  idleTimeoutMinutes           Int                     @default(15)
+  /// Add-on treatments that can be attached to a visit: [{ id, name, minutes, price }].
+  appointmentAddOns            Json                    @default("[]")
+  kioskDevices                 KioskDevice[]
+  calendarFeeds                CalendarFeed[]
+  notePhrases                  NotePhrase[]
+  familyLinks                  FamilyLink[]
+  /// "How did you hear about us?" choices. Empty uses the built-in list.
+  referralSources              String[]                @default([])
+  staffTasks                   StaffTask[]
+  compensationPlans            CompensationPlan[]
 }
 
 model User {
@@ -199,6 +270,7 @@ model User {
   signedEncounters      Encounter[]             @relation("EncounterSignedBy")
   codedEncounters       Encounter[]             @relation("EncounterCodedBy")
   amendments            EncounterAmendment[]    @relation("AmendmentAuthor")
+  cosignEncounters      Encounter[]             @relation("EncounterCosigner")
   codingQueriesAsked    CodingQuery[]           @relation("CodingQueryAskedBy")
   codingQueriesAnswered CodingQuery[]           @relation("CodingQueryAnsweredBy")
   followUpsCreated      FollowUp[]              @relation("FollowUpCreatedBy")
@@ -210,6 +282,17 @@ model User {
   startedThreads        MessageThread[]         @relation("ThreadStartedBy")
   aiConversations       AiConversation[]
   assignedClaims        Claim[]                 @relation("ClaimAssignee")
+  assignedTasks         StaffTask[]             @relation("StaffTaskAssignee")
+  createdTasks          StaffTask[]             @relation("StaffTaskCreator")
+  compensationPlan      CompensationPlan?
+
+  /// Two-step sign-in (TOTP). Secrets are encrypted at rest; recovery codes are stored as hashes.
+  totpSecret         String?
+  totpPendingSecret  String?
+  totpEnabledAt      DateTime?
+  /// Last 30-second step accepted, so a code can't be replayed.
+  totpLastStep       Int?
+  totpRecoveryHashes String[]
 
   @@unique([id, organizationId])
   @@index([organizationId, role, status])
@@ -250,6 +333,25 @@ model Patient {
   statements                   PatientStatement[]
   refunds                      Refund[]
   messageThreads               MessageThread[]
+
+  priorAuthorizations PriorAuthorization[]
+
+  /// IN_COLLECTIONS when the balance was sent to a collection agency.
+  collectionsStatus   String?
+  collectionsAt       DateTime?
+  collectionsAgency   String?
+  paymentPlans        PaymentPlan[]
+  documents           PatientDocument[]
+  formSubmissions     FormSubmission[]
+  waitlistEntries     WaitlistEntry[]
+  treatmentPlans      TreatmentPlan[]
+  familyMemberships   FamilyLink[]      @relation("FamilyMember")
+  familyGuardianships FamilyLink[]      @relation("FamilyGuardian")
+  /// How the patient heard about the practice (one of the organization's referral sources).
+  referralSource      String?
+  /// Who referred them: a doctor's or patient's name, a campaign, etc.
+  referralDetail      String?
+  staffTasks          StaffTask[]
 
   @@unique([id, organizationId])
   @@unique([userId, organizationId])
@@ -301,38 +403,42 @@ model EligibilityCheck {
 }
 
 model Provider {
-  id                  String                    @id @default(cuid())
-  organizationId      String
-  userId              String?                   @unique
-  npi                 String?
-  fullName            String
-  specialty           String
-  qualifications      String?
-  licenseNumber       String?
-  licenseState        String?
-  licenseVerification LicenseVerificationStatus @default(NOT_VERIFIED)
-  licenseVerifiedAt   DateTime?
-  licenseVerifiedById String?
-  email               String?
-  phone               String?
+  id                   String                    @id @default(cuid())
+  organizationId       String
+  userId               String?                   @unique
+  npi                  String?
+  fullName             String
+  specialty            String
+  qualifications       String?
+  licenseNumber        String?
+  licenseState         String?
+  licenseVerification  LicenseVerificationStatus @default(NOT_VERIFIED)
+  licenseVerifiedAt    DateTime?
+  licenseVerifiedById  String?
+  email                String?
+  phone                String?
   /// AVAILABLE | UNAVAILABLE | ON_LEAVE
-  availability        String                    @default("AVAILABLE")
+  availability         String                    @default("AVAILABLE")
   /// Default appointment length used to build bookable slots.
-  defaultVisitMinutes Int                       @default(30)
-  location            String?
+  defaultVisitMinutes  Int                       @default(30)
+  location             String?
   /// { monday: [{ start: "09:00", end: "17:00" }], ... } in the organization's time zone.
-  weeklySchedule      Json                      @default("{}")
+  weeklySchedule       Json                      @default("{}")
   /// { "2026-11-24": { unavailable: true } | { slots: [{ start, end }] } }
-  dateOverrides       Json                      @default("{}")
-  createdAt           DateTime                  @default(now())
-  updatedAt           DateTime                  @updatedAt
-  organization        Organization              @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  user                User?                     @relation(fields: [userId, organizationId], references: [id, organizationId], onDelete: Restrict)
-  appointments        Appointment[]
-  encounters          Encounter[]
-  claims              Claim[]
-  invitations         Invitation[]
-  followUps           FollowUp[]
+  dateOverrides        Json                      @default("{}")
+  /// A supervising provider who must co-sign this provider's notes (students, residents, associates).
+  supervisorProviderId String?
+  /// Rendering provider taxonomy (837P 2310B PRV, CMS-1500 box 24J shaded), e.g. 207Q00000X.
+  taxonomyCode         String?
+  createdAt            DateTime                  @default(now())
+  updatedAt            DateTime                  @updatedAt
+  organization         Organization              @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  user                 User?                     @relation(fields: [userId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  appointments         Appointment[]
+  encounters           Encounter[]
+  claims               Claim[]
+  invitations          Invitation[]
+  followUps            FollowUp[]
 
   @@unique([id, organizationId])
   @@unique([userId, organizationId])
@@ -369,6 +475,18 @@ model Appointment {
   encounter          Encounter?
   followUps          FollowUp[]
 
+  /// Appointments booked together as a recurring series share this id.
+  seriesId       String?
+  locationId     String?
+  roomId         String?
+  equipmentIds   String[]
+  /// Unguessable meeting room for video visits.
+  telehealthRoom String?
+  /// Attendees of a group class each have their own appointment, linked to the session.
+  groupSessionId String?
+  /// Add-on treatments booked with the visit: [{ id, name, minutes, price }] (a snapshot).
+  addOns         Json     @default("[]")
+
   @@unique([id, organizationId])
   @@index([organizationId, providerId, startsAt, endsAt])
   @@index([organizationId, patientId, startsAt])
@@ -398,37 +516,42 @@ enum FollowUpStatus {
 /// changes go through amendments (status AMENDED) that keep the prior text.
 /// IN_PROGRESS and COMPLETED are not used by the current workflow.
 model Encounter {
-  id             String               @id @default(cuid())
-  organizationId String
-  appointmentId  String?
-  patientId      String
-  providerId     String
-  serviceAt      DateTime
-  status         EncounterStatus      @default(OPEN)
-  chiefComplaint String?
+  id                String               @id @default(cuid())
+  organizationId    String
+  appointmentId     String?
+  patientId         String
+  providerId        String
+  serviceAt         DateTime
+  status            EncounterStatus      @default(OPEN)
+  chiefComplaint    String?
   /// History and examination narrative.
-  clinicalNote   String?
-  assessment     String?
-  plan           String?
-  signedAt       DateTime?
-  signedById     String?
-  codingStatus   CodingStatus         @default(NOT_READY)
-  codedAt        DateTime?
-  codedById      String?
-  createdAt      DateTime             @default(now())
-  updatedAt      DateTime             @updatedAt
-  organization   Organization         @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  appointment    Appointment?         @relation(fields: [appointmentId, organizationId], references: [id, organizationId], onDelete: Restrict)
-  patient        Patient              @relation(fields: [patientId, organizationId], references: [id, organizationId], onDelete: Restrict)
-  provider       Provider             @relation(fields: [providerId, organizationId], references: [id, organizationId], onDelete: Restrict)
-  signedBy       User?                @relation("EncounterSignedBy", fields: [signedById, organizationId], references: [id, organizationId], onDelete: Restrict)
-  codedBy        User?                @relation("EncounterCodedBy", fields: [codedById, organizationId], references: [id, organizationId], onDelete: Restrict)
-  diagnoses      EncounterDiagnosis[]
-  procedures     EncounterProcedure[]
-  amendments     EncounterAmendment[]
-  codingQueries  CodingQuery[]
-  followUps      FollowUp[]
-  claims         Claim[]
+  clinicalNote      String?
+  assessment        String?
+  plan              String?
+  signedAt          DateTime?
+  signedById        String?
+  codingStatus      CodingStatus         @default(NOT_READY)
+  codedAt           DateTime?
+  codedById         String?
+  /// Co-signature: who was asked, when, and when they co-signed.
+  cosignerId        String?
+  cosignRequestedAt DateTime?
+  cosignedAt        DateTime?
+  createdAt         DateTime             @default(now())
+  updatedAt         DateTime             @updatedAt
+  organization      Organization         @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  appointment       Appointment?         @relation(fields: [appointmentId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  patient           Patient              @relation(fields: [patientId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  provider          Provider             @relation(fields: [providerId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  signedBy          User?                @relation("EncounterSignedBy", fields: [signedById, organizationId], references: [id, organizationId], onDelete: Restrict)
+  codedBy           User?                @relation("EncounterCodedBy", fields: [codedById, organizationId], references: [id, organizationId], onDelete: Restrict)
+  cosigner          User?                @relation("EncounterCosigner", fields: [cosignerId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  diagnoses         EncounterDiagnosis[]
+  procedures        EncounterProcedure[]
+  amendments        EncounterAmendment[]
+  codingQueries     CodingQuery[]
+  followUps         FollowUp[]
+  claims            Claim[]
 
   @@unique([id, organizationId])
   @@unique([appointmentId, organizationId])
@@ -610,6 +733,27 @@ model Claim {
   denials           Denial[]
   refunds           Refund[]
 
+  /// PRIMARY, SECONDARY or TERTIARY: which payer in coordination of benefits this claim bills.
+  payerSequence          String            @default("PRIMARY")
+  /// For secondary/tertiary claims: the claim to the previous payer.
+  primaryClaimId         String?
+  /// What earlier payers paid and adjusted (reported on the claim for coordination of benefits).
+  priorPayerPaid         Decimal           @default(0) @db.Decimal(12, 2)
+  priorAdjustments       Decimal           @default(0) @db.Decimal(12, 2)
+  /// Earlier payer's remittance details for the 837 2320 loop: payer, paid date, adjustment groups.
+  cobDetails             Json?
+  /// Patient responsibility on this claim that was billed on to the next payer instead.
+  transferredToSecondary Decimal           @default(0) @db.Decimal(12, 2)
+  priorAuthNumber        String?
+  /// Referring (DN), ordering (DK) or supervising (DQ) provider: CMS-1500 box 17 / 837P 2310A or 2420.
+  referringProviderName      String?
+  referringProviderNpi       String?
+  referringProviderQualifier String?
+  submissionBatchId      String?
+  primaryClaim           Claim?            @relation("ClaimCoordination", fields: [primaryClaimId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  followingClaims        Claim[]           @relation("ClaimCoordination")
+  attachments            ClaimAttachment[]
+
   @@unique([id, organizationId])
   @@unique([organizationId, claimNumber])
   @@index([organizationId, status, updatedAt])
@@ -631,6 +775,10 @@ model ClaimLine {
   placeOfService    String?
   chargeAmount      Decimal      @db.Decimal(12, 2)
   diagnosisCodes    String[]
+  /// Drug lines: 11-digit NDC (5-4-2), unit of measure (UN, ML, GR, F2, ME) and quantity.
+  ndcCode           String?
+  ndcUnit           String?
+  ndcQuantity       Decimal?     @db.Decimal(12, 3)
   createdAt         DateTime     @default(now())
   organization      Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   claim             Claim        @relation(fields: [claimId, organizationId], references: [id, organizationId], onDelete: Cascade)
@@ -1174,4 +1322,854 @@ model JobLease {
   key         String   @id
   holder      String
   lockedUntil DateTime
+}
+
+/// One 837P file generated for upload to a clearinghouse (e.g. Office Ally Service Center).
+model ClaimSubmissionBatch {
+  id             String       @id @default(cuid())
+  organizationId String
+  controlNumber  Int
+  fileName       String
+  claimCount     Int
+  totalCharges   Decimal      @db.Decimal(12, 2)
+  /// The X12 file exactly as generated.
+  content        String
+  productionMode Boolean
+  claimIds       String[]
+  createdById    String
+  createdAt      DateTime     @default(now())
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+
+  /// 837P claims, 270 eligibility requests or 276 claim status requests.
+  kind       String    @default("837P")
+  /// From the clearinghouse's 999: ACCEPTED, REJECTED or PARTIAL.
+  ackStatus  String?
+  ackAt      DateTime?
+  ackDetails Json?
+
+  @@unique([organizationId, controlNumber])
+  @@index([organizationId, createdAt])
+}
+
+/// An imported 835 electronic remittance advice (ERA) file.
+model RemittanceFile {
+  id             String       @id @default(cuid())
+  organizationId String
+  fileName       String
+  payerName      String
+  payerId        String?
+  /// Check or EFT trace number (TRN02).
+  traceNumber    String
+  paymentMethod  String
+  paymentDate    DateTime
+  totalPaid      Decimal      @db.Decimal(12, 2)
+  claimCount     Int
+  /// IMPORTED (parsed, waiting to post), POSTED, or DISCARDED.
+  status         String       @default("IMPORTED")
+  /// Parsed claims, matches and any problems found.
+  summary        Json
+  content        String
+  paymentId      String?
+  createdById    String
+  postedById     String?
+  postedAt       DateTime?
+  createdAt      DateTime     @default(now())
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+
+  @@index([organizationId, createdAt])
+  @@index([organizationId, traceNumber])
+}
+
+/// A payer's authorization for services before they are provided.
+model PriorAuthorization {
+  id               String       @id @default(cuid())
+  organizationId   String
+  patientId        String
+  policyId         String?
+  payerName        String
+  authNumber       String?
+  /// REQUESTED, APPROVED, DENIED, EXPIRED, CANCELLED
+  status           String       @default("REQUESTED")
+  serviceCodes     String[]
+  diagnosisCodes   String[]
+  visitsAuthorized Int?
+  startDate        DateTime?
+  endDate          DateTime?
+  requestedAt      DateTime     @default(now())
+  decidedAt        DateTime?
+  notes            String?
+  createdById      String
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+  organization     Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  patient          Patient      @relation(fields: [patientId, organizationId], references: [id, organizationId], onDelete: Restrict)
+
+  @@unique([id, organizationId])
+  @@index([organizationId, patientId])
+  @@index([organizationId, status])
+}
+
+/// Supporting documentation sent with a claim (X12 275 / PWK).
+model ClaimAttachment {
+  id             String       @id @default(cuid())
+  organizationId String
+  claimId        String
+  fileName       String
+  mimeType       String
+  sizeBytes      Int
+  storageKey     String
+  /// PWK01 report type code, e.g. 09 progress report, OZ support data, B4 referral form.
+  reportType     String       @default("OZ")
+  description    String?
+  uploadedById   String
+  createdAt      DateTime     @default(now())
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  claim          Claim        @relation(fields: [claimId, organizationId], references: [id, organizationId], onDelete: Cascade)
+
+  @@index([organizationId, claimId])
+}
+
+/// An organization's own claim edit, checked by the scrubber alongside the built-in checks.
+model ClaimRule {
+  id             String       @id @default(cuid())
+  organizationId String
+  name           String
+  /// REQUIRE_MODIFIER, REQUIRE_PRIOR_AUTH, MAX_UNITS, REQUIRE_DIAGNOSIS, BLOCK_CODE_PAIR, MIN_CHARGE
+  ruleType       String
+  /// Empty = applies to every payer.
+  payerId        String?
+  serviceCode    String?
+  value          String?
+  /// error blocks approval; warning is shown for review.
+  severity       String       @default("error")
+  message        String?
+  active         Boolean      @default(true)
+  createdById    String
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+
+  @@index([organizationId, active])
+}
+
+/// An imported clearinghouse response other than an 835: 999, 277CA, 277 or 271.
+model EdiInboundFile {
+  id             String       @id @default(cuid())
+  organizationId String
+  kind           String
+  fileName       String
+  /// What was applied: claims acknowledged or rejected, eligibility recorded, items not matched.
+  summary        Json
+  content        String
+  createdById    String
+  createdAt      DateTime     @default(now())
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+
+  @@index([organizationId, createdAt])
+}
+
+/// An agreement for a patient to pay a balance in instalments.
+model PaymentPlan {
+  id                String       @id @default(cuid())
+  organizationId    String
+  patientId         String
+  totalAmount       Decimal      @db.Decimal(12, 2)
+  installmentAmount Decimal      @db.Decimal(12, 2)
+  /// WEEKLY, BIWEEKLY or MONTHLY
+  frequency         String
+  startDate         DateTime
+  /// ACTIVE, COMPLETED, CANCELLED or DEFAULTED
+  status            String       @default("ACTIVE")
+  notes             String?
+  createdById       String
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
+  organization      Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  patient           Patient      @relation(fields: [patientId, organizationId], references: [id, organizationId], onDelete: Restrict)
+
+  @@index([organizationId, status])
+  @@index([organizationId, patientId])
+}
+
+/// What a payer has agreed to pay for a service (the allowed amount), for underpayment checks.
+model PayerContractRate {
+  id             String       @id @default(cuid())
+  organizationId String
+  payerId        String
+  codeSystem     String
+  code           String
+  allowedAmount  Decimal      @db.Decimal(12, 2)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+
+  @@unique([organizationId, payerId, codeSystem, code])
+}
+
+/// A file on the patient's record: insurance card, ID, referral, results, consent, etc.
+model PatientDocument {
+  id                String       @id @default(cuid())
+  organizationId    String
+  patientId         String
+  fileName          String
+  mimeType          String
+  sizeBytes         Int
+  storageKey        String
+  /// INSURANCE_CARD, PHOTO_ID, REFERRAL, LAB_RESULT, IMAGING, CONSENT, CLINICAL, BILLING, OTHER
+  category          String       @default("OTHER")
+  description       String?
+  /// Visible to the patient in their portal.
+  sharedWithPatient Boolean      @default(false)
+  uploadedById      String
+  uploadedByPatient Boolean      @default(false)
+  /// Set when the file was sent as a secure-message attachment.
+  messageId         String?
+  createdAt         DateTime     @default(now())
+  organization      Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  patient           Patient      @relation(fields: [patientId, organizationId], references: [id, organizationId], onDelete: Restrict)
+
+  @@index([organizationId, patientId])
+  @@index([organizationId, messageId])
+}
+
+/// An intake, consent or questionnaire form the practice sends to patients.
+model FormTemplate {
+  id             String           @id @default(cuid())
+  organizationId String
+  name           String
+  description    String?
+  /// INTAKE, CONSENT or QUESTIONNAIRE
+  kind           String           @default("INTAKE")
+  /// Ordered fields: [{ id, type, label, required, options?, help? }]
+  fields         Json
+  active         Boolean          @default(true)
+  /// Sent automatically when a matching appointment is booked.
+  autoSend       Boolean          @default(false)
+  /// Visit types it's sent for; empty = every visit.
+  visitTypes     String[]
+  createdById    String
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+  organization   Organization     @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  submissions    FormSubmission[]
+
+  /// For scored questionnaires: { bands: [{ min, max, label }] }; each choice field's options carry scores.
+  scoring Json?
+
+  @@unique([id, organizationId])
+  @@index([organizationId, active])
+}
+
+/// A form sent to one patient, and their answers and signature once completed.
+model FormSubmission {
+  id               String       @id @default(cuid())
+  organizationId   String
+  templateId       String
+  patientId        String
+  appointmentId    String?
+  /// SENT, COMPLETED or CANCELLED
+  status           String       @default("SENT")
+  /// The form as it was when sent, so later edits don't change what the patient answered.
+  templateSnapshot Json
+  answers          Json?
+  signatureName    String?
+  signedAt         DateTime?
+  signatureIp      String?
+  sentAt           DateTime     @default(now())
+  dueAt            DateTime?
+  completedAt      DateTime?
+  completedById    String?
+  createdById      String
+  organization     Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  template         FormTemplate @relation(fields: [templateId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  patient          Patient      @relation(fields: [patientId, organizationId], references: [id, organizationId], onDelete: Restrict)
+
+  /// Total for scored questionnaires (PHQ-9, GAD-7…), with its severity band.
+  score      Int?
+  scoreLabel String?
+
+  @@index([organizationId, patientId])
+  @@index([organizationId, status])
+}
+
+/// A patient waiting for an earlier or specific appointment.
+model WaitlistEntry {
+  id             String       @id @default(cuid())
+  organizationId String
+  patientId      String
+  providerId     String?
+  visitType      String?
+  earliestDate   DateTime?
+  latestDate     DateTime?
+  /// e.g. "Mornings", "Tue/Thu after 3pm"
+  preferredTimes String?
+  notes          String?
+  /// WAITING, OFFERED, BOOKED or REMOVED
+  status         String       @default("WAITING")
+  offeredAt      DateTime?
+  offeredSlot    DateTime?
+  createdById    String
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  patient        Patient      @relation(fields: [patientId, organizationId], references: [id, organizationId], onDelete: Restrict)
+
+  @@index([organizationId, status])
+}
+
+/// A practice location (clinic site).
+model Location {
+  id             String       @id @default(cuid())
+  organizationId String
+  name           String
+  address        String?
+  phone          String?
+  active         Boolean      @default(true)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+
+  @@unique([organizationId, name])
+}
+
+/// A bookable room or piece of shared equipment.
+model Room {
+  id             String       @id @default(cuid())
+  organizationId String
+  locationId     String?
+  name           String
+  /// ROOM or EQUIPMENT
+  kind           String       @default("ROOM")
+  notes          String?
+  active         Boolean      @default(true)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+
+  @@index([organizationId, kind])
+}
+
+/// A plan of care: goals, how often the patient is seen, and progress.
+model TreatmentPlan {
+  id                String       @id @default(cuid())
+  organizationId    String
+  patientId         String
+  providerId        String?
+  title             String
+  /// [{ id, text, status: OPEN|MET|DROPPED }]
+  goals             Json
+  plannedVisits     Int?
+  frequency         String?
+  startDate         DateTime
+  endDate           DateTime?
+  /// ACTIVE, COMPLETED or CANCELLED
+  status            String       @default("ACTIVE")
+  notes             String?
+  sharedWithPatient Boolean      @default(true)
+  createdById       String
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
+  organization      Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  patient           Patient      @relation(fields: [patientId, organizationId], references: [id, organizationId], onDelete: Restrict)
+
+  @@index([organizationId, patientId])
+}
+
+/// A patient's rating of a completed visit.
+model Review {
+  id             String       @id @default(cuid())
+  organizationId String
+  appointmentId  String       @unique
+  patientId      String
+  providerId     String
+  rating         Int?
+  comment        String?
+  /// REQUESTED or COMPLETED
+  status         String       @default("REQUESTED")
+  requestedAt    DateTime     @default(now())
+  completedAt    DateTime?
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+
+  @@index([organizationId, status])
+  @@index([organizationId, providerId])
+}
+
+/// A staff member's clocked shift.
+model Timesheet {
+  id             String       @id @default(cuid())
+  organizationId String
+  userId         String
+  clockIn        DateTime
+  clockOut       DateTime?
+  breakMinutes   Int          @default(0)
+  note           String?
+  editedById     String?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+
+  @@index([organizationId, userId, clockIn])
+}
+
+/// Reusable text for visit notes (SOAP sections).
+model NoteTemplate {
+  id             String       @id @default(cuid())
+  organizationId String
+  name           String
+  specialty      String?
+  chiefComplaint String?
+  clinicalNote   String?
+  assessment     String?
+  plan           String?
+  active         Boolean      @default(true)
+  createdById    String
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+
+  @@index([organizationId, active])
+}
+
+/// A group class or group visit: one provider, several patients, a capacity.
+model GroupSession {
+  id             String       @id @default(cuid())
+  organizationId String
+  providerId     String
+  title          String
+  description    String?
+  visitType      String       @default("FOLLOW_UP")
+  startsAt       DateTime
+  endsAt         DateTime
+  capacity       Int
+  locationId     String?
+  roomId         String?
+  /// Patients can see and join it from the portal.
+  openForPortal  Boolean      @default(true)
+  /// SCHEDULED or CANCELLED
+  status         String       @default("SCHEDULED")
+  telehealthRoom String?
+  createdById    String
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+
+  @@index([organizationId, startsAt])
+}
+
+/// A scheduled working shift for a staff member.
+model StaffShift {
+  id             String       @id @default(cuid())
+  organizationId String
+  userId         String
+  locationId     String?
+  startsAt       DateTime
+  endsAt         DateTime
+  note           String?
+  createdById    String
+  createdAt      DateTime     @default(now())
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+
+  @@index([organizationId, startsAt])
+  @@index([organizationId, userId])
+}
+
+/// Vacation, sick leave or other time away, requested by staff and approved by a manager.
+model TimeOff {
+  id             String       @id @default(cuid())
+  organizationId String
+  userId         String
+  startDate      DateTime
+  endDate        DateTime
+  /// VACATION, SICK, TRAINING or OTHER
+  kind           String       @default("VACATION")
+  reason         String?
+  /// PENDING, APPROVED, DENIED or CANCELLED
+  status         String       @default("PENDING")
+  decidedById    String?
+  decidedAt      DateTime?
+  createdAt      DateTime     @default(now())
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+
+  @@index([organizationId, userId])
+  @@index([organizationId, status])
+}
+
+/**
+ * ---------- Stage 7f: point of sale, retail, packages, memberships, gift cards ----------
+ */
+
+/// Something the practice sells at the desk: a retail product or a self-pay service.
+model Product {
+  id             String       @id @default(cuid())
+  organizationId String
+  name           String
+  sku            String?
+  description    String?
+  /// PRODUCT (counted stock) or SERVICE (no stock)
+  kind           String       @default("PRODUCT")
+  price          Decimal      @db.Decimal(12, 2)
+  /// Sales tax rate in percent, e.g. 8.875
+  taxRate        Decimal      @default(0) @db.Decimal(6, 3)
+  stock          Int          @default(0)
+  /// Alert when stock falls to this level or below.
+  reorderLevel   Int?
+  active         Boolean      @default(true)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+
+  @@index([organizationId, active])
+}
+
+/// Every change to a product's stock, so counts can be audited.
+model StockMovement {
+  id             String       @id @default(cuid())
+  organizationId String
+  productId      String
+  change         Int
+  /// SALE, RESTOCK, ADJUSTMENT or RETURN
+  reason         String
+  saleId         String?
+  note           String?
+  createdById    String
+  createdAt      DateTime     @default(now())
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+
+  @@index([organizationId, productId])
+}
+
+/// A package (prepaid visits) or membership (recurring dues) the practice offers.
+model PackageOffer {
+  id              String       @id @default(cuid())
+  organizationId  String
+  /// PACKAGE or MEMBERSHIP
+  kind            String
+  name            String
+  description     String?
+  price           Decimal      @db.Decimal(12, 2)
+  taxRate         Decimal      @default(0) @db.Decimal(6, 3)
+  /// Package: visits included. Membership: visits included each period (null = none).
+  visits          Int?
+  /// Restrict visits to one visit type (null = any).
+  visitType       String?
+  /// Package: days it stays valid after purchase (null = no expiry).
+  validDays       Int?
+  /// Membership: MONTHLY or YEARLY
+  billingInterval String?
+  /// Membership: discount on products and services sold at the desk.
+  discountPercent Decimal?     @db.Decimal(5, 2)
+  active          Boolean      @default(true)
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+  organization    Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+
+  @@index([organizationId, kind, active])
+}
+
+/// A package or membership a patient holds.
+model PatientPackage {
+  id              String              @id @default(cuid())
+  organizationId  String
+  patientId       String
+  offerId         String
+  kind            String
+  name            String
+  price           Decimal             @db.Decimal(12, 2)
+  visitsTotal     Int?
+  visitType       String?
+  discountPercent Decimal?            @db.Decimal(5, 2)
+  billingInterval String?
+  startsAt        DateTime
+  expiresAt       DateTime?
+  /// Membership: when the next dues are raised.
+  nextDueAt       DateTime?
+  /// Membership: start of the current period (visit allowance resets).
+  periodStart     DateTime?
+  /// ACTIVE, USED_UP, EXPIRED or CANCELLED
+  status          String              @default("ACTIVE")
+  saleId          String?
+  cancelledAt     DateTime?
+  createdById     String
+  createdAt       DateTime            @default(now())
+  organization    Organization        @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  redemptions     PackageRedemption[]
+
+  @@unique([id, organizationId])
+  @@index([organizationId, patientId])
+  @@index([organizationId, kind, status])
+}
+
+/// A visit covered by a package or membership.
+model PackageRedemption {
+  id               String         @id @default(cuid())
+  organizationId   String
+  patientPackageId String
+  appointmentId    String
+  createdById      String
+  createdAt        DateTime       @default(now())
+  organization     Organization   @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  patientPackage   PatientPackage @relation(fields: [patientPackageId, organizationId], references: [id, organizationId], onDelete: Restrict)
+
+  @@unique([organizationId, appointmentId])
+  @@index([organizationId, patientPackageId])
+}
+
+model GiftCard {
+  id                 String       @id @default(cuid())
+  organizationId     String
+  code               String
+  initialAmount      Decimal      @db.Decimal(12, 2)
+  balance            Decimal      @db.Decimal(12, 2)
+  purchaserPatientId String?
+  recipientName      String?
+  recipientEmail     String?
+  message            String?
+  expiresAt          DateTime?
+  /// ACTIVE or VOID
+  status             String       @default("ACTIVE")
+  saleId             String?
+  createdById        String
+  createdAt          DateTime     @default(now())
+  organization       Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+
+  @@unique([organizationId, code])
+}
+
+/// Money into (ISSUE, RESTORE) or out of (REDEEM, VOID) a gift card.
+model GiftCardTransaction {
+  id             String       @id @default(cuid())
+  organizationId String
+  giftCardId     String
+  amount         Decimal      @db.Decimal(12, 2)
+  kind           String
+  saleId         String?
+  paymentId      String?
+  note           String?
+  createdById    String
+  createdAt      DateTime     @default(now())
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+
+  @@index([organizationId, giftCardId])
+}
+
+/// Store credit given to a patient (goodwill, returns), spendable at the desk.
+model CreditMemo {
+  id             String       @id @default(cuid())
+  organizationId String
+  patientId      String
+  amount         Decimal      @db.Decimal(12, 2)
+  balance        Decimal      @db.Decimal(12, 2)
+  reason         String
+  /// ACTIVE or VOID
+  status         String       @default("ACTIVE")
+  saleId         String?
+  createdById    String
+  createdAt      DateTime     @default(now())
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+
+  @@index([organizationId, patientId])
+}
+
+/// A desk sale or membership dues invoice. Separate from insurance claims.
+model Sale {
+  id               String       @id @default(cuid())
+  organizationId   String
+  number           String
+  patientId        String?
+  customerName     String
+  /// SALE (rung up at the desk) or DUES (membership dues raised automatically)
+  kind             String       @default("SALE")
+  /// OPEN (money still owed), PAID or VOID
+  status           String       @default("OPEN")
+  subtotal         Decimal      @db.Decimal(12, 2)
+  discountTotal    Decimal      @default(0) @db.Decimal(12, 2)
+  discountReason   String?
+  taxTotal         Decimal      @default(0) @db.Decimal(12, 2)
+  tipAmount        Decimal      @default(0) @db.Decimal(12, 2)
+  /// Staff member the tip goes to.
+  tipUserId        String?
+  total            Decimal      @db.Decimal(12, 2)
+  paidAmount       Decimal      @default(0) @db.Decimal(12, 2)
+  patientPackageId String?
+  notes            String?
+  soldAt           DateTime     @default(now())
+  createdById      String
+  voidedAt         DateTime?
+  voidReason       String?
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+  organization     Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  lines            SaleLine[]
+  tenders          SaleTender[]
+
+  @@unique([id, organizationId])
+  @@unique([organizationId, number])
+  @@index([organizationId, soldAt])
+  @@index([organizationId, patientId])
+  @@index([organizationId, status])
+}
+
+model SaleLine {
+  id             String       @id @default(cuid())
+  organizationId String
+  saleId         String
+  /// PRODUCT, PACKAGE, MEMBERSHIP, DUES, GIFT_CARD or CUSTOM
+  kind           String
+  /// Product, offer or gift card id.
+  refId          String?
+  description    String
+  quantity       Int
+  unitPrice      Decimal      @db.Decimal(12, 2)
+  discount       Decimal      @default(0) @db.Decimal(12, 2)
+  taxRate        Decimal      @default(0) @db.Decimal(6, 3)
+  tax            Decimal      @default(0) @db.Decimal(12, 2)
+  total          Decimal      @db.Decimal(12, 2)
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  sale           Sale         @relation(fields: [saleId, organizationId], references: [id, organizationId], onDelete: Restrict)
+
+  @@index([organizationId, saleId])
+}
+
+/// One way a sale was paid (a sale can be split across several).
+model SaleTender {
+  id             String       @id @default(cuid())
+  organizationId String
+  saleId         String
+  /// CASH, CHECK, CARD (terminal), GIFT_CARD, ACCOUNT_CREDIT or a custom method name
+  method         String
+  amount         Decimal      @db.Decimal(12, 2)
+  reference      String?
+  giftCardId     String?
+  creditMemoId   String?
+  createdById    String
+  createdAt      DateTime     @default(now())
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  sale           Sale         @relation(fields: [saleId, organizationId], references: [id, organizationId], onDelete: Restrict)
+
+  @@index([organizationId, saleId])
+  @@index([organizationId, createdAt])
+}
+
+/**
+ * ---------- Stage 7g: self check-in kiosks and calendar subscriptions ----------
+ */
+
+/// A tablet set up for patients to check themselves in. Only the token's hash is stored.
+model KioskDevice {
+  id             String       @id @default(cuid())
+  organizationId String
+  name           String
+  tokenHash      String       @unique
+  createdById    String
+  createdAt      DateTime     @default(now())
+  lastUsedAt     DateTime?
+  revokedAt      DateTime?
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+
+  @@index([organizationId])
+}
+
+/// A private calendar subscription (iCal) link for one user. Only the token's hash is stored.
+model CalendarFeed {
+  id             String       @id @default(cuid())
+  organizationId String
+  userId         String       @unique
+  tokenHash      String       @unique
+  createdAt      DateTime     @default(now())
+  lastUsedAt     DateTime?
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+}
+
+/**
+ * ---------- Stage 7h: clinical extras ----------
+ */
+
+/// A saved phrase (text snippet) for notes. ownerId null = shared with every clinician.
+model NotePhrase {
+  id             String       @id @default(cuid())
+  organizationId String
+  ownerId        String?
+  /// Typed after a semicolon in a note to insert the phrase, e.g. ";normalexam".
+  shortcut       String
+  title          String
+  body           String
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+
+  @@index([organizationId, ownerId])
+}
+
+/// Links a family member to a guardian (another patient). With portalAccess the
+/// guardian's portal account can see and book visits for the member.
+model FamilyLink {
+  id             String       @id @default(cuid())
+  organizationId String
+  patientId      String
+  guardianId     String
+  /// CHILD, SPOUSE, PARENT, DEPENDENT, OTHER: what the member is to the guardian.
+  relationship   String       @default("CHILD")
+  portalAccess   Boolean      @default(false)
+  createdById    String
+  createdAt      DateTime     @default(now())
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  patient        Patient      @relation("FamilyMember", fields: [patientId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  guardian       Patient      @relation("FamilyGuardian", fields: [guardianId, organizationId], references: [id, organizationId], onDelete: Cascade)
+
+  @@unique([patientId, guardianId])
+  @@index([organizationId, guardianId])
+}
+
+/**
+ * ---------- Stage 7i: business extras ----------
+ */
+
+/// A to-do one staff member gives another (or themselves), optionally about a patient.
+model StaffTask {
+  id             String       @id @default(cuid())
+  organizationId String
+  title          String
+  details        String?
+  assigneeId     String
+  createdById    String
+  patientId      String?
+  /// Calendar date the task is due (stored at UTC midnight).
+  dueDate        DateTime?
+  /// LOW, NORMAL or HIGH
+  priority       String       @default("NORMAL")
+  /// OPEN or DONE
+  status         String       @default("OPEN")
+  completedAt    DateTime?
+  completedById  String?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  assignee       User         @relation("StaffTaskAssignee", fields: [assigneeId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  createdBy      User         @relation("StaffTaskCreator", fields: [createdById, organizationId], references: [id, organizationId], onDelete: Restrict)
+  patient        Patient?     @relation(fields: [patientId, organizationId], references: [id, organizationId], onDelete: Restrict)
+
+  @@index([organizationId, assigneeId, status])
+  @@index([organizationId, createdById, status])
+  @@index([organizationId, patientId])
+}
+
+/// How a staff member is paid commission: a share of their services, a flat amount
+/// per signed visit, and a share of the products and packages they sell.
+model CompensationPlan {
+  id             String       @id @default(cuid())
+  organizationId String
+  userId         String       @unique
+  servicePercent Decimal      @default(0) @db.Decimal(5, 2)
+  /// COLLECTED (payments received on their claims) or BILLED (charges on their claims)
+  serviceBasis   String       @default("COLLECTED")
+  perVisitAmount Decimal      @default(0) @db.Decimal(10, 2)
+  productPercent Decimal      @default(0) @db.Decimal(5, 2)
+  packagePercent Decimal      @default(0) @db.Decimal(5, 2)
+  updatedById    String?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  user           User         @relation(fields: [userId, organizationId], references: [id, organizationId], onDelete: Restrict)
+
+  @@unique([userId, organizationId])
 }

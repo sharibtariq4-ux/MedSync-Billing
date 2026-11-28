@@ -7,6 +7,10 @@ import { recordAudit } from "../common/audit";
 import { addDays as addLocalDays, zonedDayRange, zonedParts } from "../common/zoned-time";
 import { addDays, EDITABLE_CLAIM_STATUSES } from "../billing/billing-rules";
 import { ClaimService } from "../billing/claim.service";
+import { MailService } from "../mail/mail.service";
+import { CareService } from "../practice/care.service";
+import { SalesService } from "../sales/sales.service";
+import { claimFinancials } from "../billing/claim-scrubber";
 import { NotificationService } from "../notifications/notification.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { AUTOMATIONS, AutomationDefinition, AutomationKey, automationDefinition, describeCadence } from "./automations";
@@ -37,6 +41,9 @@ export class AutomationService {
     private readonly prisma: PrismaService,
     private readonly claims: ClaimService,
     private readonly notifications: NotificationService,
+    private readonly mail: MailService,
+    private readonly care: CareService,
+    private readonly sales: SalesService,
   ) {}
 
   /* ---------- Settings and history ---------- */
@@ -179,6 +186,12 @@ export class AutomationService {
         return this.assignDenials(organization);
       case "APPOINTMENT_REMINDERS":
         return this.appointmentReminders(organization, now);
+      case "REVIEW_REQUESTS":
+        return this.care.requestReviews(organization.id);
+      case "MEMBERSHIP_DUES":
+        return this.sales.runMembershipDues(organization.id, now);
+      case "BALANCE_REMINDERS":
+        return this.balanceReminders(organization, now);
     }
   }
 
@@ -371,28 +384,163 @@ export class AutomationService {
     return { items: unassigned.length, summary: `Assigned ${unassigned.length} denial${unassigned.length === 1 ? "" : "s"} across ${staff.length} billing specialist${staff.length === 1 ? "" : "s"}.` };
   }
 
+  /**
+   * Reminds patients what they owe: insurance balances (from their latest issued
+   * statement, at 7 days before due, on the due date and 14 days after) and unpaid
+   * desk sales (7 and 21 days after the sale). Each reminder fires once.
+   */
+  private async balanceReminders(organization: Organization, now: Date): Promise<JobResult> {
+    const [statements, saleBalances, practice] = await Promise.all([
+      this.prisma.patientStatement.findMany({
+        where: { organizationId: organization.id, status: "ISSUED", dueDate: { gte: new Date(now.getTime() - 30 * DAY) } },
+        orderBy: { statementDate: "desc" },
+        select: { id: true, patientId: true, dueDate: true },
+      }),
+      this.sales.openSaleBalances(organization.id),
+      this.prisma.organization.findUniqueOrThrow({ where: { id: organization.id }, select: { name: true, phone: true } }),
+    ]);
+    const latest = new Map<string, { id: string; dueDate: Date }>();
+    for (const statement of statements) if (!latest.has(statement.patientId)) latest.set(statement.patientId, statement);
+
+    type Due = { marker: string; entityId: string; reason: string };
+    const due = new Map<string, Due>();
+    for (const [patientId, statement] of latest) {
+      const days = Math.floor((now.getTime() - statement.dueDate.getTime()) / DAY);
+      const step = days >= 14 ? "overdue14" : days >= 0 ? "due" : days >= -7 ? "soon" : null;
+      if (step) due.set(patientId, { marker: step, entityId: statement.id, reason: step === "soon" ? "is due in a few days" : step === "due" ? "is due now" : "is overdue" });
+    }
+    for (const [patientId, entry] of saleBalances) {
+      if (due.has(patientId)) continue;
+      const days = Math.floor((now.getTime() - entry.oldest.getTime()) / DAY);
+      const step = days >= 21 ? "sale21" : days >= 7 ? "sale7" : null;
+      if (step) due.set(patientId, { marker: `${step}:${entry.oldest.toISOString().slice(0, 10)}`, entityId: patientId, reason: "is waiting to be paid" });
+    }
+    if (!due.size) return { items: 0, summary: "No balance reminders were due." };
+
+    const patients = await this.prisma.patient.findMany({
+      where: { organizationId: organization.id, id: { in: [...due.keys()] }, collectionsStatus: null, paymentPlans: { none: { status: "ACTIVE" } } },
+      select: {
+        id: true, firstName: true, userId: true, email: true,
+        claims: {
+          where: { status: { not: ClaimStatus.CLOSED } },
+          select: {
+            billedAmount: true, transferredToSecondary: true,
+            allocations: { select: { amount: true, adjustment: true, patientResponsibility: true, payment: { select: { source: true, status: true } } } },
+            refunds: { select: { amount: true, status: true } },
+          },
+        },
+      },
+    });
+    const emailOn = this.mail.isConfigured();
+    let sent = 0;
+    for (const patient of patients) {
+      const plan = due.get(patient.id)!;
+      const insurance = patient.claims.reduce(
+        (total, claim) => total.plus(claimFinancials(claim.billedAmount, claim.allocations, claim.refunds, claim.transferredToSecondary).patientBalance),
+        new Prisma.Decimal(0),
+      );
+      const desk = saleBalances.get(patient.id)?.owed ?? new Prisma.Decimal(0);
+      const owed = Prisma.Decimal.max(insurance, 0).plus(desk);
+      if (owed.lte(0)) continue;
+      if (!patient.userId && !(emailOn && patient.email)) continue;
+      if (!(await this.mark(organization.id, "BALANCE_REMINDERS", plan.entityId, plan.marker))) continue;
+      const total = `$${owed.toFixed(2)}`;
+      if (patient.userId) {
+        await this.notifications.notifyUser(organization.id, patient.userId, {
+          type: "BALANCE_REMINDER",
+          title: `Your balance of ${total} ${plan.reason}`,
+          body: "See the details under Statements & Payments. Pay at the front desk or call the practice; ask us about a payment plan if that helps.",
+          link: "/dashboard/patient/billing",
+        });
+      }
+      if (emailOn && patient.email) {
+        const text = [
+          `Hi ${patient.firstName},`,
+          "",
+          `Your balance of ${total} with ${practice.name} ${plan.reason}.`,
+          "You can see the details in the patient portal under Statements & Payments.",
+          `To pay, or to ask about a payment plan, call ${practice.phone ?? "the practice"} or pay at your next visit.`,
+        ].join("\n");
+        try {
+          await this.mail.send({
+            to: patient.email,
+            subject: `Your balance with ${practice.name}`,
+            text,
+            html: text.split("\n").map((line) => (line ? `<p>${escapeHtml(line)}</p>` : "")).join(""),
+          });
+        } catch (error) {
+          this.logger.warn(`Balance reminder email failed for patient ${patient.id}: ${String(error)}`);
+        }
+      }
+      sent += 1;
+    }
+    return { items: sent, summary: sent ? `Reminded ${sent} patient${sent === 1 ? "" : "s"} about a balance.` : "No balance reminders were due." }
+  }
+
   private async appointmentReminders(organization: Organization, now: Date): Promise<JobResult> {
     const appointments = await this.prisma.appointment.findMany({
       where: {
         organizationId: organization.id,
         startsAt: { gte: now, lt: new Date(now.getTime() + DAY) },
         status: { in: [AppointmentStatus.SCHEDULED, AppointmentStatus.CONFIRMED] },
-        patient: { userId: { not: null } },
+        patient: { OR: [{ userId: { not: null } }, { email: { not: null } }] },
       },
-      select: { id: true, startsAt: true, patient: { select: { userId: true } }, provider: { select: { fullName: true } } },
+      select: {
+        id: true, startsAt: true, location: true,
+        patient: { select: { id: true, userId: true, email: true, firstName: true, formSubmissions: { where: { status: "SENT" }, select: { id: true } } } },
+        provider: { select: { fullName: true } },
+      },
     });
+    const emailOn = this.mail.isConfigured();
+    const practice = await this.prisma.organization.findUniqueOrThrow({ where: { id: organization.id }, select: { name: true, phone: true } });
     let sent = 0;
+    let emailed = 0;
     for (const appointment of appointments) {
       if (!(await this.mark(organization.id, "APPOINTMENT_REMINDERS", appointment.id, "24h"))) continue;
-      const when = new Intl.DateTimeFormat("en-US", { timeZone: organization.timezone, weekday: "long", hour: "numeric", minute: "2-digit" }).format(appointment.startsAt);
-      await this.notifications.notifyUser(organization.id, appointment.patient.userId!, {
-        type: "APPOINTMENT_REMINDER",
-        title: `Reminder: your visit with ${appointment.provider.fullName} is ${when}`,
-        body: "Need to change it? Use Appointments in the portal or call the practice.",
-        link: "/dashboard/appointments",
-      });
+      const when = new Intl.DateTimeFormat("en-US", { timeZone: organization.timezone, weekday: "long", month: "long", day: "numeric", hour: "numeric", minute: "2-digit" }).format(appointment.startsAt);
+      const forms = appointment.patient.formSubmissions.length;
+      const formsLine = forms ? ` You have ${forms} form${forms === 1 ? "" : "s"} to complete before your visit.` : "";
+      if (appointment.patient.userId) {
+        await this.notifications.notifyUser(organization.id, appointment.patient.userId, {
+          type: "APPOINTMENT_REMINDER",
+          title: `Reminder: your visit with ${appointment.provider.fullName} is ${when}`,
+          body: `Need to change it? Use Appointments in the portal or call the practice.${formsLine}`,
+          link: forms ? "/dashboard/patient/forms" : "/dashboard/appointments",
+        });
+      }
+      if (emailOn && appointment.patient.email) {
+        const text = [
+          `Hi ${appointment.patient.firstName},`,
+          "",
+          `This is a reminder of your visit with ${appointment.provider.fullName} at ${practice.name} on ${when}.`,
+          appointment.location ? `Location: ${appointment.location}` : "",
+          formsLine.trim(),
+          "",
+          `To change or cancel, sign in to the patient portal or call ${practice.phone ?? "the practice"}.`,
+        ].filter((line, index, lines) => line !== "" || lines[index - 1] !== "").join("\n");
+        try {
+          await this.mail.send({
+            to: appointment.patient.email,
+            subject: `Reminder: your visit on ${when}`,
+            text,
+            html: text.split("\n").map((line) => (line ? `<p>${escapeHtml(line)}</p>` : "")).join(""),
+          });
+          emailed += 1;
+        } catch (error) {
+          this.logger.warn(`Reminder email failed for appointment ${appointment.id}: ${String(error)}`);
+        }
+      }
       sent += 1;
     }
-    return { items: sent, summary: sent ? `Sent ${sent} appointment reminder${sent === 1 ? "" : "s"}.` : "No new reminders were due." };
+    return {
+      items: sent,
+      summary: sent
+        ? `Reminded ${sent} patient${sent === 1 ? "" : "s"}${emailOn ? ` (${emailed} by email)` : ""}.`
+        : "No new reminders were due.",
+    };
   }
+}
+
+function escapeHtml(value: string) {
+  return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }

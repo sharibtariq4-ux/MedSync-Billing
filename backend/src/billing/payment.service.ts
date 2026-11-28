@@ -3,6 +3,7 @@ import { PaymentStatus, Prisma } from "@prisma/client";
 import { AuthenticatedUser } from "../auth/auth.types";
 import { Permission } from "../auth/permissions";
 import { recordAudit } from "../common/audit";
+import { customMethods, redeemGiftCard, restoreGiftCard } from "../sales/gift-cards";
 import { PrismaService } from "../prisma/prisma.service";
 import { amount, money, SUBMITTED_CLAIM_STATUSES, sum, ZERO } from "./billing-rules";
 import { claimFinancials } from "./claim-scrubber";
@@ -77,6 +78,14 @@ export class PaymentService {
       payerName = `${patient.firstName} ${patient.lastName}`;
     }
 
+    const builtIn = ["EFT", "CHECK", "VIRTUAL_CARD", "CARD", "CASH", "OTHER"];
+    if (!builtIn.includes(dto.method)) {
+      const organization = await this.prisma.organization.findUniqueOrThrow({ where: { id: user.organizationId }, select: { customPaymentMethods: true } });
+      const patientOnly = ["GIFT_CARD", ...customMethods(organization.customPaymentMethods)];
+      if (dto.source !== "PATIENT" || !patientOnly.includes(dto.method)) throw new BadRequestException(`"${dto.method}" isn't a payment method you accept.`);
+    }
+    if (dto.method === "GIFT_CARD" && !dto.giftCardCode) throw new BadRequestException("Enter the gift card code.");
+
     try {
       const payment = await this.prisma.$transaction(async (tx) => {
         const created = await tx.payment.create({
@@ -93,6 +102,9 @@ export class PaymentService {
             notes: dto.notes?.trim() || null,
           },
         });
+        if (dto.method === "GIFT_CARD") {
+          await redeemGiftCard(tx, { organizationId: user.organizationId, code: dto.giftCardCode ?? "", amount: new Prisma.Decimal(dto.amount), userId: user.id, paymentId: created.id, note: `Payment ${created.reference}` });
+        }
         if (dto.allocations?.length) await this.writeAllocations(tx, user, created, dto.allocations);
         await recordAudit(tx, user, "PAYMENT_RECORDED", "Payment", created.id, { details: { source: dto.source, method: dto.method }, ipAddress });
         return created;
@@ -153,6 +165,13 @@ export class PaymentService {
       });
       if (updated.count !== 1) throw new ConflictException("This payment was just changed.");
       await this.claims.applyPaymentStatus(tx, user, payment.allocations.map((allocation) => allocation.claimId), `${payment.reference} (reversed)`);
+      if (payment.method === "GIFT_CARD") {
+        // Put the money back on the card it came from.
+        const spent = await tx.giftCardTransaction.findMany({ where: { organizationId: user.organizationId, paymentId: payment.id, kind: "REDEEM" } });
+        for (const row of spent) {
+          await restoreGiftCard(tx, { organizationId: user.organizationId, giftCardId: row.giftCardId, amount: new Prisma.Decimal(row.amount).negated(), userId: user.id, paymentId: payment.id, note: "Payment reversed" });
+        }
+      }
       await recordAudit(tx, user, "PAYMENT_REVERSED", "Payment", payment.id, { ipAddress });
     });
     return this.get(payment.id, user);
@@ -168,7 +187,7 @@ export class PaymentService {
         ...(payment.source === "PAYER" ? { payerId: payment.payerId } : { patientId: payment.patientId ?? "" }),
       },
       select: {
-        id: true, claimNumber: true, status: true, serviceDate: true, billedAmount: true,
+        id: true, claimNumber: true, status: true, serviceDate: true, billedAmount: true, transferredToSecondary: true,
         patient: { select: { firstName: true, lastName: true } },
         allocations: { select: { amount: true, adjustment: true, patientResponsibility: true, paymentId: true, payment: { select: { source: true, status: true } } } },
         refunds: { select: { amount: true, status: true } },
@@ -180,7 +199,7 @@ export class PaymentService {
       .map((claim) => {
         // Exclude this payment's own draft allocations from the balance shown.
         const others = claim.allocations.filter((allocation) => allocation.paymentId !== payment.id);
-        const financials = claimFinancials(claim.billedAmount, others, claim.refunds);
+        const financials = claimFinancials(claim.billedAmount, others, claim.refunds, claim.transferredToSecondary);
         return {
           id: claim.id,
           claimNumber: claim.claimNumber,
@@ -204,7 +223,8 @@ export class PaymentService {
    */
   async reconciliationQueue(user: AuthenticatedUser) {
     const payments = await this.prisma.payment.findMany({
-      where: { organizationId: user.organizationId, status: { in: [PaymentStatus.RECEIVED, PaymentStatus.POSTED] } },
+      // Write-offs are adjustments, not money, so there's no deposit to match.
+      where: { organizationId: user.organizationId, status: { in: [PaymentStatus.RECEIVED, PaymentStatus.POSTED] }, method: { not: "WRITE_OFF" } },
       include: { allocations: { select: { amount: true } } },
       orderBy: { paymentDate: "asc" },
       take: 1000,
@@ -291,7 +311,7 @@ export class PaymentService {
     const claims = await tx.claim.findMany({
       where: { id: { in: ids }, organizationId: user.organizationId },
       select: {
-        id: true, claimNumber: true, status: true, payerId: true, patientId: true, billedAmount: true,
+        id: true, claimNumber: true, status: true, payerId: true, patientId: true, billedAmount: true, transferredToSecondary: true,
         allocations: { select: { paymentId: true, amount: true, adjustment: true, patientResponsibility: true, payment: { select: { source: true, status: true } } } },
         refunds: { select: { amount: true, status: true } },
       },
@@ -314,7 +334,7 @@ export class PaymentService {
 
       // Balances from everything already posted, excluding this payment.
       const posted = claim.allocations.filter((existing) => existing.paymentId !== payment.id);
-      const current = claimFinancials(claim.billedAmount, posted, claim.refunds);
+      const current = claimFinancials(claim.billedAmount, posted, claim.refunds, claim.transferredToSecondary);
 
       if (payment.source === "PAYER") {
         if (claim.payerId !== payment.payerId) throw new BadRequestException(`${label} is billed to a different payer.`);

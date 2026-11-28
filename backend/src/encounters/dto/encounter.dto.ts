@@ -35,6 +35,11 @@ export class UpdateEncounterNoteDto {
   @IsOptional() @IsString() @MaxLength(NOTE_MAX) plan?: string;
 }
 
+export class SignEncounterDto {
+  /** Optional: a colleague asked to co-sign. A supervised provider's supervisor is always asked. */
+  @IsOptional() @IsString() @MaxLength(40) cosignerId?: string;
+}
+
 export class AmendEncounterDto extends UpdateEncounterNoteDto {
   @IsString() @MinLength(5) @MaxLength(500) reason!: string;
 }
@@ -92,6 +97,9 @@ export class ListEncountersDto {
 
   /** Doctors: true lists only their own encounters (the default without a patient filter). */
   @IsOptional() @Transform(({ value }) => value === "true" || value === true) @IsBoolean() mine?: boolean;
+
+  /** Doctors: signed notes waiting for my co-signature. */
+  @IsOptional() @Transform(({ value }) => value === "true" || value === true) @IsBoolean() awaitingMyCosign?: boolean;
 
   @IsOptional() @Transform(({ value }) => Number(value)) @IsInt() @Min(1) @Max(200) limit?: number;
 }

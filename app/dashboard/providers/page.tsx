@@ -131,6 +131,7 @@ export default function ProvidersPage() {
       {editing && (
         <ProviderForm
           provider={editing === "new" ? null : editing}
+          colleagues={providers ?? []}
           onClose={() => setEditing(null)}
           onSaved={(saved) => {
             replace(saved);
@@ -298,7 +299,7 @@ function Row({ icon, label, children }: { icon: React.ReactNode; label: string; 
 
 type FormState = Required<Omit<ProviderInput, "defaultVisitMinutes" | "availability">> & { defaultVisitMinutes: number; availability: ProviderAvailability };
 
-function ProviderForm({ provider, onClose, onSaved }: { provider: Provider | null; onClose: () => void; onSaved: (provider: Provider) => void }) {
+function ProviderForm({ provider, colleagues, onClose, onSaved }: { provider: Provider | null; colleagues: Provider[]; onClose: () => void; onSaved: (provider: Provider) => void }) {
   const initial = useMemo<FormState>(() => ({
     fullName: provider?.fullName ?? "",
     specialty: provider?.specialty ?? "",
@@ -311,6 +312,8 @@ function ProviderForm({ provider, onClose, onSaved }: { provider: Provider | nul
     qualifications: provider?.qualifications ?? "",
     licenseNumber: provider?.licenseNumber ?? "",
     licenseState: provider?.licenseState ?? "",
+    supervisorProviderId: provider?.supervisorProviderId ?? "",
+    taxonomyCode: provider?.taxonomyCode ?? "",
   }), [provider]);
   const [form, setForm] = useState<FormState>(initial);
   const [saving, setSaving] = useState(false);
@@ -323,12 +326,16 @@ function ProviderForm({ provider, onClose, onSaved }: { provider: Provider | nul
     if (form.fullName.trim().length < 2) return setError("Enter the provider's full name.");
     if (form.specialty.trim().length < 2) return setError("Enter a specialty.");
     if (form.npi && !/^\d{10}$/.test(form.npi)) return setError("NPI must be 10 digits.");
+    if (form.taxonomyCode && !/^[0-9]{3}[0-9A-Z]{6}X$/.test(form.taxonomyCode)) return setError("A taxonomy code is 10 characters ending in X, like 207Q00000X.");
     setSaving(true);
     try {
       const changed = provider
         ? (Object.fromEntries(Object.entries(form).filter(([key, value]) => value !== initial[key as keyof FormState])) as ProviderInput)
         : form;
-      onSaved(provider ? await updateProvider(provider.id, changed) : await createProvider(form));
+      // A supervisor is chosen after the provider exists.
+      const createInput: ProviderInput = { ...form };
+      delete createInput.supervisorProviderId;
+      onSaved(provider ? await updateProvider(provider.id, changed) : await createProvider(createInput));
     } catch (saveError) {
       setError(saveError instanceof Error ? saveError.message : "The provider could not be saved.");
     } finally {
@@ -354,6 +361,7 @@ function ProviderForm({ provider, onClose, onSaved }: { provider: Provider | nul
         <TextField label="Full name" data-autofocus maxLength={120} placeholder="Dr. Jane Smith" value={form.fullName} onChange={(e) => set("fullName", e.target.value)} required />
         <TextField label="Specialty" maxLength={120} placeholder="Family Medicine" value={form.specialty} onChange={(e) => set("specialty", e.target.value)} required />
         <TextField label="NPI" inputMode="numeric" maxLength={10} value={form.npi} onChange={(e) => set("npi", e.target.value.replace(/\D/g, ""))} hint="10-digit National Provider Identifier." />
+        <TextField label="Taxonomy code" maxLength={10} placeholder="207Q00000X" value={form.taxonomyCode} onChange={(e) => set("taxonomyCode", e.target.value.toUpperCase().replace(/[^0-9A-Z]/g, ""))} hint="From the provider's NPPES record. Sent on claims; many payers require it." />
         <div>
           <label htmlFor="provider-availability" className="mb-1.5 block text-sm font-semibold text-ink">Booking status</label>
           <select id="provider-availability" className={fieldControlClass} value={form.availability} onChange={(e) => set("availability", e.target.value as ProviderAvailability)}>
@@ -378,6 +386,18 @@ function ProviderForm({ provider, onClose, onSaved }: { provider: Provider | nul
           <textarea id="provider-qualifications" rows={2} maxLength={500} className={fieldControlClass} value={form.qualifications} onChange={(e) => set("qualifications", e.target.value)} />
         </div>
       </div>
+      {provider && (
+        <div className="mt-5">
+          <label htmlFor="provider-supervisor" className="mb-1.5 block text-sm font-semibold text-ink">Supervising provider</label>
+          <select id="provider-supervisor" className={fieldControlClass} value={form.supervisorProviderId} onChange={(e) => set("supervisorProviderId", e.target.value)}>
+            <option value="">None: signs their own notes</option>
+            {colleagues
+              .filter((colleague) => colleague.id !== provider.id && colleague.user)
+              .map((colleague) => <option key={colleague.id} value={colleague.id}>{colleague.fullName}</option>)}
+          </select>
+          <p className="mt-1 text-xs text-ink-muted">For students, residents or associates: every note they sign waits for this provider&apos;s co-signature before it goes to billing.</p>
+        </div>
+      )}
       {licenseChanged && <div className="mt-4"><Alert tone="warning">Saving a changed license resets its verification status to &ldquo;Not verified&rdquo;.</Alert></div>}
       {error && <div className="mt-4"><Alert tone="error">{error}</Alert></div>}
     </Dialog>

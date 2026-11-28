@@ -1,3 +1,5 @@
+import { PracticeModule } from "../practice/practice.module";
+import { SalesModule } from "../sales/sales.module";
 import { Body, Controller, Get, HttpCode, Module, Param, Patch, Post, Query, Req, UseGuards } from "@nestjs/common";
 import { ScheduleModule } from "@nestjs/schedule";
 import { IsBoolean, IsIn, IsOptional } from "class-validator";
@@ -51,7 +53,7 @@ export class AutomationController {
 }
 
 @Module({
-  imports: [ScheduleModule.forRoot(), AuthModule, BillingModule],
+  imports: [ScheduleModule.forRoot(), AuthModule, BillingModule, PracticeModule, SalesModule],
   controllers: [AutomationController],
   providers: [AutomationService],
 })

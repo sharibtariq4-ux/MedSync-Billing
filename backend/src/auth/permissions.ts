@@ -31,6 +31,10 @@ export const Permission = {
   RefundsIssue: "refunds.issue",
   DenialsManage: "denials.manage",
   InvoicesRead: "invoices.read",
+  /** Ring up desk sales, sell gift cards and packages, take payment for them. */
+  SalesWrite: "sales.write",
+  /** Set prices, products, stock, packages and memberships. */
+  CatalogManage: "catalog.manage",
   ReportsFinancial: "reports.financial",
   ReportsOperational: "reports.operational",
   UsersManage: "users.manage",
@@ -59,6 +63,7 @@ export const ROLE_PERMISSIONS: Record<UserRole, readonly Permission[]> = {
     P.ReportsFinancial, P.ReportsOperational,
     P.UsersManage, P.OrganizationManage, P.AuditRead,
     P.IntegrationsManage, P.SystemMonitor, P.AiUse,
+    P.SalesWrite, P.CatalogManage,
   ],
   DOCTOR: [
     P.PatientsRead, P.ClinicalRead, P.ClinicalWrite,
@@ -72,7 +77,7 @@ export const ROLE_PERMISSIONS: Record<UserRole, readonly Permission[]> = {
     P.PatientsRead, P.PatientsWrite, P.PatientsInvite,
     P.ProvidersRead,
     P.AppointmentsRead, P.AppointmentsWrite,
-    P.InvoicesRead, P.AiUse,
+    P.InvoicesRead, P.SalesWrite, P.AiUse,
   ],
   BILLING_SPECIALIST: [
     P.PatientsRead, P.ProvidersRead, P.AppointmentsRead,
@@ -80,7 +85,7 @@ export const ROLE_PERMISSIONS: Record<UserRole, readonly Permission[]> = {
     P.CodingRead, P.CodingWrite, P.CodingApprove,
     P.ChargesWrite, P.ClaimsRead, P.ClaimsWrite, P.ClaimsSubmit,
     P.PaymentsRead, P.PaymentsPost, P.RefundsIssue, P.DenialsManage,
-    P.InvoicesRead, P.ReportsFinancial, P.AiUse,
+    P.InvoicesRead, P.ReportsFinancial, P.SalesWrite, P.CatalogManage, P.AiUse,
   ],
   PATIENT: [P.SelfPortal, P.AiUse],
 };

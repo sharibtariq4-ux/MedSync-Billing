@@ -127,13 +127,6 @@ export const AI_GROUP: FeatureGroup = {
   ],
 };
 
-export const SECTION_LINKS = [
-  { label: "Features", href: "#features" },
-  { label: "About", href: "#about" },
-  { label: "Team", href: "#team" },
-  { label: "Contact", href: "#contact" },
-];
-
 export const ROLES = ["Administrators", "Doctors", "Billing specialists", "Receptionists", "Patients"];
 
 export const VALUES = [

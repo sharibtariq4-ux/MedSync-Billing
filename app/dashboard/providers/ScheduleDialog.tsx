@@ -12,10 +12,12 @@ import {
   type DateOverride,
   type Provider,
   type TimeWindow,
+  type VisitType,
   type Weekday,
   type WeeklySchedule,
 } from "../../lib/api-client";
 import { formatCalendarDate } from "../../lib/zoned-time";
+import { VISIT_TYPE_LABEL } from "../../lib/labels";
 
 export const WEEK: Weekday[] = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
 const DEFAULT_WINDOW: TimeWindow = { start: "09:00", end: "17:00" };
@@ -78,7 +80,7 @@ export default function ScheduleDialog({
       size="lg"
       onClose={onClose}
       title={`Working hours · ${provider.fullName}`}
-      description={`Times are in ${timeZone.replaceAll("_", " ")}. Bookable slots are ${provider.defaultVisitMinutes} minutes. Existing appointments are not moved.`}
+      description={`Times are in ${timeZone.replaceAll("_", " ")}. Bookable slots are ${provider.defaultVisitMinutes} minutes unless a visit type has its own length. Use "only" to keep a time range for one kind of visit, e.g. new patients on Monday mornings. Existing appointments are not moved.`}
       footer={
         <>
           <Button variant="ghost" onClick={onClose} disabled={saving}>Cancel</Button>
@@ -114,6 +116,18 @@ export default function ScheduleDialog({
                     <span className="text-sm text-ink-muted">to</span>
                     <input aria-label={`${capitalize(day)} end ${index + 1}`} type="time" step={300} className={`${inlineFieldClass} w-32 py-2`} value={window.end}
                       onChange={(event) => setDay(day, windows.map((item, i) => (i === index ? { ...item, end: event.target.value } : item)))} />
+                    <select
+                      aria-label={`${capitalize(day)} range ${index + 1}: which visits`}
+                      title="Availability tag: keep this time for one kind of visit"
+                      className={`${inlineFieldClass} w-auto py-2`}
+                      value={window.visitTypes?.length === 1 ? window.visitTypes[0] : ""}
+                      onChange={(event) =>
+                        setDay(day, windows.map((item, i) => (i === index ? { start: item.start, end: item.end, ...(event.target.value ? { visitTypes: [event.target.value as VisitType] } : {}) } : item)))
+                      }
+                    >
+                      <option value="">Any visit</option>
+                      {(Object.keys(VISIT_TYPE_LABEL) as VisitType[]).map((type) => <option key={type} value={type}>{VISIT_TYPE_LABEL[type]} only</option>)}
+                    </select>
                     {windows.length > 1 && (
                       <button type="button" aria-label="Remove time range" className="rounded-lg p-2 text-ink-muted hover:bg-surface-muted hover:text-red-600" onClick={() => setDay(day, windows.filter((_, i) => i !== index))}>
                         <Trash2 className="size-4" aria-hidden="true" />

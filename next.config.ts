@@ -8,6 +8,13 @@ const apiOrigin = (process.env.MEDSYNC_API_ORIGIN ?? "http://127.0.0.1:4000").re
 const nextConfig: NextConfig = {
   experimental: {
     agentFeedback: true,
+    // The dashboard verifies the session in the browser (AuthProvider → GET /auth/me)
+    // before rendering any page, so its client pages can never pass instant-navigation
+    // validation and the dev overlay flagged each one as a "dropped segment".
+    // Validate only segments that opt in with `export const instant = true`.
+    instantInsights: {
+      validationLevel: "manual-warning",
+    },
   },
   cacheComponents: true,
   partialPrefetching: true,

@@ -5,6 +5,12 @@ import { ThrottlerGuard, ThrottlerModule } from "@nestjs/throttler";
 import { AiModule } from "./ai/ai.module";
 import { WorkModule } from "./work/work.module";
 import { AutomationModule } from "./automation/automation.module";
+import { PatientRecordsModule } from "./patient-records/patient-records.module";
+import { PracticeModule } from "./practice/practice.module";
+import { SalesModule } from "./sales/sales.module";
+import { SchedulingModule } from "./scheduling/scheduling.module";
+import { ClinicalModule } from "./clinical/clinical.module";
+import { BusinessModule } from "./business/business.module";
 import { AppointmentModule } from "./appointments/appointment.module";
 import { AuditModule } from "./audit/audit.controller";
 import { AuthModule } from "./auth/auth.module";
@@ -44,6 +50,12 @@ import { UserModule } from "./users/user.module";
     PatientModule,
     ProviderModule,
     AppointmentModule,
+    PatientRecordsModule,
+    PracticeModule,
+    SalesModule,
+    SchedulingModule,
+    ClinicalModule,
+    BusinessModule,
     EncounterModule,
     BillingModule,
     MessageModule,

@@ -16,7 +16,11 @@ import {
   type VisitType,
 } from "../../lib/api-client";
 import { VISIT_TYPE_LABEL } from "../../lib/labels";
+import { createAppointmentSeries } from "../../lib/records-client";
+import { listResources, type Location, type Room } from "../../lib/practice-client";
 import { formatCalendarDate, todayIn, zonedTimeToUtc } from "../../lib/zoned-time";
+import { getMyFamily, type MyFamily } from "../../lib/clinical-client";
+import { getAttendance, getSchedulingSettings, type Attendance, type PatientSchedulingSettings, type StaffSchedulingSettings } from "../../lib/scheduling-client";
 
 export type ProviderOption = { id: string; fullName: string; specialty: string; defaultVisitMinutes: number };
 export type PatientOption = { id: string; firstName: string; lastName: string; dateOfBirth: string | null };
@@ -77,6 +81,69 @@ export default function BookingDialog({
   const [availabilityError, setAvailabilityError] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [repeat, setRepeat] = useState<"" | "WEEKLY" | "BIWEEKLY" | "MONTHLY">("");
+  const [locations, setLocations] = useState<Location[]>([]);
+  const [rooms, setRooms] = useState<Room[]>([]);
+  const [locationId, setLocationId] = useState(reschedule?.locationId ?? "");
+  const [roomId, setRoomId] = useState(reschedule?.roomId ?? "");
+  const [equipmentIds, setEquipmentIds] = useState<string[]>(reschedule?.equipmentIds ?? []);
+  const [settings, setSettings] = useState<StaffSchedulingSettings | PatientSchedulingSettings | null>(null);
+  const [addOnIds, setAddOnIds] = useState<string[]>(reschedule?.addOns?.map((addOn) => addOn.id) ?? []);
+  const [attendance, setAttendance] = useState<Attendance | null>(null);
+  // Portal: family members this patient books for.
+  const [family, setFamily] = useState<MyFamily | null>(null);
+  const [bookFor, setBookFor] = useState("");
+
+  useEffect(() => {
+    if (!open || mode !== "patient" || reschedule) return;
+    let cancelled = false;
+    getMyFamily().then((result) => !cancelled && setFamily(result)).catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [open, mode, reschedule]);
+
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    getSchedulingSettings<StaffSchedulingSettings | PatientSchedulingSettings>().then((result) => !cancelled && setSettings(result)).catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [open]);
+
+  // Warn the front desk about patients who often miss visits.
+  useEffect(() => {
+    if (mode !== "staff" || !patientId) return;
+    let cancelled = false;
+    getAttendance(patientId).then((result) => !cancelled && setAttendance(result)).catch(() => !cancelled && setAttendance(null));
+    return () => {
+      cancelled = true;
+    };
+  }, [mode, patientId]);
+
+  const addOnChoices = settings?.addOns ?? [];
+  const extraMinutes = addOnChoices.filter((addOn) => addOnIds.includes(addOn.id)).reduce((total, addOn) => total + addOn.minutes, 0);
+  const visitTypeChoices: VisitType[] = mode === "patient"
+    ? settings && "visitTypes" in settings ? settings.visitTypes.map((entry) => entry.type) : PATIENT_VISIT_TYPES
+    : VISIT_TYPES;
+
+  useEffect(() => {
+    if (mode !== "staff") return;
+    let cancelled = false;
+    listResources()
+      .then((result) => {
+        if (cancelled) return;
+        setLocations(result.locations.filter((location) => location.active));
+        setRooms(result.rooms.filter((room) => room.active));
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [mode]);
+  const resourceFields = mode === "staff" ? { locationId: locationId || null, roomId: roomId || null, equipmentIds } : {};
+  const [occurrences, setOccurrences] = useState(6);
 
   const provider = providers.find((option) => option.id === providerId);
   const filteredPatients = useMemo(() => {
@@ -89,7 +156,7 @@ export default function BookingDialog({
   useEffect(() => {
     if (!open || !providerId || !date) return;
     let cancelled = false;
-    getProviderAvailability(providerId, date)
+    getProviderAvailability(providerId, date, { visitType, extraMinutes })
       .then((result) => {
         if (cancelled) return;
         setAvailability(result);
@@ -103,7 +170,7 @@ export default function BookingDialog({
     return () => {
       cancelled = true;
     };
-  }, [open, providerId, date]);
+  }, [open, providerId, date, visitType, extraMinutes]);
 
   const loadingSlots = Boolean(providerId && date) && !availability && !availabilityError;
   const slotsForDate = availability?.date === date ? availability.slots : [];
@@ -118,7 +185,7 @@ export default function BookingDialog({
     if (custom) {
       const start = zonedTimeToUtc(date, customTime, timeZone);
       startsAt = start.toISOString();
-      endsAt = new Date(start.getTime() + customMinutes * 60_000).toISOString();
+      endsAt = new Date(start.getTime() + (customMinutes + extraMinutes) * 60_000).toISOString();
     } else {
       const chosen = slotsForDate.find((option) => option.startsAt === slot);
       if (!chosen) return setError("Choose an available time.");
@@ -136,16 +203,23 @@ export default function BookingDialog({
             visitType,
             reason: reason.trim(),
             overrideWorkingHours: custom || undefined,
+            addOnIds,
+            ...resourceFields,
           })
-        : await createAppointment({
-            patientId: mode === "staff" ? patientId : undefined,
-            providerId,
-            startsAt,
-            endsAt,
-            visitType,
-            reason: reason.trim() || undefined,
-            overrideWorkingHours: custom || undefined,
-          });
+        : repeat && mode === "staff"
+          ? await bookSeries(startsAt, endsAt)
+          : await createAppointment({
+              patientId: mode === "staff" ? patientId : bookFor || undefined,
+              providerId,
+              startsAt,
+              endsAt,
+              visitType,
+              reason: reason.trim() || undefined,
+              overrideWorkingHours: custom || undefined,
+              addOnIds: addOnIds.length ? addOnIds : undefined,
+              ...resourceFields,
+            });
+      if (!saved) return;
       onSaved(saved);
     } catch (saveError) {
       setError(saveError instanceof Error ? saveError.message : "The appointment could not be saved.");
@@ -154,6 +228,34 @@ export default function BookingDialog({
     } finally {
       setSaving(false);
     }
+  }
+
+  /** Books the visit repeatedly; occurrences that clash are skipped and listed. */
+  async function bookSeries(startsAt: string, endsAt: string) {
+    const result = await createAppointmentSeries({
+      patientId,
+      providerId,
+      startsAt,
+      endsAt,
+      visitType,
+      reason: reason.trim() || undefined,
+      overrideWorkingHours: custom || undefined,
+      addOnIds: addOnIds.length ? addOnIds : undefined,
+      ...resourceFields,
+      frequency: repeat as "WEEKLY" | "BIWEEKLY" | "MONTHLY",
+      occurrences,
+    });
+    if (!result.booked.length) {
+      setError(`None of the visits could be booked: ${result.skipped[0]?.reason ?? "every time clashed."}`);
+      return null;
+    }
+    if (result.skipped.length) {
+      window.alert(
+        `Booked ${result.booked.length} of ${occurrences} visits. These were skipped:\n` +
+          result.skipped.map((row) => `• ${new Date(row.startsAt).toLocaleString()}: ${row.reason}`).join("\n"),
+      );
+    }
+    return result.booked[0] as unknown as Parameters<typeof onSaved>[0];
   }
 
   return (
@@ -202,6 +304,18 @@ export default function BookingDialog({
           </div>
         )}
 
+        {mode === "patient" && !reschedule && family?.self && family.members.length > 0 && (
+          <div className="md:col-span-2">
+            <Label htmlFor="booking-for">Who is this visit for?</Label>
+            <select id="booking-for" className={fieldControlClass} value={bookFor} onChange={(event) => setBookFor(event.target.value)}>
+              <option value="">Me ({family.self.name})</option>
+              {family.members.map((member) => (
+                <option key={member.id} value={member.id}>{member.name} · {member.relationshipLabel}</option>
+              ))}
+            </select>
+          </div>
+        )}
+
         <div>
           <Label htmlFor="booking-provider">Provider</Label>
           <select
@@ -224,8 +338,17 @@ export default function BookingDialog({
 
         <div>
           <Label htmlFor="booking-type">Visit type</Label>
-          <select id="booking-type" className={fieldControlClass} value={visitType} onChange={(event) => setVisitType(event.target.value as VisitType)}>
-            {(mode === "patient" ? PATIENT_VISIT_TYPES : VISIT_TYPES).map((type) => (
+          <select
+            id="booking-type"
+            className={fieldControlClass}
+            value={visitType}
+            onChange={(event) => {
+              setVisitType(event.target.value as VisitType);
+              setSlot(null);
+              setAvailability(null);
+            }}
+          >
+            {(visitTypeChoices.includes(visitType) ? visitTypeChoices : [visitType, ...visitTypeChoices]).map((type) => (
               <option key={type} value={type}>{VISIT_TYPE_LABEL[type]}</option>
             ))}
           </select>
@@ -276,7 +399,7 @@ export default function BookingDialog({
             <fieldset>
               <legend className="mb-2 text-sm font-semibold text-ink">
                 Available times · {formatCalendarDate(date, { weekday: "long", month: "long", day: "numeric" })}
-                {provider && <span className="font-normal text-ink-muted"> · {provider.defaultVisitMinutes}-minute visits</span>}
+                {provider && <span className="font-normal text-ink-muted"> · {availability?.minutes ?? provider.defaultVisitMinutes}-minute visits</span>}
               </legend>
               {loadingSlots && <p role="status" className="flex items-center gap-2 text-sm text-ink-muted"><Spinner size="sm" /> Checking availability…</p>}
               {availabilityError && <Alert tone="error">{availabilityError}</Alert>}
@@ -312,6 +435,37 @@ export default function BookingDialog({
           )}
         </div>
 
+        {addOnChoices.length > 0 && (
+          <fieldset className="md:col-span-2">
+            <legend className="mb-1.5 block text-sm font-semibold text-ink">Add-on treatments <span className="font-normal text-ink-muted">(optional)</span></legend>
+            <div className="flex flex-wrap gap-2">
+              {addOnChoices.map((addOn) => (
+                <label key={addOn.id} className="flex items-center gap-1.5 rounded-lg border border-line px-2 py-1 text-sm text-ink">
+                  <input
+                    type="checkbox"
+                    checked={addOnIds.includes(addOn.id)}
+                    onChange={(event) => {
+                      setAddOnIds((current) => (event.target.checked ? [...current, addOn.id] : current.filter((id) => id !== addOn.id)));
+                      setSlot(null);
+                      setAvailability(null);
+                    }}
+                  />
+                  {addOn.name}{addOn.minutes ? <span className="text-ink-muted"> +{addOn.minutes} min</span> : null}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        )}
+
+        {mode === "staff" && patientId && attendance && (attendance.noShowsLastYear > 0 || attendance.lateCancellations > 1) && (
+          <div className="md:col-span-2">
+            <Alert tone="warning">
+              This patient missed {attendance.noShowsLastYear} visit{attendance.noShowsLastYear === 1 ? "" : "s"} in the last year
+              {attendance.lateCancellations ? ` and cancelled late ${attendance.lateCancellations} time${attendance.lateCancellations === 1 ? "" : "s"}` : ""}. Consider a reminder call.
+            </Alert>
+          </div>
+        )}
+
         <div className="md:col-span-2">
           <Label htmlFor="booking-reason">{mode === "patient" ? "What's the visit for? (optional)" : "Reason for visit"}</Label>
           <textarea
@@ -327,6 +481,70 @@ export default function BookingDialog({
             <p className="mt-1.5 text-xs text-ink-muted">Don&apos;t include anything urgent here. For emergencies, call 911.</p>
           )}
         </div>
+
+        {mode === "staff" && (locations.length > 0 || rooms.length > 0) && (
+          <div className="md:col-span-2 grid gap-3 sm:grid-cols-3">
+            {locations.length > 0 && (
+              <div>
+                <Label htmlFor="booking-location">Location</Label>
+                <select id="booking-location" className={fieldControlClass} value={locationId} onChange={(event) => setLocationId(event.target.value)}>
+                  <option value="">Not set</option>
+                  {locations.map((location) => <option key={location.id} value={location.id}>{location.name}</option>)}
+                </select>
+              </div>
+            )}
+            {rooms.some((room) => room.kind === "ROOM") && (
+              <div>
+                <Label htmlFor="booking-room">Room</Label>
+                <select id="booking-room" className={fieldControlClass} value={roomId} onChange={(event) => setRoomId(event.target.value)}>
+                  <option value="">No room</option>
+                  {rooms.filter((room) => room.kind === "ROOM" && (!locationId || !room.locationId || room.locationId === locationId)).map((room) => <option key={room.id} value={room.id}>{room.name}</option>)}
+                </select>
+              </div>
+            )}
+            {rooms.some((room) => room.kind === "EQUIPMENT") && (
+              <fieldset>
+                <legend className="mb-1.5 block text-sm font-semibold text-ink">Equipment</legend>
+                <div className="flex flex-wrap gap-2">
+                  {rooms.filter((room) => room.kind === "EQUIPMENT" && (!locationId || !room.locationId || room.locationId === locationId)).map((room) => (
+                    <label key={room.id} className="flex items-center gap-1.5 rounded-lg border border-line px-2 py-1 text-sm">
+                      <input type="checkbox" checked={equipmentIds.includes(room.id)} onChange={(event) => setEquipmentIds((current) => (event.target.checked ? [...current, room.id] : current.filter((id) => id !== room.id)))} />
+                      {room.name}
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+            )}
+          </div>
+        )}
+
+        {mode === "staff" && !reschedule && (
+          <div className="md:col-span-2 grid gap-3 sm:grid-cols-[1fr_160px]">
+            <div>
+              <Label htmlFor="booking-repeat">Repeat</Label>
+              <select id="booking-repeat" className={fieldControlClass} value={repeat} onChange={(event) => setRepeat(event.target.value as typeof repeat)}>
+                <option value="">Doesn&apos;t repeat</option>
+                <option value="WEEKLY">Every week</option>
+                <option value="BIWEEKLY">Every two weeks</option>
+                <option value="MONTHLY">Every month</option>
+              </select>
+            </div>
+            {repeat && (
+              <div>
+                <Label htmlFor="booking-occurrences">Number of visits</Label>
+                <input
+                  id="booking-occurrences"
+                  type="number"
+                  min={2}
+                  max={52}
+                  className={fieldControlClass}
+                  value={occurrences}
+                  onChange={(event) => setOccurrences(Math.min(52, Math.max(2, Number(event.target.value) || 2)))}
+                />
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {error && <div className="mt-5"><Alert tone="error">{error}</Alert></div>}

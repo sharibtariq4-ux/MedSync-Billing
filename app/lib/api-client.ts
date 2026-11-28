@@ -55,10 +55,12 @@ export type CurrentUser = SessionUser & {
   jobTitle: string | null;
   avatarUrl: string | null;
   preferences: Preferences;
-  organization: { name: string; slug: string; timezone: string };
+  organization: { name: string; slug: string; timezone: string; idleTimeoutMinutes?: number };
   patientId: string | null;
   provider: { id: string; specialty: string } | null;
   permissions: string[];
+  /** Two-step sign-in: on for this account, and whether the organization requires it. */
+  twoFactor?: { enabled: boolean; required: boolean };
 };
 
 export type ApiPatientRecord = {
@@ -80,6 +82,9 @@ export type ApiPatientRecord = {
   emergencyContactName?: string | null;
   emergencyContactRelationship?: string | null;
   emergencyContactPhone?: string | null;
+  /** How the patient heard about the practice (staff only). */
+  referralSource?: string | null;
+  referralDetail?: string | null;
   policies: Array<{
     payerName: string;
     memberId: string | null;
@@ -118,6 +123,9 @@ export type PatientPayload = {
   emergencyContactName?: string;
   emergencyContactRelationship?: string;
   emergencyContactPhone?: string;
+  /** "" clears it. */
+  referralSource?: string;
+  referralDetail?: string;
   medicalHistory?: string;
   allergies?: string;
   medications?: string;
@@ -231,9 +239,19 @@ export async function apiDownload(path: string): Promise<{ blob: Blob; filename:
 
 /** With a portal, the server refuses accounts whose role doesn't match it. */
 export function login(email: string, password: string, portal?: ApiRole) {
-  return apiRequest<{ user: SessionUser }>("/auth/login", {
+  // With two-step sign-in on, the password step returns a short-lived challenge instead of a session.
+  return apiRequest<{ user: SessionUser } | { twoFactorRequired: true; challenge: string }>("/auth/login", {
     method: "POST",
     body: JSON.stringify({ email, password, portal }),
+    skipRefresh: true,
+  });
+}
+
+/** Second sign-in step: a 6-digit authenticator code or a recovery code. */
+export function loginTwoFactor(challenge: string, code: string) {
+  return apiRequest<{ user: SessionUser }>("/auth/login/two-factor", {
+    method: "POST",
+    body: JSON.stringify({ challenge, code }),
     skipRefresh: true,
   });
 }
@@ -590,6 +608,11 @@ export type OrganizationSettings = {
   status: string;
   timezone: string;
   allowPatientSelfRegistration: boolean;
+  /** Staff must use two-step sign-in. */
+  requireTwoFactor: boolean;
+  telehealthBaseUrl?: string | null;
+  reviewRequestsEnabled?: boolean;
+  publicReviewUrl?: string | null;
   contactEmail: string | null;
   phone: string | null;
   streetAddress: string | null;
@@ -599,6 +622,8 @@ export type OrganizationSettings = {
   currency: string;
   claimPrefix: string;
   billingNpi: string | null;
+  /** Billing taxonomy code, e.g. 207Q00000X. */
+  billingTaxonomyCode?: string | null;
   taxId: string | null;
   createdAt: string;
   updatedAt: string;
@@ -618,7 +643,8 @@ export function updateOrganization(patch: OrganizationPatch): Promise<Organizati
 
 /* ---------- Providers ---------- */
 
-export type TimeWindow = { start: string; end: string };
+/** visitTypes: availability tag limiting this window to those visit types (absent = any). */
+export type TimeWindow = { start: string; end: string; visitTypes?: VisitType[] };
 export type Weekday = "monday" | "tuesday" | "wednesday" | "thursday" | "friday" | "saturday" | "sunday";
 export type WeeklySchedule = Record<Weekday, TimeWindow[]>;
 export type DateOverride = { unavailable: true } | { unavailable: false; slots: TimeWindow[] };
@@ -641,6 +667,9 @@ export type Provider = {
   licenseVerifiedAt: string | null;
   weeklySchedule: WeeklySchedule;
   dateOverrides: Record<string, DateOverride>;
+  /** A supervising provider who must co-sign this provider's notes. */
+  supervisorProviderId?: string | null;
+  taxonomyCode?: string | null;
   createdAt: string;
   updatedAt: string;
   user: { id: string; email: string; firstName: string | null; lastName: string | null; status: string } | null;
@@ -658,6 +687,9 @@ export type ProviderInput = Partial<{
   qualifications: string;
   licenseNumber: string;
   licenseState: string;
+  /** "" clears the supervisor. */
+  supervisorProviderId: string;
+  taxonomyCode: string;
 }>;
 
 export type BookableProvider = { id: string; fullName: string; specialty: string; defaultVisitMinutes: number; location: string | null };
@@ -668,6 +700,8 @@ export type Availability = {
   windows: TimeWindow[];
   slots: Array<{ startsAt: string; endsAt: string; time: string }>;
   unavailableReason: string | null;
+  /** Slot length used, including add-ons. */
+  minutes?: number | null;
 };
 
 export const listProviders = () => apiRequest<Provider[]>("/providers");
@@ -684,8 +718,10 @@ export const linkProviderUser = (id: string, userId: string | null) =>
   apiRequest<Provider>(`/providers/${encodeURIComponent(id)}/user`, { method: "PUT", body: JSON.stringify({ userId }) });
 export const setProviderLicenseVerification = (id: string, status: LicenseVerification) =>
   apiRequest<Provider>(`/providers/${encodeURIComponent(id)}/license-verification`, { method: "PUT", body: JSON.stringify({ status }) });
-export const getProviderAvailability = (id: string, date: string) =>
-  apiRequest<Availability>(`/providers/${encodeURIComponent(id)}/availability?date=${date}`);
+export const getProviderAvailability = (id: string, date: string, options: { visitType?: string; extraMinutes?: number } = {}) =>
+  apiRequest<Availability>(
+    `/providers/${encodeURIComponent(id)}/availability?date=${date}${options.visitType ? `&visitType=${options.visitType}` : ""}${options.extraMinutes ? `&extraMinutes=${options.extraMinutes}` : ""}`,
+  );
 
 /* ---------- Appointments ---------- */
 
@@ -720,9 +756,19 @@ export type Appointment = {
   provider: { id: string; fullName: string; specialty: string };
   allowedTransitions: AppointmentStatus[];
   canReschedule: boolean;
+  locationId?: string | null;
+  roomId?: string | null;
+  equipmentIds?: string[];
+  seriesId?: string | null;
+  isVideoVisit?: boolean;
+  addOns?: Array<{ id: string; name: string; minutes: number; price: string | null }>;
 };
 
 export type AppointmentInput = {
+  addOnIds?: string[];
+  locationId?: string | null;
+  roomId?: string | null;
+  equipmentIds?: string[];
   patientId?: string;
   providerId: string;
   startsAt: string;
@@ -797,6 +843,8 @@ export type Encounter = NoteFields & {
   signedBy: string | null;
   codedAt: string | null;
   codedBy: string | null;
+  /** Co-signature request, when the note needs or asked for one. */
+  cosign: { cosigner: string | null; requestedAt: string | null; cosignedAt: string | null } | null;
   createdAt: string;
   updatedAt: string;
   patient: { id: string; firstName: string; lastName: string; dateOfBirth: string | null; sex: string | null; allergies?: string | null };
@@ -827,6 +875,7 @@ export type Encounter = NoteFields & {
     completeCoding: boolean;
     reopenCoding: boolean;
     addFollowUp: boolean;
+    cosign?: boolean;
   };
 };
 
@@ -882,6 +931,7 @@ export const listEncounters = (query: {
   status?: EncounterStatus[];
   codingStatus?: CodingStatus[];
   mine?: boolean;
+  awaitingMyCosign?: boolean;
   limit?: number;
 } = {}) => apiRequest<EncounterSummary[]>(`/encounters${queryString(query)}`);
 export const getEncounter = (id: string) => apiRequest<Encounter>(encounterPath(id));
@@ -895,7 +945,19 @@ export const setEncounterDiagnoses = (id: string, diagnoses: DiagnosisInput[]) =
   apiRequest<Encounter>(`${encounterPath(id)}/diagnoses`, { method: "PUT", body: JSON.stringify({ diagnoses }) });
 export const setEncounterProcedures = (id: string, procedures: ProcedureInput[]) =>
   apiRequest<Encounter>(`${encounterPath(id)}/procedures`, { method: "PUT", body: JSON.stringify({ procedures }) });
-export const signEncounter = (id: string) => apiRequest<Encounter>(`${encounterPath(id)}/sign`, { method: "POST" });
+export const signEncounter = (id: string, cosignerId?: string) =>
+  apiRequest<Encounter>(`${encounterPath(id)}/sign`, { method: "POST", body: JSON.stringify(cosignerId ? { cosignerId } : {}) });
+export const cosignEncounter = (id: string) => apiRequest<Encounter>(`${encounterPath(id)}/cosign`, { method: "POST" });
+export type Cosigners = { cosigners: Array<{ id: string; name: string; specialty: string | null }>; requiredCosigner: { id: string; name: string } | null };
+export const getCosigners = () => apiRequest<Cosigners>("/encounters/cosigners");
+export type PreviousNote = NoteFields & {
+  id: string;
+  serviceAt: string;
+  provider: string;
+  visitType: VisitType | null;
+  diagnoses: Array<{ code: string; display: string; description: string }>;
+};
+export const getPreviousNotes = (id: string) => apiRequest<PreviousNote[]>(`${encounterPath(id)}/previous-notes`);
 export const amendEncounter = (id: string, input: Partial<NoteFields> & { reason: string }) =>
   apiRequest<Encounter>(`${encounterPath(id)}/amend`, { method: "POST", body: JSON.stringify(input) });
 export const startCoding = (id: string) => apiRequest<Encounter>(`${encounterPath(id)}/coding/start`, { method: "POST" });
@@ -1063,6 +1125,8 @@ export type Claim = {
     placeOfService: string | null;
     chargeAmount: MoneyString;
     diagnosisCodes: string[];
+    /** Drug lines: NDC shown 5-4-2, with unit (UN, ML, GR, F2, ME) and quantity. */
+    ndc: { code: string; unit: string; quantity: number | null } | null;
   }>;
   billedAmount: MoneyString;
   financials: {
@@ -1111,6 +1175,16 @@ export type Claim = {
   }>;
   denials: ClaimDenial[];
   electronicSubmission: { available: boolean; reason: string };
+  /** PRIMARY, SECONDARY or TERTIARY payer in coordination of benefits. */
+  payerSequence: PayerSequence;
+  priorAuthNumber: string | null;
+  /** Box 17: DN referring, DK ordering, DQ supervising. */
+  referringProvider: { name: string; npi: string | null; qualifier: string } | null;
+  priorPayerPaid: MoneyString;
+  transferredToSecondary: MoneyString;
+  primaryClaim: { id: string; claimNumber: string; payerName: string; payerSequence: PayerSequence } | null;
+  followingClaims: Array<{ id: string; claimNumber: string; payerName: string; payerSequence: PayerSequence; status: ClaimStatus }>;
+  attachments: ClaimAttachment[];
   can: {
     editLines: boolean;
     validate: boolean;
@@ -1119,7 +1193,22 @@ export type Claim = {
     recordResponse: PayerResponseType[];
     correct: boolean;
     close: boolean;
+    editPriorAuth: boolean;
+    attach: boolean;
+    createSecondary: boolean;
   };
+};
+
+export type PayerSequence = "PRIMARY" | "SECONDARY" | "TERTIARY";
+
+export type ClaimAttachment = {
+  id: string;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  reportType: string;
+  description: string | null;
+  createdAt: string;
 };
 
 const claimPath = (id: string) => `/claims/${encodeURIComponent(id)}`;
@@ -1136,7 +1225,17 @@ export const createClaim = (input: { encounterId: string; insurancePolicyId?: st
   apiRequest<Claim>("/claims", { method: "POST", body: JSON.stringify(input) });
 export const updateClaimLines = (
   id: string,
-  lines: Array<{ id: string; chargeAmount: number; units: number; modifiers: string[]; placeOfService?: string }>,
+  lines: Array<{
+    id: string;
+    chargeAmount: number;
+    units: number;
+    modifiers: string[];
+    placeOfService?: string;
+    /** "" clears the NDC. */
+    ndcCode?: string;
+    ndcUnit?: string;
+    ndcQuantity?: number;
+  }>,
 ) => apiRequest<Claim>(`${claimPath(id)}/lines`, { method: "PUT", body: JSON.stringify({ lines }) });
 export const validateClaim = (id: string) => apiRequest<Claim>(`${claimPath(id)}/validate`, { method: "POST" });
 export const approveClaim = (id: string) => apiRequest<Claim>(`${claimPath(id)}/approve`, { method: "POST" });
@@ -1161,7 +1260,9 @@ export const closeClaim = (id: string, reason: string) =>
   apiRequest<Claim>(`${claimPath(id)}/close`, { method: "POST", body: JSON.stringify({ reason }) });
 
 export type PaymentStatus = "RECEIVED" | "POSTED" | "RECONCILED" | "EXCEPTION" | "REVERSED";
-export type PaymentMethod = "EFT" | "CHECK" | "VIRTUAL_CARD" | "CARD" | "CASH" | "OTHER";
+/** Built-in methods, plus GIFT_CARD and the practice's own methods for patient payments. */
+export type BuiltInPaymentMethod = "EFT" | "CHECK" | "VIRTUAL_CARD" | "CARD" | "CASH" | "OTHER";
+export type PaymentMethod = BuiltInPaymentMethod | "GIFT_CARD" | (string & {});
 export type PaymentSummary = {
   id: string;
   reference: string;
@@ -1232,6 +1333,8 @@ export const createPayment = (input: {
   reference: string;
   paymentDate: string;
   method: PaymentMethod;
+  /** When method is GIFT_CARD. */
+  giftCardCode?: string;
   amount: number;
   notes?: string;
 }) => apiRequest<Payment>("/payments", { method: "POST", body: JSON.stringify(input) });
@@ -1414,6 +1517,24 @@ export const listPatientBalances = () => apiRequest<PatientBalance[]>("/patient-
 export const listStatements = (patientId?: string) => apiRequest<Statement[]>("/statements" + queryString({ patientId }));
 export const getStatement = (id: string) => apiRequest<StatementDocument>(statementPath(id));
 export const issueStatement = (patientId: string) => apiRequest<Statement>("/statements", { method: "POST", body: JSON.stringify({ patientId }) });
+export type StatementRunPreview = {
+  minBalance: number;
+  skipIfSentWithinDays: number;
+  eligible: PatientBalance[];
+  total: MoneyString;
+  skipped: { belowMinimum: number; sentRecently: number };
+};
+export type StatementRunResult = {
+  issued: Array<{ patientId: string; name: string; statementNumber: string; amountDue: MoneyString; portal: boolean }>;
+  failed: Array<{ patientId: string; name: string; reason: string }>;
+  total: MoneyString;
+  withoutPortal: number;
+  skipped: { belowMinimum: number; sentRecently: number };
+};
+export const previewStatementRun = (minBalance: number, skipIfSentWithinDays: number) =>
+  apiRequest<StatementRunPreview>("/statements/batch-preview" + queryString({ minBalance: String(minBalance), skipIfSentWithinDays: String(skipIfSentWithinDays) }));
+export const runStatements = (minBalance: number, skipIfSentWithinDays: number) =>
+  apiRequest<StatementRunResult>("/statements/batch", { method: "POST", body: JSON.stringify({ minBalance, skipIfSentWithinDays }) });
 export const voidStatement = (id: string, reason: string) =>
   apiRequest<StatementDocument>(statementPath(id) + "/void", { method: "POST", body: JSON.stringify({ reason }) });
 export const listPatientCredits = () => apiRequest<PatientCredit[]>("/patient-credits");
@@ -1524,8 +1645,16 @@ export type ThreadSummary = {
 };
 export type MessageThread = Omit<ThreadSummary, "preview" | "lastFromPatient" | "unread"> & {
   createdAt: string;
-  messages: Array<{ id: string; body: string; fromPatient: boolean; createdAt: string; sender: string }>;
+  messages: Array<{
+    id: string;
+    body: string;
+    fromPatient: boolean;
+    createdAt: string;
+    sender: string;
+    attachments: MessageAttachment[];
+  }>;
 };
+export type MessageAttachment = { id: string; fileName: string; mimeType: string; sizeBytes: number };
 const threadPath = (id: string) => "/messages/" + encodeURIComponent(id);
 export const listThreads = (status: "OPEN" | "CLOSED" = "OPEN") => apiRequest<ThreadSummary[]>("/messages" + queryString({ status }));
 export const getUnreadMessageCount = () => apiRequest<{ count: number }>("/messages/unread-count");
@@ -1534,6 +1663,15 @@ export const startThread = (input: { patientId?: string; category: MessageCatego
   apiRequest<MessageThread>("/messages", { method: "POST", body: JSON.stringify(input) });
 export const replyToThread = (id: string, body: string) =>
   apiRequest<MessageThread>(threadPath(id) + "/replies", { method: "POST", body: JSON.stringify({ body }) });
+/** Sends a reply with one file (PDF or photo, up to 15 MB). */
+export function sendThreadAttachment(id: string, file: File, body: string) {
+  const form = new FormData();
+  if (body) form.append("body", body);
+  form.append("file", file);
+  return apiRequest<MessageThread>(threadPath(id) + "/attachments", { method: "POST", body: form });
+}
+export const downloadThreadAttachment = (threadId: string, documentId: string) =>
+  apiDownload(threadPath(threadId) + "/attachments/" + encodeURIComponent(documentId));
 export const updateThread = (id: string, input: { status?: "OPEN" | "CLOSED"; category?: MessageCategory }) =>
   apiRequest<MessageThread | { id: string; movedTo: MessageCategory }>(threadPath(id), { method: "PATCH", body: JSON.stringify(input) });
 
@@ -1624,6 +1762,8 @@ export type OrgUser = {
   lastLoginAt: string | null;
   createdAt: string;
   locked: boolean;
+  /** Two-step sign-in is on for this account. */
+  twoFactorEnabled?: boolean;
   isSelf: boolean;
   emailVerified: boolean;
   providerProfile: { id: string; fullName: string } | null;
@@ -1885,3 +2025,58 @@ export const listAutomationRuns = (key?: string) => apiRequest<AutomationRun[]>(
 export const setAutomationEnabled = (key: string, enabled: boolean) =>
   apiRequest<Automation>(`/automations/${encodeURIComponent(key)}`, { method: "PATCH", body: JSON.stringify({ enabled }) });
 export const runAutomation = (key: string) => apiRequest<AutomationRun>(`/automations/${encodeURIComponent(key)}/run`, { method: "POST" });
+
+/* ---------- Performance reports ---------- */
+
+export type PayerScore = {
+  claimsSubmitted: number;
+  withPayerResponse: number;
+  awaitingResponse: number;
+  firstPassAccepted: number;
+  /** Percent with one decimal; null when nothing to divide by. */
+  firstPassRate: number | null;
+  rejected: number;
+  claimsDenied: number;
+  denialRate: number | null;
+  claimsPaid: number;
+  averageDaysToPay: number | null;
+  medianDaysToPay: number | null;
+  billed: MoneyString;
+  payerPaid: MoneyString;
+  outstanding: MoneyString;
+};
+
+export type PayerScorecard = {
+  period: { from: string; to: string };
+  totals: PayerScore;
+  payers: Array<PayerScore & { payerName: string }>;
+  definitions: Record<string, string>;
+};
+
+export type VisitStats = {
+  booked: number;
+  cancelled: number;
+  cancellationRate: number | null;
+  lateCancellations: number;
+  noShows: number;
+  noShowRate: number | null;
+  checkedIn: number;
+  averageWaitMinutes: number | null;
+  medianWaitMinutes: number | null;
+  longWait90thPercentileMinutes: number | null;
+  waitsMeasured: number;
+};
+
+export type OperationsReport = {
+  period: { from: string; to: string };
+  scope: "ORGANIZATION" | "MY_SCHEDULE";
+  totals: VisitStats;
+  byWeekday: Array<VisitStats & { weekday: string }>;
+  byClinician: Array<VisitStats & { clinician: string }>;
+  arrival: { medianMinutesFromStart: number | null; measured: number };
+  bookingChannels: Array<{ channel: string; count: number }>;
+  definitions: Record<string, string>;
+};
+
+export const getPayerScorecard = (from: string, to: string) => apiRequest<PayerScorecard>("/reports/payers" + queryString({ from, to }));
+export const getOperationsReport = (from: string, to: string) => apiRequest<OperationsReport>("/reports/operations" + queryString({ from, to }));

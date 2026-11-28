@@ -7,7 +7,7 @@ import Button from "../../../components/ui/Button";
 import Card from "../../../components/ui/Card";
 import Spinner from "../../../components/ui/Spinner";
 import { getReconciliationQueue, type ReconciliationQueue, type ReconciliationRow } from "../../../lib/api-client";
-import { PAYMENT_METHOD_LABEL, formatDate, formatMoney } from "../../../lib/labels";
+import { paymentMethodLabel, formatDate, formatMoney } from "../../../lib/labels";
 import { PageHeader } from "../../components/WorkspacePage";
 import ReconcileDialog from "./ReconcileDialog";
 
@@ -58,7 +58,7 @@ export default function ReconciliationPage() {
               <ul className="divide-y divide-line">
                 {data.expectedDeposits.map((group) => (
                   <li key={`${group.date}-${group.method}`} className="flex items-center justify-between py-3 text-sm">
-                    <span className="text-ink">{formatDate(group.date, { utc: true })} · {PAYMENT_METHOD_LABEL[group.method]} · {group.count} payment{group.count === 1 ? "" : "s"}</span>
+                    <span className="text-ink">{formatDate(group.date, { utc: true })} · {paymentMethodLabel(group.method)} · {group.count} payment{group.count === 1 ? "" : "s"}</span>
                     <span className="font-semibold text-ink">{formatMoney(group.total)}</span>
                   </li>
                 ))}
@@ -75,7 +75,7 @@ export default function ReconciliationPage() {
                   <li key={row.id} className="flex items-center justify-between gap-3 py-3 text-sm">
                     <div>
                       <Link href={`/dashboard/billing/payments/${row.id}`} className="font-mono font-semibold text-ink hover:text-brand-blue">{row.reference}</Link>
-                      <p className="text-xs text-ink-muted">{row.source === "PATIENT" ? `Patient · ${row.payerName}` : row.payerName} · {formatDate(row.paymentDate)} · {PAYMENT_METHOD_LABEL[row.method]}</p>
+                      <p className="text-xs text-ink-muted">{row.source === "PATIENT" ? `Patient · ${row.payerName}` : row.payerName} · {formatDate(row.paymentDate)} · {paymentMethodLabel(row.method)}</p>
                     </div>
                     <div className="flex items-center gap-3">
                       <span className="font-semibold text-ink">{formatMoney(row.amount)}</span>

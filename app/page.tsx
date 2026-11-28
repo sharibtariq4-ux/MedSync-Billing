@@ -1,36 +1,30 @@
 import Link from "next/link";
-import { ArrowRight, Check, Compass, Eye, HeartPulse, Layers } from "lucide-react";
+import { ArrowRight, BookOpen, CalendarCheck, Check, Compass, Eye, HeartPulse, Layers, LifeBuoy, Mail } from "lucide-react";
 import MedBotOrb from "./components/MedBotOrb";
 import MedSyncMark from "./components/MedSyncMark";
-import ThemeSync from "./components/ThemeSync";
 import ContactForm from "./components/landing/ContactForm";
-import BrandLockup from "./components/landing/BrandLockup";
-import LandingNav from "./components/landing/LandingNav";
+import MarketingShell from "./components/landing/MarketingShell";
 import SocialIcon from "./components/landing/SocialIcon";
+import {
+  FaqList,
+  FeatureCard,
+  GhostLink,
+  PrimaryLink,
+  SectionHeading,
+  STATUS_NOTES,
+  StatusPill,
+} from "./components/landing/blocks";
 import {
   AI_GROUP,
   CONTACT_CHANNELS,
   FEATURE_GROUPS,
   ROLES,
-  SECTION_LINKS,
   STATUS_LABELS,
   TEAM,
   VALUES,
-  type FeatureGroup,
   type FeatureStatus,
 } from "./components/landing/content";
-
-const STATUS_STYLES: Record<FeatureStatus, { dot: string; text: string }> = {
-  available: { dot: "bg-emerald-500", text: "text-emerald-700 dark:text-emerald-300" },
-  preview: { dot: "bg-amber-500", text: "text-amber-700 dark:text-amber-300" },
-  planned: { dot: "bg-slate-400", text: "text-ink-muted" },
-};
-
-const STATUS_NOTES: Record<FeatureStatus, string> = {
-  available: "Live in the app and backed by the MedSync API.",
-  preview: "Screens you can try today, using sample data kept in your browser.",
-  planned: "On the roadmap. Some depend on payer, clearinghouse, messaging or AI integrations.",
-};
+import { ANNUAL_DISCOUNT, GENERAL_FAQS, GUIDES, PLANS, WHY_MEDSYNC } from "./components/landing/site";
 
 function initials(name: string) {
   return name
@@ -38,47 +32,6 @@ function initials(name: string) {
     .map((part) => part[0])
     .slice(0, 2)
     .join("");
-}
-
-function SectionHeading({ eyebrow, title, intro }: { eyebrow: string; title: string; intro: string }) {
-  return (
-    <div className="medsync-reveal mx-auto max-w-2xl text-center">
-      <p className="text-xs font-bold uppercase tracking-[0.2em] text-brand-blue">{eyebrow}</p>
-      <h2 className="mt-3 text-3xl font-bold tracking-tight text-ink sm:text-4xl">{title}</h2>
-      <p className="mt-4 leading-7 text-ink-muted">{intro}</p>
-    </div>
-  );
-}
-
-function StatusPill({ status }: { status: FeatureStatus }) {
-  const style = STATUS_STYLES[status];
-  return (
-    <span className={`inline-flex shrink-0 items-center gap-1.5 text-[11px] font-semibold ${style.text}`}>
-      <span aria-hidden="true" className={`size-1.5 rounded-full ${style.dot}`} />
-      {STATUS_LABELS[status]}
-    </span>
-  );
-}
-
-function FeatureCard({ group }: { group: FeatureGroup }) {
-  const Icon = group.icon;
-  return (
-    <article className="medsync-reveal medsync-premium-card medsync-lift group flex flex-col p-6 sm:p-7">
-      <span className="flex size-12 items-center justify-center rounded-2xl bg-linear-to-br from-brand-blue/12 to-teal/15 text-brand-blue transition-transform duration-300 group-hover:scale-110 group-hover:text-teal">
-        <Icon className="size-6" aria-hidden="true" />
-      </span>
-      <h3 className="mt-5 text-lg font-bold text-ink">{group.title}</h3>
-      <p className="mt-2 text-sm leading-6 text-ink-muted">{group.summary}</p>
-      <ul className="mt-5 space-y-2.5 border-t border-line pt-5">
-        {group.items.map((item) => (
-          <li key={item.label} className="flex items-start justify-between gap-3 text-sm">
-            <span className="text-ink">{item.label}</span>
-            <StatusPill status={item.status} />
-          </li>
-        ))}
-      </ul>
-    </article>
-  );
 }
 
 function ProductPreview() {
@@ -146,17 +99,7 @@ function ProductPreview() {
 
 export default function Home() {
   return (
-    <div className="min-h-screen bg-canvas text-ink">
-      <ThemeSync />
-      <a
-        href="#main"
-        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-60 focus:rounded-lg focus:bg-surface focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:shadow-lg"
-      >
-        Skip to main content
-      </a>
-      <LandingNav />
-
-      <main id="main">
+    <MarketingShell>
         {/* Hero */}
         <section className="medsync-atmosphere bg-navy-deep text-white">
           <div className="mx-auto grid max-w-7xl items-center gap-14 px-5 pb-20 pt-14 sm:pt-20 lg:grid-cols-[1.05fr_0.95fr] lg:gap-12 lg:px-8 lg:pb-28">
@@ -182,12 +125,20 @@ export default function Home() {
                 >
                   Explore App <ArrowRight className="size-4" aria-hidden="true" />
                 </Link>
-                <a
-                  href="#features"
+                <Link
+                  href="/demo"
                   className="inline-flex items-center rounded-xl border border-white/15 bg-white/5 px-6 py-3.5 font-semibold text-white transition hover:border-white/30 hover:bg-white/10"
                 >
-                  See the features
+                  Book a demo
+                </Link>
+              </div>
+              <div className="mt-5 flex flex-wrap gap-x-6 gap-y-2 text-sm font-semibold">
+                <a href="#features" className="group inline-flex items-center gap-1.5 text-teal-100 transition hover:text-white">
+                  See the features <ArrowRight className="size-3.5 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
                 </a>
+                <Link href="/pricing" className="group inline-flex items-center gap-1.5 text-teal-100 transition hover:text-white">
+                  Explore plans and pricing <ArrowRight className="size-3.5 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+                </Link>
               </div>
               <ul className="mt-10 flex flex-wrap gap-2" aria-label="Workspaces">
                 {ROLES.map((role) => (
@@ -244,6 +195,52 @@ export default function Home() {
               ))}
             </ul>
           </article>
+        </section>
+
+        {/* Why MedSync */}
+        <section id="why" className="border-t border-line bg-surface">
+          <div className="mx-auto max-w-7xl px-5 py-20 lg:px-8 lg:py-28">
+            <SectionHeading
+              eyebrow="Why MedSync"
+              title="Built to take work off your plate"
+              intro="Spend less time on paperwork and chasing payments, and more time on patients."
+            />
+            <ul className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+              {WHY_MEDSYNC.map(({ title, text, icon: Icon }) => (
+                <li key={title} className="medsync-reveal medsync-premium-card medsync-lift group p-6">
+                  <span className="flex size-12 items-center justify-center rounded-2xl bg-linear-to-br from-brand-blue/12 to-teal/15 text-brand-blue transition-colors group-hover:text-teal">
+                    <Icon className="size-6" aria-hidden="true" />
+                  </span>
+                  <h3 className="mt-5 font-bold text-ink">{title}</h3>
+                  <p className="mt-2 text-sm leading-6 text-ink-muted">{text}</p>
+                </li>
+              ))}
+            </ul>
+
+            {/* Built for every role */}
+            <div className="medsync-reveal mt-16 rounded-[28px] border border-line bg-canvas p-6 sm:p-9">
+              <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+                <div>
+                  <p className="text-xs font-bold uppercase tracking-[0.2em] text-brand-blue">Built for every role</p>
+                  <h3 className="mt-2 text-2xl font-bold text-ink">A workspace for everyone in the practice</h3>
+                </div>
+                <Link href="/learn#guides" className="group inline-flex items-center gap-1.5 text-sm font-semibold text-brand-blue">
+                  Read the getting-started guides <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+                </Link>
+              </div>
+              <ul className="mt-7 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+                {GUIDES.map(({ role, icon: Icon, steps, portal }) => (
+                  <li key={role}>
+                    <Link href={portal} className="group medsync-interactive flex h-full flex-col rounded-2xl border border-line bg-surface p-4 hover:border-brand-blue/30">
+                      <Icon className="size-5 text-teal" aria-hidden="true" />
+                      <span className="mt-3 font-semibold text-ink">{role}</span>
+                      <span className="mt-1 text-xs leading-5 text-ink-muted">{steps[0]}</span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
         </section>
 
         {/* About */}
@@ -320,6 +317,81 @@ export default function Home() {
           </div>
         </section>
 
+        {/* Pricing preview */}
+        <section id="pricing" className="mx-auto max-w-7xl px-5 pt-20 lg:px-8 lg:pt-28">
+          <SectionHeading
+            eyebrow="Pricing"
+            title="Simple plans that grow with you"
+            intro={`Pay per provider. Staff and patient accounts are included, and annual billing saves ${Math.round(ANNUAL_DISCOUNT * 100)}%.`}
+          />
+          <ul className="mx-auto mt-12 grid max-w-5xl gap-5 md:grid-cols-3">
+            {PLANS.map((plan) => (
+              <li
+                key={plan.id}
+                className={`medsync-reveal medsync-premium-card medsync-lift flex flex-col p-6 ${plan.highlight ? "ring-2 ring-brand-blue" : ""}`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-lg font-bold text-ink">{plan.name}</h3>
+                  {plan.highlight && (
+                    <span className="rounded-full bg-brand-blue/10 px-2.5 py-1 text-[11px] font-semibold text-brand-blue">Most popular</span>
+                  )}
+                </div>
+                <p className="mt-1 text-sm text-ink-muted">{plan.tagline}</p>
+                <p className="mt-5 text-ink">
+                  {plan.monthly === null ? (
+                    <span className="text-3xl font-bold">Custom</span>
+                  ) : (
+                    <>
+                      <span className="text-sm text-ink-muted">from </span>
+                      <span className="text-3xl font-bold">${plan.monthly}</span>
+                      <span className="text-sm text-ink-muted"> / provider / mo</span>
+                    </>
+                  )}
+                </p>
+                <p className="mt-2 text-xs text-ink-muted">{plan.limits}</p>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-8 text-center">
+            <Link href="/pricing" className="group inline-flex items-center gap-1.5 font-semibold text-brand-blue">
+              Compare plans and estimate your price <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+            </Link>
+          </p>
+        </section>
+
+        {/* Resources & support */}
+        <section id="resources" className="mx-auto max-w-7xl px-5 py-20 lg:px-8 lg:py-28">
+          <SectionHeading eyebrow="Resources & support" title="Help whenever you need it" />
+          <ul className="mt-12 grid gap-5 md:grid-cols-3">
+            {[
+              { icon: BookOpen, title: "Getting started guides", text: "Step-by-step guides for administrators, doctors, billing, reception and patients.", href: "/learn#guides", cta: "Read the guides" },
+              { icon: CalendarCheck, title: "Book a demo", text: "A guided tour of MedSync with sample data, shaped around how your practice works.", href: "/demo", cta: "Book a demo" },
+              { icon: Mail, title: "Talk to our team", text: "Questions about setup, pricing or partnerships? Send us a message.", href: "/contact", cta: "Contact us" },
+            ].map(({ icon: Icon, title, text, href, cta }) => (
+              <li key={title}>
+                <Link href={href} className="medsync-reveal medsync-premium-card medsync-lift group flex h-full flex-col p-6">
+                  <Icon className="size-6 text-teal" aria-hidden="true" />
+                  <h3 className="mt-4 font-bold text-ink">{title}</h3>
+                  <p className="mt-2 flex-1 text-sm leading-6 text-ink-muted">{text}</p>
+                  <span className="mt-5 inline-flex items-center gap-1.5 text-sm font-semibold text-brand-blue">
+                    {cta} <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+
+          <div id="faq" className="mt-24 scroll-mt-24">
+            <SectionHeading eyebrow="FAQ" title="Frequently asked questions" />
+            <FaqList faqs={GENERAL_FAQS} />
+            <p className="mt-6 flex items-center justify-center gap-2 text-sm text-ink-muted">
+              <LifeBuoy className="size-4 text-teal" aria-hidden="true" />
+              More answers in{" "}
+              <Link href="/learn#faq" className="font-semibold text-brand-blue hover:underline">Learn</Link>
+            </p>
+          </div>
+        </section>
+
         {/* Contact */}
         <section id="contact" className="mx-auto max-w-7xl px-5 py-20 lg:px-8 lg:py-28">
           <div className="grid gap-10 lg:grid-cols-[0.85fr_1.15fr]">
@@ -379,64 +451,12 @@ export default function Home() {
             <p className="max-w-xl leading-7 text-slate-300">
               Separate, secure portals for administrators, doctors, billing specialists, receptionists and patients.
             </p>
-            <Link href="/portals" className="medsync-primary-action inline-flex items-center gap-2.5 rounded-xl px-6 py-3.5 font-semibold">
-              Explore App <ArrowRight className="size-4" aria-hidden="true" />
-            </Link>
+            <div className="flex flex-wrap justify-center gap-3">
+              <PrimaryLink href="/portals">Explore App</PrimaryLink>
+              <GhostLink href="/demo">Book a demo</GhostLink>
+            </div>
           </div>
         </section>
-      </main>
-
-      <footer className="bg-navy-deep text-slate-300">
-        <div className="mx-auto grid max-w-7xl gap-10 px-5 py-14 sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_1fr] lg:px-8">
-          <div>
-            <Link href="/" aria-label="MedSync Billing home" className="inline-block rounded-lg">
-              <BrandLockup />
-            </Link>
-            <p className="mt-4 max-w-xs text-sm leading-6 text-slate-400">
-              Healthcare management and intelligent medical billing in one connected platform.
-            </p>
-          </div>
-          <nav aria-label="Footer: platform">
-            <p className="text-xs font-bold uppercase tracking-[0.18em] text-slate-500">Platform</p>
-            <ul className="mt-4 space-y-2.5 text-sm">
-              <li><Link href="/portals" className="transition hover:text-teal">Explore App</Link></li>
-              <li><Link href="/login" className="transition hover:text-teal">Sign in</Link></li>
-              <li><a href="#features" className="transition hover:text-teal">Features</a></li>
-            </ul>
-          </nav>
-          <nav aria-label="Footer: company">
-            <p className="text-xs font-bold uppercase tracking-[0.18em] text-slate-500">Company</p>
-            <ul className="mt-4 space-y-2.5 text-sm">
-              {SECTION_LINKS.filter((link) => link.href !== "#features").map((link) => (
-                <li key={link.href}><a href={link.href} className="transition hover:text-teal">{link.label}</a></li>
-              ))}
-            </ul>
-          </nav>
-          <div>
-            <p className="text-xs font-bold uppercase tracking-[0.18em] text-slate-500">Follow us</p>
-            <ul className="mt-4 flex gap-2">
-              {CONTACT_CHANNELS.filter((item) => item.href).map((item) => (
-                <li key={item.channel}>
-                  <a
-                    href={item.href}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    aria-label={`${item.label} (opens in a new tab)`}
-                    className="flex size-10 items-center justify-center rounded-xl border border-white/10 transition hover:-translate-y-0.5 hover:border-teal/50 hover:text-teal"
-                  >
-                    <SocialIcon channel={item.channel} className="size-4.5" />
-                  </a>
-                </li>
-              ))}
-            </ul>
-          </div>
-        </div>
-        <div className="border-t border-white/10">
-          <p className="mx-auto max-w-7xl px-5 py-6 text-xs text-slate-500 lg:px-8">
-            © 2026 MedSync Billing. Built with purpose. Made by M.Shary
-          </p>
-        </div>
-      </footer>
-    </div>
+    </MarketingShell>
   );
 }

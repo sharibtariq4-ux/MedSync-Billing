@@ -1,20 +1,20 @@
 import { CodingStatus, Prisma } from "@prisma/client";
 import { isCptFormat, isHcpcsFormat, isModifierFormat, MAX_DIAGNOSES, MAX_MODIFIERS, MAX_POINTERS } from "../encounters/code-format";
-import { addDays, isoDate, isValidNpi, isValidTaxId, money, sum, ZERO } from "./billing-rules";
+import { addDays, isoDate, isValidNpi, isValidTaxId, isValidTaxonomy, money, NDC_UNITS, sum, ZERO } from "./billing-rules";
 
 export type ClaimIssue = { level: "error" | "warning"; field: string; message: string };
 
 /** Everything the scrubber looks at, loaded once per check. */
 export const scrubInclude = {
   organization: {
-    select: { name: true, streetAddress: true, city: true, region: true, postalCode: true, billingNpi: true, taxId: true },
+    select: { name: true, streetAddress: true, city: true, region: true, postalCode: true, billingNpi: true, taxId: true, billingTaxonomyCode: true },
   },
   patient: {
     select: {
       firstName: true, lastName: true, dateOfBirth: true, sex: true, address: true, city: true, region: true, postalCode: true,
     },
   },
-  provider: { select: { fullName: true, npi: true } },
+  provider: { select: { fullName: true, npi: true, taxonomyCode: true } },
   encounter: { select: { status: true, codingStatus: true, diagnoses: { select: { sequence: true, code: true } } } },
   insurancePolicy: {
     select: { memberId: true, policyHolder: true, relationship: true, effectiveFrom: true, effectiveTo: true, payerName: true },
@@ -43,8 +43,24 @@ export function scrubClaim(claim: ScrubClaim, duplicates: number, now = new Date
   if (!isValidNpi(org.billingNpi)) error("organization.billingNpi", "The practice's billing NPI is missing or invalid (Organization Settings).");
   if (!isValidTaxId(org.taxId)) error("organization.taxId", "The practice's tax ID (EIN) is missing or invalid (Organization Settings).");
 
+  if (!org.billingTaxonomyCode) {
+    warning("organization.taxonomy", "The practice has no billing taxonomy code (Organization Settings). Many payers, including Medicare, need it.");
+  } else if (!isValidTaxonomy(org.billingTaxonomyCode)) {
+    error("organization.taxonomy", "The practice's billing taxonomy code isn't valid (Organization Settings).");
+  }
+
   // Rendering provider.
   if (!isValidNpi(claim.provider.npi)) error("provider.npi", `${claim.provider.fullName} has no valid NPI (Providers).`);
+  if (!claim.provider.taxonomyCode) {
+    warning("provider.taxonomy", `${claim.provider.fullName} has no taxonomy code (Providers). Many payers need it for the rendering provider.`);
+  } else if (!isValidTaxonomy(claim.provider.taxonomyCode)) {
+    error("provider.taxonomy", `${claim.provider.fullName}'s taxonomy code isn't valid (Providers).`);
+  }
+
+  // Referring provider (box 17).
+  if (claim.referringProviderName && !isValidNpi(claim.referringProviderNpi)) {
+    error("referringProvider", "The referring provider's NPI is missing or invalid.");
+  }
 
   // Patient demographics.
   const patient = claim.patient;
@@ -106,9 +122,23 @@ export function scrubClaim(claim: ScrubClaim, duplicates: number, now = new Date
     if (line.diagnosisCodes.length > MAX_POINTERS) error(`line.${line.lineNumber}`, `${label}: more than ${MAX_POINTERS} diagnosis pointers.`);
     if (line.modifiers.length > MAX_MODIFIERS) error(`line.${line.lineNumber}`, `${label}: more than ${MAX_MODIFIERS} modifiers.`);
     if (line.modifiers.some((modifier) => !isModifierFormat(modifier))) error(`line.${line.lineNumber}`, `${label}: invalid modifier.`);
+    if (line.ndcCode) {
+      if (!/^\d{11}$/.test(line.ndcCode)) error(`line.${line.lineNumber}`, `${label}: the NDC must be 11 digits.`);
+      if (!line.ndcUnit || !(line.ndcUnit in NDC_UNITS) || !line.ndcQuantity || money(line.ndcQuantity).lte(ZERO)) {
+        error(`line.${line.lineNumber}`, `${label}: the NDC needs a unit and quantity.`);
+      }
+    } else if (line.serviceCodeSystem === "HCPCS" && /^J/i.test(line.serviceCode)) {
+      warning(`line.${line.lineNumber}`, `${label}: drug codes usually need the NDC from the vial or package.`);
+    }
   }
   const billed = sum(claim.lines.map((line) => line.chargeAmount));
-  if (!billed.equals(claim.billedAmount)) error("billedAmount", "The billed total doesn't match the line charges.");
+  if (claim.payerSequence === "PRIMARY") {
+    if (!billed.equals(claim.billedAmount)) error("billedAmount", "The billed total doesn't match the line charges.");
+  } else {
+    // A secondary claim bills what the earlier payer left; the lines still show full charges.
+    if (money(claim.billedAmount).gt(billed)) error("billedAmount", "The amount billed to this payer is more than the line charges.");
+    if (!claim.cobDetails) error("cob", "The earlier payer's payment details are missing.");
+  }
 
   if (duplicates > 0) {
     warning("duplicate", `${duplicates} other open claim${duplicates === 1 ? "" : "s"} for this patient on the same date share a service code. Check for a duplicate.`);
@@ -131,6 +161,8 @@ export function claimFinancials(
     payment: { source: string; status: string };
   }>,
   refunds: Array<{ amount: Prisma.Decimal; status: string }> = [],
+  /** Patient responsibility billed on to a secondary payer (it isn't the patient's to pay unless that claim closes). */
+  transferredToSecondary: Prisma.Decimal | number | string = ZERO,
 ) {
   // Posted and reconciled payments both count; RECEIVED and REVERSED don't.
   const counted = (status: string) => status === "POSTED" || status === "RECONCILED";
@@ -142,15 +174,19 @@ export function claimFinancials(
   const adjustments = sum(payer.map((allocation) => allocation.adjustment));
   const patientResponsibility = sum(payer.map((allocation) => allocation.patientResponsibility));
   const patientPaid = sum(patient.map((allocation) => allocation.amount));
+  // Patient write-offs (small balance, courtesy, hardship, bad debt) post as patient adjustments.
+  const patientAdjustments = sum(patient.map((allocation) => allocation.adjustment));
   return {
     billed: money(billedAmount),
     payerPaid,
     adjustments,
     patientResponsibility,
     patientPaid,
+    patientAdjustments,
     insuranceBalance: money(billedAmount).minus(payerPaid).minus(adjustments).minus(patientResponsibility),
     refunded,
-    patientBalance: patientResponsibility.minus(patientPaid).plus(refunded),
+    transferredToSecondary: money(transferredToSecondary),
+    patientBalance: patientResponsibility.minus(transferredToSecondary).minus(patientPaid).minus(patientAdjustments).plus(refunded),
     /** The payer has processed the claim (paid, adjusted or assigned patient responsibility). */
     processed: payer.length > 0,
   };

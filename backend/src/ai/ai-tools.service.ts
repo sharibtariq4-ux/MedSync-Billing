@@ -7,6 +7,7 @@ import { Permission } from "../auth/permissions";
 import { ClaimService } from "../billing/claim.service";
 import { DenialInsightsService } from "../billing/denial-insights.service";
 import { DenialService } from "../billing/denial.service";
+import { PerformanceReportService } from "../billing/performance-report.service";
 import { ReceivablesService } from "../billing/receivables.service";
 import { ReportService } from "../billing/report.service";
 import { StatementService } from "../billing/statement.service";
@@ -136,8 +137,9 @@ export class AiToolsService {
     private readonly users: UserService,
     private readonly platform: PlatformService,
     private readonly work: WorkService,
+    private readonly performance: PerformanceReportService,
   ) {
-    this.tools = [...this.patientTools(), ...this.frontDeskTools(), ...this.clinicianTools(), ...this.codingTools(), ...this.billingTools(), ...this.adminTools(), ...this.workTools()];
+    this.tools = [...this.patientTools(), ...this.frontDeskTools(), ...this.clinicianTools(), ...this.codingTools(), ...this.billingTools(), ...this.adminTools(), ...this.workTools(), ...this.reportTools()];
   }
 
   /** Tools this user may use, in a fixed order (keeps the prompt cache stable). */
@@ -666,6 +668,49 @@ export class AiToolsService {
         },
         required: ["from", "to"],
         run: async (input, { user }) => compact(await this.reports.revenue(optionalDate(input, "from")!, optionalDate(input, "to")!, user), 12),
+      },
+    ];
+  }
+
+  /* ---------- Performance reports ---------- */
+
+  private reportTools(): AiTool[] {
+    const period = (input: Input, today: string) => {
+      const to = optionalDate(input, "to") ?? today;
+      return { from: optionalDate(input, "from") ?? addDays(to, -89), to };
+    };
+    const properties = {
+      from: { type: "string", description: "Start date, YYYY-MM-DD (default: 90 days before the end)." },
+      to: { type: "string", description: "End date, YYYY-MM-DD (default: today)." },
+    };
+    return [
+      {
+        name: "get_payer_scorecard",
+        label: "Scoring payer performance",
+        description:
+          "Per-payer performance for claims submitted in a period: first-pass acceptance rate (of claims with a payer response), denial rate, days from submission to first payment, amounts billed, paid and still owed. Rates are percentages with their counts; definitions are included.",
+        roles: [R.BILLING_SPECIALIST, R.ADMIN],
+        permissions: [P.ReportsFinancial],
+        properties,
+        required: [],
+        run: async (input, { user, today }) => {
+          const { from, to } = period(input, today);
+          return compact(await this.performance.payerScorecard(from, to, user), 15);
+        },
+      },
+      {
+        name: "get_operations_report",
+        label: "Reviewing scheduling performance",
+        description:
+          "Scheduling performance for a period: visits booked, cancellations (including within 24 hours), no-show rate, check-in-to-start wait times, by weekday and clinician, and booking channels. Clinicians get their own schedule only.",
+        roles: [R.ADMIN, R.DOCTOR],
+        permissions: [P.ReportsOperational],
+        properties,
+        required: [],
+        run: async (input, { user, today }) => {
+          const { from, to } = period(input, today);
+          return compact(await this.performance.operations(from, to, user), 15);
+        },
       },
     ];
   }

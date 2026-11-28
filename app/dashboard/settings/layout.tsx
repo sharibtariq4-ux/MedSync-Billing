@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 import {
   Bell,
   Bot,
+  CalendarSync,
   Building2,
   Database,
   Palette,
@@ -27,6 +28,7 @@ const TABS: Tab[] = [
   { label: "Appearance", href: "/dashboard/settings/appearance", icon: Palette },
   { label: "Notifications", href: "/dashboard/settings/notifications", icon: Bell },
   { label: "Security & sessions", href: "/dashboard/settings/security", icon: ShieldCheck },
+  { label: "Calendar link", href: "/dashboard/settings/calendar", icon: CalendarSync },
   { label: "Organization", href: "/dashboard/admin/organization", icon: Building2, roles: ["admin"] },
   { label: "Billing configuration", href: "/dashboard/settings/billing", icon: Receipt, roles: ["admin", "billing"] },
   { label: "AI assistant", href: "/dashboard/settings/ai", icon: Bot },

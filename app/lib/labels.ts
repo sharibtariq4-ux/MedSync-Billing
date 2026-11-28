@@ -6,7 +6,7 @@ import type {
   CodingStatus,
   DenialCategory,
   PayerType,
-  PaymentMethod,
+  BuiltInPaymentMethod, PaymentMethod,
   PaymentStatus,
   EligibilityStatus,
   EncounterStatus,
@@ -56,6 +56,8 @@ export const PERMISSION_GROUPS: Array<{ title: string; items: Array<[string, str
       ["refunds.issue", "Issue refunds"],
       ["denials.manage", "Manage denials"],
       ["invoices.read", "View patient invoices"],
+      ["sales.write", "Ring up desk sales"],
+      ["catalog.manage", "Manage products, packages and prices"],
       ["reports.financial", "Financial reports"],
       ["reports.operational", "Operational reports"],
     ],
@@ -189,7 +191,8 @@ export const PAYMENT_STATUS: Record<PaymentStatus, { label: string; tone: Status
   REVERSED: { label: "Reversed", tone: "neutral" },
 };
 
-export const PAYMENT_METHOD_LABEL: Record<PaymentMethod, string> = {
+/** Built-in methods staff can pick when recording any payment. */
+export const PAYMENT_METHOD_LABEL: Record<BuiltInPaymentMethod, string> = {
   EFT: "EFT / ACH",
   CHECK: "Check",
   VIRTUAL_CARD: "Virtual card",
@@ -197,6 +200,17 @@ export const PAYMENT_METHOD_LABEL: Record<PaymentMethod, string> = {
   CASH: "Cash",
   OTHER: "Other",
 };
+
+const EXTRA_METHOD_LABEL: Record<string, string> = {
+  GIFT_CARD: "Gift card",
+  ACCOUNT_CREDIT: "Account credit",
+  WRITE_OFF: "Write-off",
+};
+
+/** Label for any payment method, including the practice's own (shown as typed). */
+export function paymentMethodLabel(method: PaymentMethod | string): string {
+  return (PAYMENT_METHOD_LABEL as Record<string, string>)[method] ?? EXTRA_METHOD_LABEL[method] ?? method;
+}
 
 export const DENIAL_CATEGORY: Record<DenialCategory, string> = {
   ELIGIBILITY: "Eligibility",
@@ -237,6 +251,8 @@ export const CLAIM_EVENT_SOURCE: Record<string, string> = {
   MANUAL: "Recorded by staff",
   PAYMENT: "Payment posting",
   CLEARINGHOUSE: "Clearinghouse",
+  EDI_837: "837P claim file",
+  EDI_835: "835 remittance",
 };
 
 /* ---------- Scheduling ---------- */

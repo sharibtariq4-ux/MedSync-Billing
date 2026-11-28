@@ -4,6 +4,8 @@ import { JwtModule } from "@nestjs/jwt";
 import { AuthController } from "./auth.controller";
 import { AccessTokenGuard } from "./access-token.guard";
 import { AuthService } from "./auth.service";
+import { TwoFactorAdminController, TwoFactorController } from "./two-factor.controller";
+import { TwoFactorService } from "./two-factor.service";
 import { VerificationService } from "./verification.service";
 import { PermissionsGuard } from "./permissions.guard";
 import { RolesGuard } from "./roles.guard";
@@ -20,8 +22,8 @@ import { RolesGuard } from "./roles.guard";
       }),
     }),
   ],
-  controllers: [AuthController],
-  providers: [AuthService, VerificationService, AccessTokenGuard, RolesGuard, PermissionsGuard],
-  exports: [JwtModule, AccessTokenGuard, RolesGuard, PermissionsGuard],
+  controllers: [AuthController, TwoFactorController, TwoFactorAdminController],
+  providers: [AuthService, VerificationService, TwoFactorService, AccessTokenGuard, RolesGuard, PermissionsGuard],
+  exports: [JwtModule, AccessTokenGuard, RolesGuard, PermissionsGuard, TwoFactorService],
 })
 export class AuthModule {}

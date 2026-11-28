@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Alert from "../../components/ui/Alert";
 import Button from "../../components/ui/Button";
 import Dialog from "../../components/ui/Dialog";
@@ -12,6 +12,10 @@ import { changeAppointmentStatus, startEncounter, type Appointment, type Appoint
 import { useAuth } from "../../lib/auth/AuthProvider";
 import { APPOINTMENT_STATUS, TRANSITION_ACTION, VISIT_TYPE_LABEL } from "../../lib/labels";
 import { formatDateTimeIn, formatTime } from "../../lib/zoned-time";
+import { getVideoLink } from "../../lib/practice-client";
+import { Video } from "lucide-react";
+import PackagePanel from "./PackagePanel";
+import { getAttendance, type Attendance } from "../../lib/scheduling-client";
 
 const DESTRUCTIVE: AppointmentStatus[] = ["CANCELLED", "NO_SHOW"];
 
@@ -48,11 +52,13 @@ export function StatusActions({
     }
   }
 
-  if (!appointment.allowedTransitions.length && !appointment.canReschedule) return null;
+  const video = appointment.isVideoVisit && !["CANCELLED", "COMPLETED", "NO_SHOW"].includes(appointment.status);
+  if (!appointment.allowedTransitions.length && !appointment.canReschedule && !video) return null;
 
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap gap-2">
+        {video && <JoinVideoButton appointmentId={appointment.id} size={size} />}
         {primary.map((status) => (
           <Button key={status} size={size} variant={status === "CHECKED_IN" || status === "IN_PROGRESS" ? "primary" : "secondary"} loading={pending === status} disabled={pending !== null} onClick={() => void change(status)}>
             {TRANSITION_ACTION[status]}
@@ -143,6 +149,7 @@ export function AppointmentDetailsDialog({
   onReschedule?: (appointment: Appointment) => void;
   showPatientLink: boolean;
 }) {
+  const { user, can } = useAuth();
   if (!appointment) return null;
   const status = APPOINTMENT_STATUS[appointment.status];
   const timeline: Array<[string, string | null]> = [
@@ -168,6 +175,10 @@ export function AppointmentDetailsDialog({
         {appointment.patient.phone !== undefined && <Detail term="Patient phone">{appointment.patient.phone ?? "Not on file"}</Detail>}
         <Detail term="Reason">{appointment.reason ?? "—"}</Detail>
         {appointment.cancellationReason && <Detail term="Cancellation reason">{appointment.cancellationReason}</Detail>}
+        {appointment.addOns && appointment.addOns.length > 0 && (
+          <Detail term="Add-ons">{appointment.addOns.map((addOn) => `${addOn.name}${addOn.minutes ? ` (+${addOn.minutes} min)` : ""}`).join(", ")}</Detail>
+        )}
+        {user.role !== "PATIENT" && <AttendanceDetail key={appointment.patient.id} patientId={appointment.patient.id} />}
       </dl>
 
       <ol className="mt-5 space-y-1.5 border-l-2 border-line pl-4 text-xs text-ink-muted">
@@ -180,6 +191,10 @@ export function AppointmentDetailsDialog({
         <Link href={`/dashboard/patients/${appointment.patient.id}`} className="mt-5 inline-block text-sm font-semibold text-brand-blue hover:text-teal">
           Open patient record →
         </Link>
+      )}
+
+      {user.role !== "PATIENT" && (can("sales.write") || can("appointments.write")) && (
+        <PackagePanel key={appointment.id} appointmentId={appointment.id} cancelled={appointment.status === "CANCELLED"} />
       )}
 
       <div className="mt-6 border-t border-line pt-4">
@@ -195,6 +210,27 @@ export function AppointmentDetailsDialog({
         )}
       </div>
     </Dialog>
+  );
+}
+
+/** No-shows and late cancellations, so the front desk can plan reminders. */
+function AttendanceDetail({ patientId }: { patientId: string }) {
+  const [attendance, setAttendance] = useState<Attendance | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    getAttendance(patientId).then((result) => !cancelled && setAttendance(result)).catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [patientId]);
+  if (!attendance) return null;
+  const flagged = attendance.noShowsLastYear > 0 || attendance.lateCancellations > 1;
+  return (
+    <Detail term="Attendance">
+      <span className={flagged ? "font-semibold text-amber-700 dark:text-amber-300" : undefined}>
+        {attendance.noShows} no-show{attendance.noShows === 1 ? "" : "s"} ({attendance.noShowRate}%) · {attendance.lateCancellations} late cancellation{attendance.lateCancellations === 1 ? "" : "s"} · {attendance.completed} completed
+      </span>
+    </Detail>
   );
 }
 
@@ -234,5 +270,30 @@ function Detail({ term, children }: { term: string; children: React.ReactNode })
       <dt className="text-xs text-ink-muted">{term}</dt>
       <dd className="mt-0.5 text-ink">{children}</dd>
     </div>
+  );
+}
+
+/** Opens the visit's private video room (from 30 minutes before the start). */
+export function JoinVideoButton({ appointmentId, size = "sm" }: { appointmentId: string; size?: "sm" | "md" | "lg" }) {
+  const [pending, setPending] = useState(false);
+  const [message, setMessage] = useState("");
+  async function join() {
+    setPending(true);
+    setMessage("");
+    try {
+      const link = await getVideoLink(appointmentId);
+      window.open(link.url, "_blank", "noopener,noreferrer");
+      if (link.publicServer) setMessage("Opened on the public Jitsi Meet server. For patient care, your practice should use a self-hosted server covered by an agreement.");
+    } catch (joinError) {
+      setMessage(joinError instanceof Error ? joinError.message : "The video room couldn't be opened.");
+    } finally {
+      setPending(false);
+    }
+  }
+  return (
+    <span className="flex flex-col gap-1">
+      <Button size={size} loading={pending} onClick={() => void join()} icon={<Video className="size-4" aria-hidden="true" />}>Join video visit</Button>
+      {message && <span className="max-w-xs text-xs text-ink-muted">{message}</span>}
+    </span>
   );
 }

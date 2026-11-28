@@ -96,7 +96,7 @@ export default function PatientAppointments() {
               <ul className="space-y-3">
                 {upcoming.map((appointment) => (
                   <li key={appointment.id} className="rounded-2xl border border-line p-4">
-                    <AppointmentSummary appointment={appointment} timeZone={timeZone} />
+                    <AppointmentSummary appointment={appointment} timeZone={timeZone} ownPatientId={user.patientId} />
                     <div className="mt-3">
                       <StatusActions appointment={appointment} onChanged={replace} />
                       {!appointment.allowedTransitions.includes("CANCELLED") && (
@@ -116,7 +116,7 @@ export default function PatientAppointments() {
               <ul className="divide-y divide-line">
                 {past.map((appointment) => (
                   <li key={appointment.id} className="py-3">
-                    <AppointmentSummary appointment={appointment} timeZone={timeZone} />
+                    <AppointmentSummary appointment={appointment} timeZone={timeZone} ownPatientId={user.patientId} />
                   </li>
                 ))}
               </ul>
@@ -143,12 +143,15 @@ export default function PatientAppointments() {
   );
 }
 
-function AppointmentSummary({ appointment, timeZone }: { appointment: Appointment; timeZone: string }) {
+function AppointmentSummary({ appointment, timeZone, ownPatientId }: { appointment: Appointment; timeZone: string; ownPatientId: string | null }) {
   const status = APPOINTMENT_STATUS[appointment.status];
   return (
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div className="min-w-0">
         <p className="font-semibold text-ink">{formatDateTimeIn(appointment.startsAt, timeZone)} – {formatTime(appointment.endsAt, timeZone)}</p>
+        {ownPatientId && appointment.patient.id !== ownPatientId && (
+          <p className="mt-0.5 text-sm font-semibold text-brand-blue">For {appointment.patient.firstName} {appointment.patient.lastName}</p>
+        )}
         <p className="mt-0.5 text-sm text-ink-muted">
           {appointment.provider.fullName} · {appointment.provider.specialty} · {VISIT_TYPE_LABEL[appointment.visitType]}
         </p>

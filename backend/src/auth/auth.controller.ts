@@ -15,6 +15,7 @@ import { AuthService, ClientContext, IssuedSession, StaleRefreshException } from
 import { CurrentUser } from "./current-user.decorator";
 import { AcceptInvitationDto } from "./dto/accept-invitation.dto";
 import { LoginDto } from "./dto/login.dto";
+import { TwoFactorLoginDto } from "./dto/two-factor.dto";
 import { RegisterOrganizationDto } from "./dto/register-organization.dto";
 import { RegisterPatientDto } from "./dto/register-patient.dto";
 import { RegisterStaffDto } from "./dto/register-staff.dto";
@@ -124,7 +125,21 @@ export class AuthController {
     @Req() request: Request,
     @Res({ passthrough: true }) response: Response,
   ) {
-    return this.respondWithSession(response, await this.auth.login(dto, this.client(request)));
+    const result = await this.auth.login(dto, this.client(request));
+    // With two-step sign-in on, no cookies yet: the browser sends the code with the challenge.
+    if ("twoFactorRequired" in result) return result;
+    return this.respondWithSession(response, result);
+  }
+
+  @Post("login/two-factor")
+  @HttpCode(200)
+  @Throttle(CREDENTIAL_LIMIT)
+  async loginTwoFactor(
+    @Body() dto: TwoFactorLoginDto,
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    return this.respondWithSession(response, await this.auth.completeTwoFactor(dto.challenge, dto.code, this.client(request)));
   }
 
   @Post("refresh")

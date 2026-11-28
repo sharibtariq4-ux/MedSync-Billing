@@ -20,7 +20,7 @@ import {
   type ClaimOption,
   type Payment,
 } from "../../../../lib/api-client";
-import { CLAIM_STATUS, PAYMENT_METHOD_LABEL, PAYMENT_STATUS, formatDate, formatMoney } from "../../../../lib/labels";
+import { CLAIM_STATUS, paymentMethodLabel, PAYMENT_STATUS, formatDate, formatMoney } from "../../../../lib/labels";
 import { celebrate } from "../../../../lib/effects";
 import { PageHeader } from "../../../components/WorkspacePage";
 import ReconcileDialog from "../../reconciliation/ReconcileDialog";
@@ -79,7 +79,7 @@ function PaymentView({ payment, onChange }: { payment: Payment; onChange: (payme
       <PageHeader
         eyebrow={payment.source === "PAYER" ? "Payer payment" : "Patient payment"}
         title={`${formatMoney(payment.amount)} from ${payment.payerName}`}
-        description={`${payment.reference} · ${PAYMENT_METHOD_LABEL[payment.method]} · ${formatDate(payment.paymentDate)}`}
+        description={`${payment.reference} · ${paymentMethodLabel(payment.method)} · ${formatDate(payment.paymentDate)}`}
         actions={<StatusBadge tone={status.tone}>{status.label}</StatusBadge>}
       />
 

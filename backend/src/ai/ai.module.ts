@@ -26,6 +26,11 @@ export class ChatDto {
   @IsString() @MinLength(1) @MaxLength(4000) message!: string;
 }
 
+export class ScribeDto {
+  @IsString() @MaxLength(40) encounterId!: string;
+  @IsString() @MinLength(20) @MaxLength(30_000) transcript!: string;
+}
+
 export class AiSettingsDto {
   @IsOptional() @IsBoolean() enabled?: boolean;
   @IsOptional() @IsArray() @ArrayMaxSize(5) @IsIn(Object.values(UserRole), { each: true }) roles?: UserRole[];
@@ -80,6 +85,15 @@ export class AiController {
    * Access, validation and rate-limit failures are checked first and return
    * normal JSON errors.
    */
+  /** AI scribe: dictation in, draft SOAP note out (clinicians writing their own draft notes). */
+  @Post("scribe")
+  @HttpCode(200)
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @RequirePermissions(Permission.AiUse, Permission.EncountersWrite)
+  scribe(@Body() dto: ScribeDto, @CurrentUser() user: AuthenticatedUser, @Req() request: Request) {
+    return this.ai.scribe(dto, user, request.ip);
+  }
+
   @Post("chat")
   @Throttle({ default: { limit: 20, ttl: 60_000 } })
   async chat(@Body() dto: ChatDto, @CurrentUser() user: AuthenticatedUser, @Req() request: Request, @Res() response: Response) {

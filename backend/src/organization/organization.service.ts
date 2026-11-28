@@ -13,6 +13,10 @@ const organizationSelect = {
   status: true,
   timezone: true,
   allowPatientSelfRegistration: true,
+  requireTwoFactor: true,
+  telehealthBaseUrl: true,
+  reviewRequestsEnabled: true,
+  publicReviewUrl: true,
   contactEmail: true,
   phone: true,
   streetAddress: true,
@@ -22,6 +26,7 @@ const organizationSelect = {
   currency: true,
   claimPrefix: true,
   billingNpi: true,
+  billingTaxonomyCode: true,
   taxId: true,
   createdAt: true,
   updatedAt: true,
@@ -47,6 +52,7 @@ export class OrganizationService {
     if (dto.billingNpi && !isValidNpi(dto.billingNpi)) {
       throw new BadRequestException("That billing NPI fails the NPI check digit. Check it against NPPES.");
     }
+    if (dto.billingTaxonomyCode) dto.billingTaxonomyCode = dto.billingTaxonomyCode.trim().toUpperCase();
     if (dto.taxId) dto.taxId = `${dto.taxId.replace(/-/g, "").slice(0, 2)}-${dto.taxId.replace(/-/g, "").slice(2)}`;
 
     const data: Prisma.OrganizationUpdateInput = {};

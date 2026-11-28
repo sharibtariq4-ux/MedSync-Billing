@@ -15,6 +15,10 @@ import {
   createRefund,
   issueStatement,
   listPatientBalances,
+  previewStatementRun,
+  runStatements,
+  type StatementRunPreview,
+  type StatementRunResult,
   listPatientCredits,
   listRefunds,
   listStatements,
@@ -86,8 +90,13 @@ function BalancesTab({ onIssued }: { onIssued: () => void }) {
   }
 
   const owing = rows?.filter((row) => Number(row.balance) > 0) ?? [];
+  const [running, setRunning] = useState(false);
   return (
-    <Card>
+    <Card
+      title="Patients who owe"
+      actions={can("charges.write") && owing.length > 0 ? <Button size="sm" onClick={() => setRunning(true)}>Send statements to all…</Button> : undefined}
+    >
+      {running && <StatementRunDialog onClose={() => setRunning(false)} onDone={onIssued} />}
       {error && <div className="mb-4"><Alert tone="error">{error}</Alert></div>}
       {!rows ? (
         <div className="flex justify-center py-10 text-brand-blue"><Spinner label="Loading balances" /></div>
@@ -118,6 +127,117 @@ function BalancesTab({ onIssued }: { onIssued: () => void }) {
         Statements appear in the patient&apos;s portal and can be printed and mailed. Email delivery needs email to be configured on the server.
       </p>
     </Card>
+  );
+}
+
+/** Statement run: one statement to every patient who owes, with sensible skips. */
+function StatementRunDialog({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+  const [minBalance, setMinBalance] = useState("5");
+  const [skipDays, setSkipDays] = useState("25");
+  const [preview, setPreview] = useState<StatementRunPreview | null>(null);
+  const [result, setResult] = useState<StatementRunResult | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const min = Number(minBalance) || 0;
+  const days = Math.min(365, Math.max(0, Math.round(Number(skipDays) || 0)));
+
+  useEffect(() => {
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      previewStatementRun(min, days)
+        .then((value) => {
+          if (cancelled) return;
+          setPreview(value);
+          setError("");
+        })
+        .catch((loadError: unknown) => !cancelled && setError(loadError instanceof Error ? loadError.message : "The preview could not be loaded."));
+    }, 300);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [min, days]);
+
+  async function run() {
+    setBusy(true);
+    setError("");
+    try {
+      setResult(await runStatements(min, days));
+    } catch (runError) {
+      setError(runError instanceof Error ? runError.message : "The statement run failed.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Dialog
+      open
+      onClose={result ? () => { onClose(); onDone(); } : onClose}
+      title="Send statements"
+      description="Issues a statement to every patient who owes at least the minimum and hasn't had one recently. Portal users are notified; print the rest from the Statements tab to mail."
+      footer={
+        result ? (
+          <Button onClick={() => { onClose(); onDone(); }}>Done</Button>
+        ) : (
+          <>
+            <Button variant="ghost" onClick={onClose} disabled={busy}>Cancel</Button>
+            <Button loading={busy} disabled={!preview?.eligible.length} onClick={() => void run()}>
+              Send {preview?.eligible.length ?? 0} statement{preview?.eligible.length === 1 ? "" : "s"}
+            </Button>
+          </>
+        )
+      }
+    >
+      {result ? (
+        <div className="space-y-3 text-sm">
+          <Alert tone="success">
+            Issued {result.issued.length} statement{result.issued.length === 1 ? "" : "s"} for {formatMoney(result.total)}.
+            {result.withoutPortal > 0 && ` ${result.withoutPortal} patient${result.withoutPortal === 1 ? " doesn't" : "s don't"} use the portal; print and mail those.`}
+          </Alert>
+          {result.failed.length > 0 && (
+            <Alert tone="warning">
+              {result.failed.length} couldn&apos;t be issued: {result.failed.map((row) => `${row.name} (${row.reason})`).join("; ")}
+            </Alert>
+          )}
+        </div>
+      ) : (
+        <div className="space-y-4 text-sm">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <label htmlFor="run-min" className="mb-1.5 block font-semibold text-ink">Minimum balance ($)</label>
+              <input id="run-min" type="number" min={0} step="0.01" className={fieldControlClass} value={minBalance} onChange={(event) => setMinBalance(event.target.value)} />
+            </div>
+            <div>
+              <label htmlFor="run-days" className="mb-1.5 block font-semibold text-ink">Skip if sent within (days)</label>
+              <input id="run-days" type="number" min={0} max={365} className={fieldControlClass} value={skipDays} onChange={(event) => setSkipDays(event.target.value)} />
+            </div>
+          </div>
+          {!preview ? (
+            <div className="flex justify-center py-6 text-brand-blue"><Spinner label="Checking balances" /></div>
+          ) : (
+            <>
+              <p className="text-ink">
+                <span className="font-semibold">{preview.eligible.length}</span> patient{preview.eligible.length === 1 ? "" : "s"} will get a statement, totalling{" "}
+                <span className="font-semibold">{formatMoney(preview.total)}</span>.
+                <span className="text-ink-muted"> Skipped: {preview.skipped.belowMinimum} below the minimum, {preview.skipped.sentRecently} sent recently.</span>
+              </p>
+              {preview.eligible.length > 0 && (
+                <ul className="max-h-48 divide-y divide-line overflow-y-auto rounded-lg border border-line">
+                  {preview.eligible.map((row) => (
+                    <li key={row.patient.id} className="flex justify-between gap-3 px-3 py-1.5">
+                      <span className="text-ink">{row.patient.firstName} {row.patient.lastName}{row.patient.hasPortal ? "" : " · mail"}</span>
+                      <span className="font-semibold text-ink">{formatMoney(row.balance)}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </>
+          )}
+          {error && <Alert tone="error">{error}</Alert>}
+        </div>
+      )}
+    </Dialog>
   );
 }
 

@@ -10,6 +10,7 @@ import Spinner from "../../components/ui/Spinner";
 import { inlineFieldClass } from "../../components/ui/TextField";
 import { getRevenueReport, type RevenueReport } from "../../lib/api-client";
 import { useAuth } from "../../lib/auth/AuthProvider";
+import { downloadCsv, type CsvRow } from "../../lib/csv";
 import { formatMoney } from "../../lib/labels";
 import { addDays, todayIn } from "../../lib/zoned-time";
 import { Stat, StatGrid } from "./dashboards/shared";
@@ -21,8 +22,8 @@ function rangeFor(preset: Preset, today: string): { from: string; to: string } {
   return { from: addDays(today, preset === "90" ? -89 : -29), to: today };
 }
 
-function toCsv(report: RevenueReport): string {
-  const rows: Array<Array<string | number>> = [
+function csvRows(report: RevenueReport): CsvRow[] {
+  return [
     ["MedSync revenue report", `${report.period.from} to ${report.period.to}`],
     [],
     ["Measure", "Value"],
@@ -43,13 +44,6 @@ function toCsv(report: RevenueReport): string {
     ["Denial reason", "Description", "Count", "Amount"],
     ...report.denialReasons.map((row) => [row.code, row.label, row.count, row.amount]),
   ];
-  const cell = (value: string | number) => {
-    const text = String(value);
-    // Quote, and neutralize spreadsheet formulas in text cells.
-    const safe = /^[=+\-@]/.test(text) && Number.isNaN(Number(text)) ? `'${text}` : text;
-    return `"${safe.replace(/"/g, '""')}"`;
-  };
-  return rows.map((row) => row.map(cell).join(",")).join("\r\n");
 }
 
 /** Revenue cycle report from the organization's records, with the definition behind each figure. */
@@ -85,12 +79,7 @@ export default function RevenueReportView() {
 
   function download() {
     if (!report) return;
-    const url = URL.createObjectURL(new Blob([toCsv(report)], { type: "text/csv;charset=utf-8" }));
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `medsync-revenue-${report.period.from}-to-${report.period.to}.csv`;
-    link.click();
-    URL.revokeObjectURL(url);
+    downloadCsv(`medsync-revenue-${report.period.from}-to-${report.period.to}.csv`, csvRows(report));
   }
 
   const maxMonthly = report ? Math.max(1, ...report.monthly.flatMap((row) => [Number(row.charges), Number(row.collected)])) : 1;

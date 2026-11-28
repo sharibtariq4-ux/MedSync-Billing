@@ -40,8 +40,13 @@ type Form = {
   timezone: string;
   claimPrefix: string;
   billingNpi: string;
+  billingTaxonomyCode: string;
   taxId: string;
   allowPatientSelfRegistration: boolean;
+  requireTwoFactor: boolean;
+  telehealthBaseUrl: string;
+  reviewRequestsEnabled: boolean;
+  publicReviewUrl: string;
 };
 
 function toForm(org: OrganizationSettings): Form {
@@ -56,8 +61,13 @@ function toForm(org: OrganizationSettings): Form {
     timezone: org.timezone,
     claimPrefix: org.claimPrefix,
     billingNpi: org.billingNpi ?? "",
+    billingTaxonomyCode: org.billingTaxonomyCode ?? "",
     taxId: org.taxId ?? "",
     allowPatientSelfRegistration: org.allowPatientSelfRegistration,
+    requireTwoFactor: org.requireTwoFactor ?? false,
+    telehealthBaseUrl: org.telehealthBaseUrl ?? "",
+    reviewRequestsEnabled: org.reviewRequestsEnabled ?? false,
+    publicReviewUrl: org.publicReviewUrl ?? "",
   };
 }
 
@@ -124,6 +134,7 @@ function OrganizationForm({
     if (!/^[A-Z0-9]{2,6}$/.test(form.claimPrefix)) nextErrors.claimPrefix = "Use 2–6 uppercase letters or numbers.";
     if (form.billingNpi && !/^\d{10}$/.test(form.billingNpi)) nextErrors.billingNpi = "The NPI is 10 digits.";
     if (form.taxId && !/^\d{2}-?\d{7}$/.test(form.taxId)) nextErrors.taxId = "Enter the tax ID as 12-3456789.";
+    if (form.billingTaxonomyCode && !/^[0-9]{3}[0-9A-Z]{6}X$/.test(form.billingTaxonomyCode)) nextErrors.billingTaxonomyCode = "10 characters ending in X, like 207Q00000X.";
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length) return;
 
@@ -203,6 +214,52 @@ function OrganizationForm({
             hint="e.g. 12-3456789"
             error={errors.taxId}
           />
+          <TextField
+            label="Billing taxonomy code"
+            maxLength={10}
+            placeholder="207Q00000X"
+            value={form.billingTaxonomyCode}
+            onChange={(e) => set("billingTaxonomyCode", e.target.value.toUpperCase().replace(/[^0-9A-Z]/g, ""))}
+            hint="The practice's specialty code from NPPES (box 33b). Many payers, including Medicare, require it."
+            error={errors.billingTaxonomyCode}
+          />
+        </div>
+      </Card>
+
+      <Card title="Security">
+        <Toggle
+          label="Require two-step sign-in for staff"
+          description="Administrators, doctors, billing and front-desk staff must sign in with a code from an authenticator app as well as their password. Anyone without it is asked to set it up. Patients can turn it on for themselves."
+          checked={form.requireTwoFactor}
+          onChange={(checked) => set("requireTwoFactor", checked)}
+        />
+      </Card>
+
+      <Card title="Video visits & patient ratings">
+        <div className="space-y-4">
+          <label className="block text-sm">
+            <span className="mb-1.5 block font-semibold text-ink">Video visit server</span>
+            <input
+              className={fieldControlClass}
+              placeholder="https://meet.jit.si (public, default)"
+              value={form.telehealthBaseUrl}
+              onChange={(event) => set("telehealthBaseUrl", event.target.value)}
+            />
+            <span className="mt-1 block text-xs text-ink-muted">
+              Leave empty to use the free public Jitsi Meet server. For patient care, use a Jitsi server you host or one covered by a business associate agreement, and enter its https address here.
+            </span>
+          </label>
+          <Toggle
+            label="Ask patients to rate their visits"
+            description="After a completed visit, patients with a portal account are asked for 1–5 stars and a comment. Turn on the “Ask patients to rate their visit” automation too."
+            checked={form.reviewRequestsEnabled}
+            onChange={(checked) => set("reviewRequestsEnabled", checked)}
+          />
+          <label className="block text-sm">
+            <span className="mb-1.5 block font-semibold text-ink">Public review page (optional)</span>
+            <input className={fieldControlClass} placeholder="https://g.page/r/…/review" value={form.publicReviewUrl} onChange={(event) => set("publicReviewUrl", event.target.value)} />
+            <span className="mt-1 block text-xs text-ink-muted">Patients who give 4 or 5 stars are invited to also post a public review here. Ratings always stay private in MedSync.</span>
+          </label>
         </div>
       </Card>
 

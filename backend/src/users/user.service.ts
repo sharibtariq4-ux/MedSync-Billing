@@ -19,6 +19,7 @@ const userSelect = {
   avatarKey: true,
   lastLoginAt: true,
   lockedUntil: true,
+  totpEnabledAt: true,
   emailVerifiedAt: true,
   createdAt: true,
   providerProfile: { select: { id: true, fullName: true } },
@@ -66,7 +67,8 @@ export class UserService {
       take: 500,
     });
     const now = new Date();
-    return users.map(({ avatarKey, lockedUntil, emailVerifiedAt, ...rest }) => ({
+    return users.map(({ avatarKey, lockedUntil, emailVerifiedAt, totpEnabledAt, ...rest }) => ({
+      twoFactorEnabled: Boolean(totpEnabledAt),
       ...rest,
       emailVerified: Boolean(emailVerifiedAt),
       avatarUrl: avatarUrlFor(rest.id, avatarKey),
@@ -137,7 +139,7 @@ export class UserService {
       await this.sendApprovalEmail(target.email, target.firstName, updated.role);
     }
 
-    const { avatarKey, lockedUntil, emailVerifiedAt, ...rest } = updated;
+    const { avatarKey, lockedUntil, emailVerifiedAt, totpEnabledAt, ...rest } = updated;
     return {
       ...rest,
       emailVerified: Boolean(emailVerifiedAt),

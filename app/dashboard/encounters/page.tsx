@@ -28,11 +28,12 @@ import { formatDateTimeIn } from "../../lib/zoned-time";
 import { PageHeader } from "../components/WorkspacePage";
 import EncounterTable from "./EncounterTable";
 
-type Filter = "all" | "drafts" | "signed";
+type Filter = "all" | "drafts" | "signed" | "cosign";
 const FILTERS: Array<{ key: Filter; label: string; status?: EncounterStatus[] }> = [
   { key: "all", label: "All" },
   { key: "drafts", label: "Drafts", status: ["OPEN"] },
   { key: "signed", label: "Signed", status: ["SIGNED", "AMENDED"] },
+  { key: "cosign", label: "To co-sign" },
 ];
 
 export default function EncountersPage() {
@@ -50,7 +51,7 @@ export default function EncountersPage() {
   useEffect(() => {
     let cancelled = false;
     const status = FILTERS.find((item) => item.key === filter)?.status;
-    listEncounters({ mine: true, status })
+    listEncounters(filter === "cosign" ? { awaitingMyCosign: true } : { mine: true, status })
       .then((rows) => !cancelled && setEncounters(rows))
       .catch((loadError: unknown) => !cancelled && setError(loadError instanceof Error ? loadError.message : "Encounters could not be loaded."));
     return () => {
@@ -162,8 +163,8 @@ export default function EncountersPage() {
           <div className="flex justify-center py-10 text-brand-blue"><Spinner label="Loading encounters" /></div>
         ) : !encounters.length ? (
           <EmptyState
-            title={filter === "drafts" ? "No drafts" : "No encounters yet"}
-            description="Start a note from a checked-in visit on your schedule, or from the list above."
+            title={filter === "drafts" ? "No drafts" : filter === "cosign" ? "Nothing to co-sign" : "No encounters yet"}
+            description={filter === "cosign" ? "Notes colleagues ask you to co-sign appear here." : "Start a note from a checked-in visit on your schedule, or from the list above."}
           />
         ) : (
           <EncounterTable rows={encounters} timeZone={timeZone} />

@@ -18,6 +18,7 @@ import {
   SearchCodesDto,
   SetDiagnosesDto,
   SetProceduresDto,
+  SignEncounterDto,
   UpdateEncounterNoteDto,
   UpdateFollowUpDto,
 } from "./dto/encounter.dto";
@@ -48,6 +49,12 @@ export class EncounterController {
   @RequirePermissions(Permission.EncountersRead, Permission.CodingRead)
   codingSummary(@CurrentUser() user: AuthenticatedUser) {
     return this.encounters.codingSummary(user);
+  }
+
+  @Get("cosigners")
+  @RequirePermissions(Permission.EncountersSign)
+  cosigners(@CurrentUser() user: AuthenticatedUser) {
+    return this.encounters.cosigners(user);
   }
 
   @Get(":id")
@@ -82,8 +89,21 @@ export class EncounterController {
   @Post(":id/sign")
   @HttpCode(200)
   @RequirePermissions(Permission.EncountersSign)
-  sign(@Param("id") id: string, @CurrentUser() user: AuthenticatedUser, @Req() request: Request) {
-    return this.encounters.sign(id, user, request.ip);
+  sign(@Param("id") id: string, @Body() dto: SignEncounterDto, @CurrentUser() user: AuthenticatedUser, @Req() request: Request) {
+    return this.encounters.sign(id, user, request.ip, dto.cosignerId);
+  }
+
+  @Post(":id/cosign")
+  @HttpCode(200)
+  @RequirePermissions(Permission.EncountersSign)
+  cosign(@Param("id") id: string, @CurrentUser() user: AuthenticatedUser, @Req() request: Request) {
+    return this.encounters.cosign(id, user, request.ip);
+  }
+
+  @Get(":id/previous-notes")
+  @RequirePermissions(Permission.EncountersWrite)
+  previousNotes(@Param("id") id: string, @CurrentUser() user: AuthenticatedUser) {
+    return this.encounters.previousNotes(id, user);
   }
 
   @Post(":id/amend")

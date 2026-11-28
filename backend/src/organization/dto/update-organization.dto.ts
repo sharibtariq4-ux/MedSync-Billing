@@ -1,4 +1,4 @@
-import { IsBoolean, IsEmail, IsIn, IsOptional, IsString, Matches, MaxLength, MinLength, ValidateIf } from "class-validator";
+import { IsBoolean, IsEmail, IsIn, IsOptional, IsString, IsUrl, Matches, MaxLength, MinLength, ValidateIf } from "class-validator";
 
 /** Empty strings clear optional fields. The slug (practice code) is deliberately not editable. */
 export class UpdateOrganizationDto {
@@ -27,9 +27,16 @@ export class UpdateOrganizationDto {
   claimPrefix?: string;
 
   @IsOptional() @IsBoolean() allowPatientSelfRegistration?: boolean;
+  /** Staff must turn on two-step sign-in. */
+  @IsOptional() @IsBoolean() requireTwoFactor?: boolean;
+  /** Video visit server, e.g. https://meet.example.org (self-hosted Jitsi). Empty = public Jitsi Meet. */
+  @IsOptional() @ValidateIf((_object, value) => value !== "") @IsUrl({ protocols: ["https"], require_protocol: true }) @MaxLength(200) telehealthBaseUrl?: string;
+  @IsOptional() @IsBoolean() reviewRequestsEnabled?: boolean;
+  @IsOptional() @ValidateIf((_object, value) => value !== "") @IsUrl({ protocols: ["https"], require_protocol: true }) @MaxLength(500) publicReviewUrl?: string;
 
   /** Billing NPI (10 digits, check digit verified in the service). Empty clears it. */
   @IsOptional() @Matches(/^(\d{10})?$/, { message: "The billing NPI is 10 digits." }) billingNpi?: string;
+  @IsOptional() @Matches(/^([0-9]{3}[0-9A-Za-z]{6}[Xx])?$/, { message: "A taxonomy code is 10 characters ending in X, like 207Q00000X." }) billingTaxonomyCode?: string;
 
   /** Employer Identification Number, e.g. 12-3456789. Empty clears it. */
   @IsOptional() @Matches(/^(\d{2}-?\d{7})?$/, { message: "Enter the tax ID as 12-3456789." }) taxId?: string;

@@ -1,6 +1,8 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import { MessageCategory, Prisma, ThreadStatus, UserRole } from "@prisma/client";
 import { AuthenticatedUser } from "../auth/auth.types";
+import { Permission } from "../auth/permissions";
+import { DocumentCategory, DocumentsService } from "../patient-records/documents.service";
 import { recordAudit } from "../common/audit";
 import { NotificationService } from "../notifications/notification.service";
 import { PrismaService } from "../prisma/prisma.service";
@@ -38,6 +40,7 @@ export class MessageService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly notifications: NotificationService,
+    private readonly documents: DocumentsService,
   ) {}
 
   private isPatient(user: AuthenticatedUser) {
@@ -94,7 +97,58 @@ export class MessageService {
       data: this.isPatient(user) ? { patientReadAt: new Date() } : { staffReadAt: new Date() },
     });
     if (!this.isPatient(user)) await recordAudit(this.prisma, user, "MESSAGE_THREAD_VIEWED", "MessageThread", thread.id, { ipAddress });
-    return this.present(thread);
+    const attachments = await this.documents.forMessages(user.organizationId, thread.messages.map((message) => message.id));
+    return this.present(thread, attachments);
+  }
+
+  /** Sends a reply carrying one file (PDF or photo), filed on the patient's record. */
+  async sendAttachment(
+    id: string,
+    file: { buffer: Buffer; originalname: string; size: number } | undefined,
+    body: string | undefined,
+    user: AuthenticatedUser,
+    ipAddress?: string,
+  ) {
+    const thread = await this.load(id, user);
+    if (thread.status === ThreadStatus.CLOSED) {
+      throw new BadRequestException(this.isPatient(user) ? "This conversation is closed. Start a new message." : "Reopen the conversation to reply.");
+    }
+    this.documents.checkFile(file);
+    const text = body?.trim().slice(0, 5000) || `Sent a file: ${file!.originalname.slice(0, 120)}`;
+    const fromPatient = this.isPatient(user);
+    const category: DocumentCategory = fromPatient
+      ? "OTHER"
+      : thread.category === MessageCategory.CLINICAL && user.permissions.includes(Permission.ClinicalWrite)
+        ? "CLINICAL"
+        : thread.category === MessageCategory.BILLING
+          ? "BILLING"
+          : "OTHER";
+    const now = new Date();
+    const message = await this.prisma.$transaction(async (tx) => {
+      const created = await tx.message.create({
+        data: { organizationId: user.organizationId, threadId: thread.id, senderId: user.id, fromPatient, body: text },
+      });
+      await tx.messageThread.update({
+        where: { id: thread.id },
+        data: { lastMessageAt: now, ...(fromPatient ? { patientReadAt: now } : { staffReadAt: now }) },
+      });
+      await recordAudit(tx, user, "MESSAGE_SENT", "MessageThread", thread.id, { details: { attachment: true }, ipAddress });
+      return created;
+    });
+    try {
+      await this.documents.attachToMessage(thread.patientId, message.id, file!, category, fromPatient, user, ipAddress);
+    } catch (error) {
+      // Don't leave a message that claims a file it doesn't have.
+      await this.prisma.message.delete({ where: { id: message.id } }).catch(() => undefined);
+      throw error;
+    }
+    await this.notifyOtherSide(thread.id, user, false);
+    return this.get(thread.id, user);
+  }
+
+  async attachment(id: string, documentId: string, user: AuthenticatedUser, ipAddress?: string) {
+    const thread = await this.load(id, user);
+    return this.documents.readAttachment(user.organizationId, thread.messages.map((message) => message.id), documentId, user, ipAddress);
   }
 
   async create(dto: CreateThreadDto, user: AuthenticatedUser, ipAddress?: string) {
@@ -238,7 +292,7 @@ export class MessageService {
     };
   }
 
-  private present(thread: ThreadDetail) {
+  private present(thread: ThreadDetail, attachments: Array<{ id: string; messageId: string | null; fileName: string; mimeType: string; sizeBytes: number }> = []) {
     return {
       id: thread.id,
       subject: thread.subject,
@@ -252,6 +306,9 @@ export class MessageService {
         body: message.body,
         fromPatient: message.fromPatient,
         createdAt: message.createdAt,
+        attachments: attachments
+          .filter((attachment) => attachment.messageId === message.id)
+          .map(({ id, fileName, mimeType, sizeBytes }) => ({ id, fileName, mimeType, sizeBytes })),
         sender: message.fromPatient
           ? `${thread.patient.firstName} ${thread.patient.lastName}`
           : [message.sender.firstName, message.sender.lastName].filter(Boolean).join(" ") + (message.sender.jobTitle ? ` · ${message.sender.jobTitle}` : ""),

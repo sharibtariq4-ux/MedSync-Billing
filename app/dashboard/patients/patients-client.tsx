@@ -11,6 +11,7 @@ import {
   type ApiPatientRecord,
   type PatientPayload,
 } from "../../lib/api-client";
+import { getReferralSources } from "../../lib/business-client";
 import { useAuth } from "../../lib/auth/AuthProvider";
 
 type Patient = {
@@ -40,6 +41,8 @@ type Patient = {
   emergencyContactName: string;
   emergencyContactRelationship: string;
   emergencyContactPhone: string;
+  referralSource: string;
+  referralDetail: string;
 };
 
 function fromApiPatient(patient: ApiPatientRecord): Patient {
@@ -71,6 +74,8 @@ function fromApiPatient(patient: ApiPatientRecord): Patient {
     emergencyContactName: patient.emergencyContactName ?? "",
     emergencyContactRelationship: patient.emergencyContactRelationship ?? "",
     emergencyContactPhone: patient.emergencyContactPhone ?? "",
+    referralSource: patient.referralSource ?? "",
+    referralDetail: patient.referralDetail ?? "",
   };
 }
 
@@ -98,6 +103,8 @@ function toApiPatient(patient: Omit<Patient, "id" | "createdAt">): PatientPayloa
     emergencyContactName: optional(patient.emergencyContactName),
     emergencyContactRelationship: optional(patient.emergencyContactRelationship),
     emergencyContactPhone: optional(patient.emergencyContactPhone),
+    referralSource: patient.referralSource.trim(),
+    referralDetail: patient.referralDetail.trim(),
     medicalHistory: optional(patient.medicalHistory),
     allergies: optional(patient.allergies),
     medications: optional(patient.medications),
@@ -129,6 +136,8 @@ const emptyPatient: Omit<Patient, "id" | "createdAt"> = {
   emergencyContactName: "",
   emergencyContactRelationship: "",
   emergencyContactPhone: "",
+  referralSource: "",
+  referralDetail: "",
 };
 
 const fieldClass =
@@ -150,6 +159,17 @@ export default function PatientsPage() {
   const [form, setForm] = useState(emptyPatient);
   const [error, setError] = useState("");
   const [isSaving, setIsSaving] = useState(false);
+  const [referralSources, setReferralSources] = useState<string[]>([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    getReferralSources()
+      .then((result) => !cancelled && setReferralSources(result.sources))
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -227,6 +247,8 @@ export default function PatientsPage() {
   emergencyContactName: patient.emergencyContactName,
   emergencyContactRelationship: patient.emergencyContactRelationship,
   emergencyContactPhone: patient.emergencyContactPhone,
+  referralSource: patient.referralSource,
+  referralDetail: patient.referralDetail,
 };
 
     setForm(patientFields);
@@ -618,6 +640,22 @@ export default function PatientsPage() {
                 <Field label="Contact phone">
                   <input type="tel" maxLength={30} className={fieldClass} value={form.emergencyContactPhone}
                     onChange={(e) => setForm({ ...form, emergencyContactPhone: e.target.value })} />
+                </Field>
+              </FormSection>
+
+              <FormSection title="How they heard about us">
+                <Field label="Referral source">
+                  <select className={fieldClass} value={form.referralSource}
+                    onChange={(e) => setForm({ ...form, referralSource: e.target.value })}>
+                    <option value="">Not recorded</option>
+                    {[...referralSources, ...(form.referralSource && !referralSources.includes(form.referralSource) ? [form.referralSource] : [])].map((source) => (
+                      <option key={source} value={source}>{source}</option>
+                    ))}
+                  </select>
+                </Field>
+                <Field label="Referred by (optional)">
+                  <input maxLength={160} className={fieldClass} value={form.referralDetail} placeholder="Dr. Lee, a friend's name, a campaign…"
+                    onChange={(e) => setForm({ ...form, referralDetail: e.target.value })} />
                 </Field>
               </FormSection>
 

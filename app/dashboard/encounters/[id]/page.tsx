@@ -3,7 +3,7 @@
 import Link from "next/link";
 import AskMedBot from "../../../components/ai/AskMedBot";
 import { useParams } from "next/navigation";
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { AlertTriangle, CheckCircle2, CircleAlert } from "lucide-react";
 import Alert from "../../../components/ui/Alert";
 import Button from "../../../components/ui/Button";
@@ -17,8 +17,13 @@ import {
   answerCodingQuery,
   askCodingQuery,
   completeCoding,
+  cosignEncounter,
   createFollowUp,
+  getCosigners,
   getEncounter,
+  setEncounterDiagnoses,
+  type Cosigners,
+  type PreviousNote,
   reopenCoding,
   signEncounter,
   startCoding,
@@ -29,8 +34,12 @@ import { useAuth } from "../../../lib/auth/AuthProvider";
 import { celebrate } from "../../../lib/effects";
 import { CODING_STATUS, ENCOUNTER_STATUS, FOLLOW_UP_STATUS, VISIT_TYPE_LABEL, formatDate } from "../../../lib/labels";
 import { addDays, formatDateTimeIn, todayIn } from "../../../lib/zoned-time";
+import { listNoteTemplates } from "../../../lib/practice-client";
 import { PageHeader } from "../../components/WorkspacePage";
 import { DiagnosesCard, ProceduresCard } from "../CodesEditor";
+import ScribeButton from "../ScribeButton";
+import { CopyPreviousDialog, ManagePhrasesLink, PhrasePicker, shortcutBeforeCursor, usePhrases, type Phrase } from "../NoteTools";
+import { fillSmartFields, type SmartContext } from "../../../lib/clinical-client";
 
 type NoteKey = "chiefComplaint" | "clinicalNote" | "assessment" | "plan";
 const NOTE_FIELDS: Array<{ key: NoteKey; label: string; rows: number; hint?: string }> = [
@@ -111,6 +120,9 @@ function EncounterView({ encounter, onChange }: { encounter: Encounter; onChange
             />
             <StatusBadge tone={status.tone}>{status.label}</StatusBadge>
             {encounter.codingStatus !== "NOT_READY" && <StatusBadge tone={coding.tone}>{coding.label}</StatusBadge>}
+            <Link href={`/dashboard/encounters/${encounter.id}/superbill`} className="rounded-lg border border-line px-3 py-1.5 text-sm font-semibold text-ink hover:bg-surface-muted">
+              Superbill
+            </Link>
           </div>
         }
       />
@@ -157,8 +169,75 @@ function NoteCard({ encounter, onSaved }: { encounter: Encounter; onSaved: (enco
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [savedAt, setSavedAt] = useState<number | null>(null);
+  const [copying, setCopying] = useState(false);
+  const phrases = usePhrases();
+  const fieldRefs = useRef<Partial<Record<NoteKey, HTMLInputElement | HTMLTextAreaElement | null>>>({});
+  const lastFocused = useRef<NoteKey>("clinicalNote");
   const saved = noteOf(encounter);
   const dirty = NOTE_FIELDS.some(({ key }) => note[key] !== saved[key]);
+  const blanks = NOTE_FIELDS.reduce((count, { key }) => count + (note[key].match(/\*\*\*/g)?.length ?? 0), 0);
+  const context: SmartContext = {
+    patient: encounter.patient,
+    providerName: encounter.provider.fullName,
+    visitDate: encounter.serviceAt,
+    visitType: encounter.appointment ? VISIT_TYPE_LABEL[encounter.appointment.visitType].toLowerCase() : null,
+  };
+
+  /** Replaces [start, end) of a field and puts the cursor after the new text. */
+  function insertAt(key: NoteKey, start: number, end: number, text: string) {
+    const cursor = start + text.length;
+    setNote((current) => ({ ...current, [key]: current[key].slice(0, start) + text + current[key].slice(end) }));
+    requestAnimationFrame(() => {
+      const field = fieldRefs.current[key];
+      field?.focus();
+      field?.setSelectionRange(cursor, cursor);
+    });
+  }
+
+  function insertPhrase(phrase: Phrase) {
+    const key = lastFocused.current;
+    const field = fieldRefs.current[key];
+    const start = field?.selectionStart ?? note[key].length;
+    insertAt(key, start, field?.selectionEnd ?? start, fillSmartFields(phrase.body, context));
+  }
+
+  /** ";shortcut" followed by space, Enter or Tab expands a saved phrase. */
+  function expandShortcut(key: NoteKey, event: React.KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) {
+    if (event.key !== " " && event.key !== "Enter" && event.key !== "Tab") return;
+    const field = event.currentTarget;
+    const cursor = field.selectionStart ?? 0;
+    if (cursor !== field.selectionEnd) return;
+    const hit = shortcutBeforeCursor(note[key], cursor, phrases);
+    if (!hit) return;
+    event.preventDefault();
+    insertAt(key, hit.start, cursor, fillSmartFields(hit.phrase.body, context) + (event.key === " " ? " " : ""));
+  }
+
+  /** Selects the next *** blank after the cursor, across sections. */
+  function nextBlank() {
+    const order = NOTE_FIELDS.map(({ key }) => key);
+    const first = order.indexOf(lastFocused.current);
+    for (let step = 0; step <= order.length; step++) {
+      const key = order[(first + step) % order.length];
+      const field = fieldRefs.current[key];
+      const from = step === 0 ? (field?.selectionEnd ?? 0) : 0;
+      const at = note[key].indexOf("***", from);
+      if (at >= 0 && field) {
+        lastFocused.current = key;
+        field.focus();
+        field.setSelectionRange(at, at + 3);
+        return;
+      }
+    }
+  }
+
+  async function copyPrevious(previous: PreviousNote, includeDiagnoses: boolean) {
+    setNote((current) => applyTemplate(current, previous));
+    if (includeDiagnoses && previous.diagnoses.length) {
+      onSaved(await setEncounterDiagnoses(encounter.id, previous.diagnoses.map((diagnosis) => ({ code: diagnosis.display }))));
+    }
+    setCopying(false);
+  }
 
   // Warn before leaving with unsaved clinical text.
   useEffect(() => {
@@ -185,7 +264,20 @@ function NoteCard({ encounter, onSaved }: { encounter: Encounter; onSaved: (enco
 
   if (!encounter.can.editNote) {
     return (
-      <Card title="Clinical note" description={encounter.signedAt ? `Signed by ${encounter.signedBy ?? "the clinician"}` : undefined}>
+      <Card
+        title="Clinical note"
+        description={
+          encounter.signedAt
+            ? `Signed by ${encounter.signedBy ?? "the clinician"}${
+                encounter.cosign
+                  ? encounter.cosign.cosignedAt
+                    ? ` · Co-signed by ${encounter.cosign.cosigner ?? "a colleague"} on ${formatDate(encounter.cosign.cosignedAt)}`
+                    : ` · Waiting for ${encounter.cosign.cosigner ?? "a colleague"}'s co-signature`
+                  : ""
+              }`
+            : undefined
+        }
+      >
         <dl className="space-y-5">
           {NOTE_FIELDS.map(({ key, label }) => (
             <div key={key}>
@@ -203,7 +295,11 @@ function NoteCard({ encounter, onSaved }: { encounter: Encounter; onSaved: (enco
       title="Clinical note"
       description="Draft. Only you can see and edit it until you sign."
       actions={
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center justify-end gap-3">
+          <ScribeButton encounterId={encounter.id} onInsert={(draft) => setNote((current) => applyTemplate(current, draft))} />
+          <Button size="sm" variant="secondary" onClick={() => setCopying(true)}>Copy previous note</Button>
+          <NoteTemplatePicker onPick={(template) => setNote((current) => applyTemplate(current, template))} />
+          <PhrasePicker phrases={phrases} onPick={insertPhrase} />
           {!dirty && savedAt && <span className="text-xs text-ink-muted">Saved</span>}
           <Button size="sm" loading={saving} disabled={!dirty} onClick={() => void save()}>Save draft</Button>
         </div>
@@ -214,17 +310,106 @@ function NoteCard({ encounter, onSaved }: { encounter: Encounter; onSaved: (enco
           <div key={key}>
             <label htmlFor={`note-${key}`} className="mb-1.5 block text-sm font-semibold text-ink">{label}</label>
             {rows === 1 ? (
-              <input id={`note-${key}`} className={fieldControlClass} maxLength={500} value={note[key]} onChange={(event) => setNote({ ...note, [key]: event.target.value })} />
+              <input
+                id={`note-${key}`}
+                ref={(element) => {
+                  fieldRefs.current[key] = element;
+                }}
+                className={fieldControlClass}
+                maxLength={500}
+                value={note[key]}
+                onFocus={() => (lastFocused.current = key)}
+                onKeyDown={(event) => expandShortcut(key, event)}
+                onChange={(event) => setNote({ ...note, [key]: event.target.value })}
+              />
             ) : (
-              <textarea id={`note-${key}`} rows={rows} maxLength={20_000} className={fieldControlClass} value={note[key]} onChange={(event) => setNote({ ...note, [key]: event.target.value })} />
+              <textarea
+                id={`note-${key}`}
+                ref={(element) => {
+                  fieldRefs.current[key] = element;
+                }}
+                rows={rows}
+                maxLength={20_000}
+                className={fieldControlClass}
+                value={note[key]}
+                onFocus={() => (lastFocused.current = key)}
+                onKeyDown={(event) => expandShortcut(key, event)}
+                onChange={(event) => setNote({ ...note, [key]: event.target.value })}
+              />
             )}
             {hint && <p className="mt-1 text-xs text-ink-muted">{hint}</p>}
           </div>
         ))}
       </div>
-      {dirty && <p className="mt-4 text-xs font-medium text-amber-700 dark:text-amber-300">Unsaved changes. Save before signing.</p>}
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs text-ink-muted">
+          Type <span className="font-mono">;shortcut</span> and a space to insert a saved phrase. <ManagePhrasesLink />
+        </p>
+        {blanks > 0 && (
+          <button type="button" onClick={nextBlank} className="rounded-lg border border-amber-300 px-2 py-1 text-xs font-semibold text-amber-800 hover:bg-amber-50 dark:text-amber-200 dark:hover:bg-amber-950/40">
+            {blanks} blank{blanks === 1 ? "" : "s"} (***) to fill · go to next
+          </button>
+        )}
+      </div>
+      {dirty && <p className="mt-3 text-xs font-medium text-amber-700 dark:text-amber-300">Unsaved changes. Save before signing.</p>}
       {error && <div className="mt-3"><Alert tone="error">{error}</Alert></div>}
+      {copying && (
+        <CopyPreviousDialog
+          encounterId={encounter.id}
+          canCopyDiagnoses={encounter.can.editCodes && encounter.diagnoses.length === 0}
+          onClose={() => setCopying(false)}
+          onCopy={copyPrevious}
+        />
+      )}
     </Card>
+  );
+}
+
+/** Fills empty sections from the template and adds it below text that's already there. */
+function applyTemplate(note: Note, template: Partial<Record<NoteKey, string | null>>): Note {
+  const next = { ...note };
+  for (const { key } of NOTE_FIELDS) {
+    const text = template[key];
+    if (!text) continue;
+    next[key] = note[key].trim() ? `${note[key].trimEnd()}
+
+${text}` : text;
+  }
+  return next;
+}
+
+/** Insert a saved or starter note template into the draft. */
+function NoteTemplatePicker({ onPick }: { onPick: (template: Partial<Record<NoteKey, string | null>>) => void }) {
+  const [options, setOptions] = useState<Array<{ value: string; label: string; template: Partial<Record<NoteKey, string | null>> }>>([]);
+  useEffect(() => {
+    let cancelled = false;
+    listNoteTemplates()
+      .then((result) => {
+        if (cancelled) return;
+        setOptions([
+          ...result.templates.filter((template) => template.active).map((template) => ({ value: template.id, label: template.name, template })),
+          ...result.library.map((template) => ({ value: `lib-${template.key}`, label: `${template.name} (starter)`, template })),
+        ]);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  if (!options.length) return null;
+  return (
+    <select
+      aria-label="Insert a note template"
+      className="rounded-lg border border-line bg-surface px-2 py-1.5 text-sm text-ink"
+      value=""
+      onChange={(event) => {
+        const picked = options.find((option) => option.value === event.target.value);
+        if (picked) onPick(picked.template);
+      }}
+    >
+      <option value="">Insert template…</option>
+      {options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+    </select>
   );
 }
 
@@ -274,6 +459,17 @@ function ActionsCard({ encounter, onChange }: { encounter: Encounter; onChange: 
   const [dialog, setDialog] = useState<"sign" | "amend" | "query" | null>(null);
   const can = encounter.can;
   const blocking = encounter.checks.some((check) => check.level === "error");
+  const [cosigners, setCosigners] = useState<Cosigners | null>(null);
+  const [cosignerId, setCosignerId] = useState("");
+
+  useEffect(() => {
+    if (dialog !== "sign" || cosigners) return;
+    let cancelled = false;
+    getCosigners().then((result) => !cancelled && setCosigners(result)).catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [dialog, cosigners]);
 
   async function run(label: string, action: () => Promise<Encounter>) {
     setPending(label);
@@ -288,7 +484,7 @@ function ActionsCard({ encounter, onChange }: { encounter: Encounter; onChange: 
     }
   }
 
-  const anyAction = can.sign || can.amend || can.startCoding || can.askQuery || can.completeCoding || can.reopenCoding;
+  const anyAction = can.sign || can.amend || can.cosign || can.startCoding || can.askQuery || can.completeCoding || can.reopenCoding;
   if (!anyAction) return null;
 
   return (
@@ -296,6 +492,11 @@ function ActionsCard({ encounter, onChange }: { encounter: Encounter; onChange: 
       <div className="flex flex-col gap-2">
         {can.sign && (
           <Button fullWidth disabled={blocking || pending !== null} onClick={() => setDialog("sign")}>Sign encounter</Button>
+        )}
+        {can.cosign && (
+          <Button fullWidth loading={pending === "cosign"} disabled={pending !== null} onClick={() => void run("cosign", () => cosignEncounter(encounter.id))}>
+            Co-sign note
+          </Button>
         )}
         {can.amend && <Button fullWidth variant="secondary" onClick={() => setDialog("amend")}>Amend note</Button>}
         {can.startCoding && (
@@ -327,10 +528,33 @@ function ActionsCard({ encounter, onChange }: { encounter: Encounter; onChange: 
         footer={
           <>
             <Button variant="ghost" onClick={() => setDialog(null)} disabled={pending !== null}>Not yet</Button>
-            <Button loading={pending === "sign"} onClick={() => void run("sign", () => signEncounter(encounter.id).then((result) => (celebrate(), result)))}>Sign</Button>
+            <Button
+              loading={pending === "sign"}
+              onClick={() => void run("sign", () => signEncounter(encounter.id, cosigners?.requiredCosigner ? undefined : cosignerId || undefined).then((result) => (celebrate(), result)))}
+            >
+              Sign
+            </Button>
           </>
         }
       >
+        {cosigners?.requiredCosigner ? (
+          <div className="mb-3">
+            <Alert tone="info" title="Co-signature needed">
+              Your notes are co-signed by {cosigners.requiredCosigner.name}. They&apos;ll be notified, and the note goes to billing once co-signed.
+            </Alert>
+          </div>
+        ) : cosigners && cosigners.cosigners.length > 0 ? (
+          <div className="mb-3">
+            <label htmlFor="sign-cosigner" className="mb-1.5 block text-sm font-semibold text-ink">Ask a colleague to co-sign <span className="font-normal text-ink-muted">(optional)</span></label>
+            <select id="sign-cosigner" className={fieldControlClass} value={cosignerId} onChange={(event) => setCosignerId(event.target.value)}>
+              <option value="">No co-signature</option>
+              {cosigners.cosigners.map((cosigner) => (
+                <option key={cosigner.id} value={cosigner.id}>{cosigner.name}{cosigner.specialty ? ` · ${cosigner.specialty}` : ""}</option>
+              ))}
+            </select>
+            {cosignerId && <p className="mt-1 text-xs text-ink-muted">Billing starts after they co-sign.</p>}
+          </div>
+        ) : null}
         {encounter.checks.filter((check) => check.level === "warning").length > 0 && (
           <Alert tone="warning" title="Worth a second look">
             <ul className="list-disc pl-4">
