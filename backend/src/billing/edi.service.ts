@@ -9,6 +9,7 @@ import { claimFinancials } from "./claim-scrubber";
 import { expectedAllowed } from "./contract.service";
 import { ClaimService } from "./claim.service";
 import { build837P, check837 } from "./edi-837";
+import { build837I, check837I } from "./edi-837i";
 import { Edi835Error, parse835, RemitClaim, round, summarizeAdjustments } from "./edi-835";
 import { PaymentService } from "./payment.service";
 
@@ -133,7 +134,8 @@ export class EdiService {
         payerSequence: form.payerSequence,
         serviceDate: form.lines[0]?.serviceDate ?? null,
         totalCharges: form.totalCharges,
-        problems: check837(form),
+        claimType: form.claimType,
+        problems: form.claimType === "INSTITUTIONAL" ? check837I(form) : check837(form),
       });
     }
     return out;
@@ -158,10 +160,16 @@ export class EdiService {
       const claim = await loadClaimForm(this.prisma, user.organizationId, id);
       if (claim.status !== S.APPROVED) throw new BadRequestException(`Claim ${claim.claimNumber} isn't approved.`);
       const form = presentClaimForm(claim);
-      const problems = check837(form);
+      const problems = form.claimType === "INSTITUTIONAL" ? check837I(form) : check837(form);
       if (problems.length) throw new BadRequestException(`Claim ${claim.claimNumber}: ${problems.join(" ")}`);
       forms.push(form);
     }
+    // Professional (837P) and institutional (837I) claims are different transaction sets.
+    const institutional = forms[0].claimType === "INSTITUTIONAL";
+    if (forms.some((form) => (form.claimType === "INSTITUTIONAL") !== institutional)) {
+      throw new BadRequestException("Professional (CMS-1500) and institutional (UB-04) claims go in separate files. Select one kind at a time.");
+    }
+    const kind = institutional ? "837I" : "837P";
 
     const batch = await this.prisma.$transaction(async (tx) => {
       const updated = await tx.organization.update({
@@ -170,7 +178,7 @@ export class EdiService {
         select: { ediControlNumber: true },
       });
       const controlNumber = updated.ediControlNumber;
-      const content = build837P(forms, {
+      const content = (institutional ? build837I : build837P)(forms, {
         submitterId: settings.ediSubmitterId!,
         submitterName: org.name,
         contactName: settings.ediSubmitterContact || org.name,
@@ -180,10 +188,11 @@ export class EdiService {
         controlNumber,
         production: settings.ediProductionMode,
       });
-      const fileName = `837P_${String(controlNumber).padStart(9, "0")}_${new Date().toISOString().slice(0, 10)}.txt`;
+      const fileName = `${kind}_${String(controlNumber).padStart(9, "0")}_${new Date().toISOString().slice(0, 10)}.txt`;
       const created = await tx.claimSubmissionBatch.create({
         data: {
           organizationId: user.organizationId,
+          kind,
           controlNumber,
           fileName,
           claimCount: forms.length,
@@ -197,7 +206,7 @@ export class EdiService {
       for (const id of ids) {
         await this.claims.markSubmittedElectronically(tx, user, id, { id: created.id, controlNumber, fileName });
       }
-      await recordAudit(tx, user, "EDI_837_BATCH_CREATED", "ClaimSubmissionBatch", created.id, { details: { claims: ids.length, controlNumber }, ipAddress });
+      await recordAudit(tx, user, "EDI_837_BATCH_CREATED", "ClaimSubmissionBatch", created.id, { details: { claims: ids.length, controlNumber, kind }, ipAddress });
       return created;
     });
     return this.presentBatch(batch);

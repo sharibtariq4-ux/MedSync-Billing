@@ -101,7 +101,7 @@ export class EdiInboundService {
     });
     const results: Applied[] = [{ reference: batch.fileName, result: `${statusText}${ack.transactions[0]?.errors.length ? `: ${ack.transactions[0].errors.join("; ")}` : ""}`, applied: true }];
 
-    if (batch.kind === "837P" && ack.status === "R") {
+    if ((batch.kind === "837P" || batch.kind === "837I") && ack.status === "R") {
       const reason = `The clearinghouse rejected file ${batch.fileName} (999)${ack.transactions[0]?.errors.length ? `: ${ack.transactions[0].errors.join("; ")}` : ""}`.slice(0, 500);
       for (const claimId of batch.claimIds) {
         const claim = await this.prisma.claim.findFirst({ where: { id: claimId, organizationId: user.organizationId }, select: { claimNumber: true, status: true } });

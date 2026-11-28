@@ -1104,6 +1104,29 @@ export type ClaimDenial = {
   createdAt: string;
 };
 
+export type ClaimType = "PROFESSIONAL" | "INSTITUTIONAL";
+
+/** UB-04 / 837I fields for facility claims (rural health clinics, FQHCs, hospital outpatient). */
+export type InstitutionalDetails = {
+  /** Type of bill digits 2-3, e.g. 13 hospital outpatient, 71 rural health clinic. */
+  facilityCode: string;
+  statementFrom: string;
+  statementTo: string;
+  admissionDate: string | null;
+  admissionHour: string | null;
+  dischargeHour: string | null;
+  admissionType: string | null;
+  admissionSource: string | null;
+  patientStatus: string;
+  admittingDiagnosis: string | null;
+  reasonForVisit: string[];
+  conditionCodes: string[];
+  occurrenceCodes: Array<{ code: string; date: string }>;
+  valueCodes: Array<{ code: string; amount: string }>;
+  operatingProvider: { name: string; npi: string } | null;
+};
+export type InstitutionalInput = Omit<InstitutionalDetails, "valueCodes"> & { valueCodes: Array<{ code: string; amount: number }> };
+
 export type Claim = {
   id: string;
   claimNumber: string;
@@ -1129,7 +1152,18 @@ export type Claim = {
     diagnosisCodes: string[];
     /** Drug lines: NDC shown 5-4-2, with unit (UN, ML, GR, F2, ME) and quantity. */
     ndc: { code: string; unit: string; quantity: number | null } | null;
+    /** Institutional claims: 4-digit revenue code. */
+    revenueCode: string | null;
   }>;
+  claimType: ClaimType;
+  /** UB-04 details; kept when a claim is switched back to professional. */
+  institutional:
+    | (InstitutionalDetails & {
+        typeOfBill: string;
+        inpatient: boolean;
+        labels: { facility: string | null; admissionType: string | null; admissionSource: string | null; patientStatus: string | null };
+      })
+    | null;
   billedAmount: MoneyString;
   financials: {
     payerPaid: MoneyString;
@@ -1237,6 +1271,8 @@ export const updateClaimLines = (
     ndcCode?: string;
     ndcUnit?: string;
     ndcQuantity?: number;
+    /** Institutional claims; "" clears it. */
+    revenueCode?: string;
   }>,
 ) => apiRequest<Claim>(`${claimPath(id)}/lines`, { method: "PUT", body: JSON.stringify({ lines }) });
 export const validateClaim = (id: string) => apiRequest<Claim>(`${claimPath(id)}/validate`, { method: "POST" });

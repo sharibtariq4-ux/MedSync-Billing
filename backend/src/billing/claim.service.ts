@@ -25,10 +25,23 @@ import { ClaimReadinessService, readinessSelect } from "./claim-readiness";
 import { DenialInsightsService } from "./denial-insights.service";
 import { claimFinancials, ClaimIssue, scrubClaim, scrubInclude } from "./claim-scrubber";
 import { applyClaimRules } from "./claim-rules";
-import type { CobDetails } from "./claim-form";
+import { claimFrequencyCode, type CobDetails } from "./claim-form";
+import {
+  ADMISSION_SOURCES,
+  ADMISSION_TYPES,
+  defaultInstitutional,
+  FACILITY_TYPES,
+  isInpatient,
+  normalizeInstitutional,
+  PATIENT_STATUSES,
+  suggestRevenueCode,
+  typeOfBill,
+  type InstitutionalDetails,
+} from "./institutional";
 import {
   CloseClaimDto,
   CreateClaimDto,
+  InstitutionalClaimDto,
   ListClaimsDto,
   RecordResponseDto,
   RecordSubmissionDto,
@@ -381,6 +394,13 @@ export class ClaimService {
       if (!line.ndcQuantity || line.ndcQuantity <= 0) throw new BadRequestException(`${label}: enter the NDC quantity given.`);
       ndc.set(line.id, { ndcCode: code, ndcUnit: unit, ndcQuantity: new Prisma.Decimal(line.ndcQuantity) });
     }
+    // Revenue codes (institutional claims) are 4 digits; "510" is taken as 0510.
+    const revenue = new Map<string, string | null>();
+    for (const line of dto.lines) {
+      if (line.revenueCode === undefined) continue;
+      const value = line.revenueCode.trim();
+      revenue.set(line.id, value ? value.padStart(4, "0") : null);
+    }
 
     await this.prisma.$transaction(async (tx) => {
       for (const line of dto.lines) {
@@ -392,6 +412,7 @@ export class ClaimService {
             modifiers: line.modifiers,
             placeOfService: line.placeOfService ?? byId.get(line.id)!.placeOfService,
             ...(ndc.get(line.id) ?? {}),
+            ...(revenue.has(line.id) ? { revenueCode: revenue.get(line.id) } : {}),
           },
         });
       }
@@ -701,9 +722,12 @@ export class ClaimService {
           referringProviderName: primary.referringProviderName,
           referringProviderNpi: primary.referringProviderNpi,
           referringProviderQualifier: primary.referringProviderQualifier,
+          claimType: primary.claimType,
+          institutional: (primary.institutional ?? undefined) as Prisma.InputJsonValue | undefined,
           lines: {
             createMany: {
               data: primary.lines.map((line) => ({
+                revenueCode: line.revenueCode,
                 lineNumber: line.lineNumber,
                 serviceCodeSystem: line.serviceCodeSystem,
                 serviceCode: line.serviceCode,
@@ -826,6 +850,37 @@ export class ClaimService {
     return this.get(claim.id, user);
   }
 
+  /**
+   * Bills the claim on a UB-04 / 837I (institutional) or back on a CMS-1500 / 837P
+   * (professional). Switching to institutional fills blank line revenue codes with a
+   * suggestion the biller can change. Details are kept when switching back.
+   */
+  async setInstitutional(id: string, dto: InstitutionalClaimDto, user: AuthenticatedUser, ipAddress?: string) {
+    const claim = await this.load(id, user);
+    if (!EDITABLE_CLAIM_STATUSES.includes(claim.status)) throw new BadRequestException("This claim can't be edited in its current status.");
+    const { claimType, ...input } = dto;
+    let details = (claim.institutional as InstitutionalDetails | null) ?? null;
+    if (claimType === "INSTITUTIONAL") {
+      details = normalizeInstitutional(input, details ?? defaultInstitutional(claim.serviceDate, input.facilityCode));
+    }
+    await this.prisma.$transaction(async (tx) => {
+      await tx.claim.update({
+        where: { id: claim.id },
+        data: { claimType, institutional: (details ?? undefined) as Prisma.InputJsonValue | undefined },
+      });
+      if (claimType === "INSTITUTIONAL" && details) {
+        for (const line of claim.lines) {
+          if (line.revenueCode) continue;
+          const suggestion = suggestRevenueCode(line.serviceCodeSystem, line.serviceCode, details.facilityCode);
+          if (suggestion) await tx.claimLine.update({ where: { id: line.id }, data: { revenueCode: suggestion } });
+        }
+      }
+      await recordAudit(tx, user, "CLAIM_TYPE_SET", "Claim", claim.id, { details: { claimType, facilityCode: details?.facilityCode ?? null }, ipAddress });
+    });
+    await this.validateNow(claim.id, user);
+    return this.get(claim.id, user);
+  }
+
   /** Claims in an 837 batch move from APPROVED to SUBMITTED inside the batch's transaction. */
   async markSubmittedElectronically(tx: Tx, user: AuthenticatedUser, claimId: string, batch: { id: string; controlNumber: number; fileName: string }) {
     await this.transition(
@@ -902,6 +957,23 @@ export class ClaimService {
     return value;
   }
 
+  /** Saved UB-04 details with readable labels, or null if the claim was never made institutional. */
+  private presentInstitutional(claim: ClaimDetail) {
+    const details = claim.institutional as InstitutionalDetails | null;
+    if (!details) return null;
+    return {
+      ...details,
+      typeOfBill: typeOfBill(details, claimFrequencyCode(claim)),
+      inpatient: isInpatient(details.facilityCode),
+      labels: {
+        facility: FACILITY_TYPES[details.facilityCode] ?? null,
+        admissionType: details.admissionType ? ADMISSION_TYPES[details.admissionType] ?? null : null,
+        admissionSource: details.admissionSource ? ADMISSION_SOURCES[details.admissionSource] ?? null : null,
+        patientStatus: PATIENT_STATUSES[details.patientStatus] ?? null,
+      },
+    };
+  }
+
   private present(claim: ClaimDetail, user: AuthenticatedUser, actorName: Map<string, string | null>) {
     const financials = claimFinancials(claim.billedAmount, claim.allocations, claim.refunds, claim.transferredToSecondary);
     const issues = (claim.validationIssues as ClaimIssue[] | null) ?? [];
@@ -936,7 +1008,10 @@ export class ClaimService {
         chargeAmount: amount(money(line.chargeAmount)),
         diagnosisCodes: line.diagnosisCodes.map((code) => displayCode("ICD10CM", code)),
         ndc: line.ndcCode ? { code: formatNdc(line.ndcCode), unit: line.ndcUnit, quantity: line.ndcQuantity === null ? null : Number(line.ndcQuantity) } : null,
+        revenueCode: line.revenueCode,
       })),
+      claimType: claim.claimType as "PROFESSIONAL" | "INSTITUTIONAL",
+      institutional: this.presentInstitutional(claim),
       billedAmount: amount(financials.billed),
       financials: {
         payerPaid: amount(financials.payerPaid),
@@ -1025,7 +1100,10 @@ export class ClaimService {
       /** 837P files are generated for upload to a clearinghouse; there is no direct transmission yet. */
       electronicSubmission: {
         available: true,
-        reason: "Approved claims can be sent in an 837P file (Billing → Electronic claims) and uploaded to your clearinghouse, such as Office Ally.",
+        reason:
+          claim.claimType === "INSTITUTIONAL"
+            ? "Approved claims can be sent in an 837I file (Billing → Electronic claims) and uploaded to your clearinghouse, such as Office Ally."
+            : "Approved claims can be sent in an 837P file (Billing → Electronic claims) and uploaded to your clearinghouse, such as Office Ally.",
       },
       can: {
         editLines: canWrite && EDITABLE_CLAIM_STATUSES.includes(claim.status),

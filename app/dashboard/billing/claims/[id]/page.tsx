@@ -32,6 +32,7 @@ import { formatDateTimeIn, todayIn } from "../../../../lib/zoned-time";
 import { PageHeader } from "../../../components/WorkspacePage";
 import ClaimAssignee from "../ClaimAssignee";
 import { AttachmentsCard, CoordinationCard } from "./ClaimExtras";
+import { InstitutionalCard } from "./InstitutionalCard";
 import { ReadinessCard } from "../Readiness";
 
 export default function ClaimPage() {
@@ -94,6 +95,7 @@ function ClaimView({ claim, onChange }: { claim: Claim; onChange: (claim: Claim)
           <ClaimAssignee claim={claim} onChange={onChange} />
           <BalanceCard claim={claim} />
           <ActionsCard claim={claim} timeZone={timeZone} onChange={onChange} />
+          <InstitutionalCard key={`${claim.claimType}-${JSON.stringify(claim.institutional)}`} claim={claim} onChange={onChange} />
           <CoordinationCard claim={claim} onChange={onChange} />
           <AttachmentsCard claim={claim} onChange={onChange} />
           <DenialsCard claim={claim} />
@@ -102,7 +104,7 @@ function ClaimView({ claim, onChange }: { claim: Claim; onChange: (claim: Claim)
               <Row term="Rendering provider">{claim.provider.fullName}{claim.provider.npi ? ` · NPI ${claim.provider.npi}` : ""}</Row>
               <Row term="Payer ID">{claim.payer?.payerCode ?? "Not set"}</Row>
               <Row term="Payer claim number">{claim.externalReference ?? "—"}</Row>
-              <Row term="Submitted">{claim.submittedAt ? `${formatDate(claim.submittedAt)}${claim.submissionMethod === "MANUAL" ? " · recorded manually" : claim.submissionMethod === "EDI_FILE" ? " · 837P file" : ""}` : "—"}</Row>
+              <Row term="Submitted">{claim.submittedAt ? `${formatDate(claim.submittedAt)}${claim.submissionMethod === "MANUAL" ? " · recorded manually" : claim.submissionMethod === "EDI_FILE" ? ` · ${claim.claimType === "INSTITUTIONAL" ? "837I" : "837P"} file` : ""}` : "—"}</Row>
               {claim.approvedAt && <Row term="Approved">{formatDate(claim.approvedAt)}{claim.approvedBy ? ` by ${claim.approvedBy}` : ""}</Row>}
               {claim.closedReason && <Row term="Closed because">{claim.closedReason}</Row>}
             </dl>
@@ -164,7 +166,7 @@ function IssuesCard({ claim }: { claim: Claim }) {
   );
 }
 
-type LineDraft = { id: string; chargeAmount: string; units: string; modifiers: string; placeOfService: string; ndcCode: string; ndcUnit: string; ndcQuantity: string };
+type LineDraft = { id: string; chargeAmount: string; units: string; modifiers: string; placeOfService: string; ndcCode: string; ndcUnit: string; ndcQuantity: string; revenueCode: string };
 
 function LinesCard({ claim, onSaved }: { claim: Claim; onSaved: (claim: Claim) => void }) {
   const initial = claim.lines.map((line) => ({
@@ -176,6 +178,7 @@ function LinesCard({ claim, onSaved }: { claim: Claim; onSaved: (claim: Claim) =
     ndcCode: line.ndc?.code ?? "",
     ndcUnit: line.ndc?.unit ?? "UN",
     ndcQuantity: line.ndc?.quantity == null ? "" : String(line.ndc.quantity),
+    revenueCode: line.revenueCode ?? "",
   }));
   const [showNdc, setShowNdc] = useState<string[]>([]);
   const [draft, setDraft] = useState<LineDraft[]>(initial);
@@ -183,6 +186,8 @@ function LinesCard({ claim, onSaved }: { claim: Claim; onSaved: (claim: Claim) =
   const [error, setError] = useState("");
   const dirty = JSON.stringify(draft) !== JSON.stringify(initial);
   const editable = claim.can.editLines;
+  const institutional = claim.claimType === "INSTITUTIONAL";
+  const columns = institutional ? 7 : 6;
 
   async function save() {
     setSaving(true);
@@ -199,6 +204,7 @@ function LinesCard({ claim, onSaved }: { claim: Claim; onSaved: (claim: Claim) =
             placeOfService: line.placeOfService || undefined,
             ndcCode: line.ndcCode.trim(),
             ...(line.ndcCode.trim() ? { ndcUnit: line.ndcUnit, ndcQuantity: Number(line.ndcQuantity) } : {}),
+            ...(institutional ? { revenueCode: line.revenueCode.trim() } : {}),
           })),
         ),
       );
@@ -227,6 +233,7 @@ function LinesCard({ claim, onSaved }: { claim: Claim; onSaved: (claim: Claim) =
           <thead className="border-b border-line text-xs uppercase tracking-wide text-ink-muted">
             <tr>
               <th scope="col" className="px-5 py-2 font-semibold sm:px-6">#</th>
+              {institutional && <th scope="col" className="px-3 py-2 font-semibold">Rev code</th>}
               <th scope="col" className="px-3 py-2 font-semibold">Service</th>
               <th scope="col" className="px-3 py-2 font-semibold">Dx</th>
               <th scope="col" className="px-3 py-2 font-semibold">Mod</th>
@@ -243,6 +250,15 @@ function LinesCard({ claim, onSaved }: { claim: Claim; onSaved: (claim: Claim) =
               return [
                 <tr key={line.id}>
                   <td className="px-5 py-3 text-ink-muted sm:px-6">{line.lineNumber}</td>
+                  {institutional && (
+                    <td className="px-3 py-3">
+                      {editable ? (
+                        <input aria-label={`Revenue code for line ${line.lineNumber}`} className={`${inlineFieldClass} w-20 py-1.5 font-mono`} inputMode="numeric" maxLength={4} placeholder="0510" value={row.revenueCode} onChange={(event) => update(line.id, { revenueCode: event.target.value.replace(/\D/g, "") })} />
+                      ) : (
+                        <span className="font-mono text-ink">{line.revenueCode ?? "—"}</span>
+                      )}
+                    </td>
+                  )}
                   <td className="px-3 py-3">
                     <span className="font-mono font-semibold text-ink">{line.codeSystem} {line.code}</span>
                     <span className="block max-w-xs truncate text-xs text-ink-muted">{line.description}</span>
@@ -280,7 +296,7 @@ function LinesCard({ claim, onSaved }: { claim: Claim; onSaved: (claim: Claim) =
                 ndcOpen ? (
                   <tr key={`${line.id}-ndc`} className="bg-surface-muted/50">
                     <td />
-                    <td colSpan={6} className="px-3 py-2 text-xs">
+                    <td colSpan={columns} className="px-3 py-2 text-xs">
                       {editable ? (
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="font-semibold text-ink">Drug NDC</span>
@@ -317,7 +333,7 @@ function LinesCard({ claim, onSaved }: { claim: Claim; onSaved: (claim: Claim) =
                 ) : editable ? (
                   <tr key={`${line.id}-ndc`}>
                     <td />
-                    <td colSpan={6} className="px-3 pb-2">
+                    <td colSpan={columns} className="px-3 pb-2">
                       <button type="button" className="text-xs font-semibold text-brand-blue hover:text-teal" onClick={() => setShowNdc((ids) => [...ids, line.id])}>+ Add drug NDC</button>
                     </td>
                   </tr>
@@ -327,7 +343,7 @@ function LinesCard({ claim, onSaved }: { claim: Claim; onSaved: (claim: Claim) =
           </tbody>
           <tfoot className="border-t border-line">
             <tr>
-              <td colSpan={6} className="px-5 py-3 text-right font-semibold text-ink sm:px-6">Total billed</td>
+              <td colSpan={columns} className="px-5 py-3 text-right font-semibold text-ink sm:px-6">Total billed</td>
               <td className="px-3 py-3 text-right font-semibold text-ink">{formatMoney(claim.billedAmount)}</td>
             </tr>
           </tfoot>

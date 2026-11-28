@@ -22,10 +22,10 @@ export type Envelope = {
   now?: Date;
 };
 
-const SEQUENCE_CODE: Record<string, string> = { PRIMARY: "P", SECONDARY: "S", TERTIARY: "T" };
+export const SEQUENCE_CODE: Record<string, string> = { PRIMARY: "P", SECONDARY: "S", TERTIARY: "T" };
 
 /** SBR09 claim filing indicator from our payer type. */
-const FILING_INDICATOR: Record<string, string> = {
+export const FILING_INDICATOR: Record<string, string> = {
   COMMERCIAL: "CI",
   MEDICARE: "MB",
   MEDICAID: "MC",
@@ -45,12 +45,12 @@ export function clean(value: string | number | null | undefined, max = 60): stri
     .slice(0, max);
 }
 
-const digits = (value: string | null | undefined) => (value ?? "").replace(/\D/g, "");
-const pad = (value: string, length: number) => value.padEnd(length, " ").slice(0, length);
-const ymd = (date: Date) => date.toISOString().slice(0, 10).replace(/-/g, "");
-const hm = (date: Date) => date.toISOString().slice(11, 16).replace(":", "");
-const icd = (code: string) => code.replace(/\./g, "").toUpperCase();
-const money = (value: string | number) => {
+export const digits = (value: string | null | undefined) => (value ?? "").replace(/\D/g, "");
+export const pad = (value: string, length: number) => value.padEnd(length, " ").slice(0, length);
+export const ymd = (date: Date) => date.toISOString().slice(0, 10).replace(/-/g, "");
+export const hm = (date: Date) => date.toISOString().slice(11, 16).replace(":", "");
+export const icd = (code: string) => code.replace(/\./g, "").toUpperCase();
+export const money = (value: string | number) => {
   const fixed = Number(value).toFixed(2);
   // X12 drops trailing zeros: 100.00 -> 100, 12.50 -> 12.5
   return fixed.replace(/\.?0+$/, "") || "0";
@@ -222,7 +222,7 @@ export function build837P(claims: ClaimFormView[], envelope: Envelope): string {
   return [isa, ...segments].join("~\n") + "~\n";
 }
 
-function splitPerson(full: string): { first: string; last: string } {
+export function splitPerson(full: string): { first: string; last: string } {
   const value = full.replace(/^(dr\.?|doctor)\s+/i, "").replace(/,?\s+(md|do|np|pa|dds|phd|rn)\.?$/i, "").trim();
   if (value.includes(",")) {
     const [last, first] = value.split(",", 2).map((part) => part.trim());

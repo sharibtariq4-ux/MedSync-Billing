@@ -1,4 +1,4 @@
-import { apiDownload, apiRequest, type Claim, type ClaimAttachment, type PayerSequence } from "./api-client";
+import { apiDownload, apiRequest, type Claim, type ClaimAttachment, type ClaimType, type InstitutionalDetails, type InstitutionalInput, type PayerSequence } from "./api-client";
 
 /* Stage 7a: electronic claims (837P), remittances (835), claim forms, prior
  * authorizations, attachments, custom claim rules, patient ledger and superbills. */
@@ -33,6 +33,7 @@ export type EdiReadyClaim = {
   payerSequence: PayerSequence;
   serviceDate: string | null;
   totalCharges: MoneyString;
+  claimType: ClaimType;
   problems: string[];
 };
 
@@ -94,6 +95,9 @@ export type ClaimForm = {
   claimNumber: string;
   payerSequence: PayerSequence;
   frequencyCode: string;
+  claimType: ClaimType;
+  institutional: (InstitutionalDetails & { typeOfBill: string; inpatient: boolean; facilityLabel: string | null }) | null;
+  medicalRecordNumber: string;
   payerClaimNumber: string | null;
   priorAuthNumber: string | null;
   referringProvider: { name: string; npi: string | null; qualifier: string } | null;
@@ -114,6 +118,7 @@ export type ClaimForm = {
     description: string; pointers: string[]; charge: MoneyString; units: number; renderingNpi: string | null;
     renderingTaxonomy: string | null;
     ndc: { code: string; display: string | null; unit: string; quantity: number | null } | null;
+    revenueCode: string | null;
   }>;
   totalCharges: MoneyString;
   amountPaid: MoneyString;
@@ -239,6 +244,26 @@ export const REFERRING_QUALIFIERS: Record<string, string> = { DN: "Referring pro
 export const NDC_UNITS: Record<string, string> = { UN: "Units", ML: "Milliliters", GR: "Grams", F2: "International units", ME: "Milligrams" };
 export const setClaimReferringProvider = (id: string, input: { name: string; npi?: string; qualifier?: string }) =>
   apiRequest<Claim>(`${claimPath(id)}/referring-provider`, { method: "PUT", body: JSON.stringify(input) });
+/** Bill on a UB-04 / 837I (institutional) or a CMS-1500 / 837P (professional). */
+export const setClaimType = (id: string, input: { claimType: ClaimType } & Partial<InstitutionalInput>) =>
+  apiRequest<Claim>(`${claimPath(id)}/claim-type`, { method: "PUT", body: JSON.stringify(input) });
+
+export type InstitutionalCodes = {
+  facilityTypes: Record<string, string>;
+  admissionTypes: Record<string, string>;
+  admissionSources: Record<string, string>;
+  patientStatuses: Record<string, string>;
+};
+let institutionalCodes: Promise<InstitutionalCodes> | null = null;
+/** Code lists for the UB-04 fields (cached; they don't change). */
+export const getInstitutionalCodes = () => {
+  institutionalCodes ??= apiRequest<InstitutionalCodes>("/institutional-codes").catch((error) => {
+    institutionalCodes = null;
+    throw error;
+  });
+  return institutionalCodes;
+};
+
 export const setClaimPriorAuth = (id: string, priorAuthNumber: string | null) =>
   apiRequest<Claim>(`${claimPath(id)}/prior-auth`, { method: "PUT", body: JSON.stringify({ priorAuthNumber }) });
 
@@ -292,7 +317,7 @@ export const SEQUENCE_LABEL: Record<PayerSequence, string> = { PRIMARY: "Primary
 
 /* ---------- Stage 7b: clearinghouse responses, requests, patient account, contracts ---------- */
 
-export type EdiFileKind = "837P" | "270" | "276";
+export type EdiFileKind = "837P" | "837I" | "270" | "276";
 export type EdiBatchWithAck = EdiBatch & { kind: EdiFileKind; ackStatus: "ACCEPTED" | "REJECTED" | "PARTIAL" | null; ackAt: string | null };
 
 export type EdiApplied = { reference: string; result: string; applied: boolean; link?: string };

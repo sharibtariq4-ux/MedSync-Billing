@@ -19,7 +19,8 @@ import {
 } from "@nestjs/common";
 import { FileInterceptor } from "@nestjs/platform-express";
 import { Request, Response } from "express";
-import { ReferringProviderDto } from "./dto/billing.dto";
+import { InstitutionalClaimDto, ReferringProviderDto } from "./dto/billing.dto";
+import { ADMISSION_SOURCES, ADMISSION_TYPES, FACILITY_TYPES, PATIENT_STATUSES } from "./institutional";
 import { memoryStorage } from "multer";
 import { AccessTokenGuard } from "../auth/access-token.guard";
 import { AuthenticatedUser } from "../auth/auth.types";
@@ -183,6 +184,18 @@ export class BillingEdiController {
   @RequirePermissions(Permission.ClaimsWrite)
   setReferring(@Param("id") id: string, @Body() dto: ReferringProviderDto, @CurrentUser() user: AuthenticatedUser, @Req() request: Request) {
     return this.claims.setReferringProvider(id, dto, user, request.ip);
+  }
+
+  @Get("institutional-codes")
+  @RequirePermissions(Permission.ClaimsRead)
+  institutionalCodes() {
+    return { facilityTypes: FACILITY_TYPES, admissionTypes: ADMISSION_TYPES, admissionSources: ADMISSION_SOURCES, patientStatuses: PATIENT_STATUSES };
+  }
+
+  @Put("claims/:id/claim-type")
+  @RequirePermissions(Permission.ClaimsWrite)
+  setClaimType(@Param("id") id: string, @Body() dto: InstitutionalClaimDto, @CurrentUser() user: AuthenticatedUser, @Req() request: Request) {
+    return this.claims.setInstitutional(id, dto, user, request.ip);
   }
 
   @Put("claims/:id/prior-auth")

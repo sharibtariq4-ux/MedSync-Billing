@@ -1,6 +1,7 @@
 import { CodingStatus, Prisma } from "@prisma/client";
 import { isCptFormat, isHcpcsFormat, isModifierFormat, MAX_DIAGNOSES, MAX_MODIFIERS, MAX_POINTERS } from "../encounters/code-format";
 import { addDays, isoDate, isValidNpi, isValidTaxId, isValidTaxonomy, money, NDC_UNITS, sum, ZERO } from "./billing-rules";
+import { institutionalProblems, type InstitutionalDetails } from "./institutional";
 
 export type ClaimIssue = { level: "error" | "warning"; field: string; message: string };
 
@@ -129,6 +130,11 @@ export function scrubClaim(claim: ScrubClaim, duplicates: number, now = new Date
       }
     } else if (line.serviceCodeSystem === "HCPCS" && /^J/i.test(line.serviceCode)) {
       warning(`line.${line.lineNumber}`, `${label}: drug codes usually need the NDC from the vial or package.`);
+    }
+  }
+  if (claim.claimType === "INSTITUTIONAL") {
+    for (const issue of institutionalProblems(claim.institutional as InstitutionalDetails | null, claim)) {
+      (issue.level === "error" ? error : warning)("institutional", issue.message);
     }
   }
   const billed = sum(claim.lines.map((line) => line.chargeAmount));

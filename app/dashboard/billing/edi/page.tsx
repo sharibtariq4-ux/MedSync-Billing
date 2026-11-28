@@ -34,7 +34,7 @@ import { PageHeader } from "../../components/WorkspacePage";
 
 const message = (error: unknown, fallback: string) => (error instanceof Error ? error.message : fallback);
 const fetchAll = () => Promise.all([getEdiSettings(), getEdiReadyClaims(), listEdiFiles()]);
-const KIND_LABEL: Record<string, string> = { "837P": "837P claims", "270": "270 eligibility", "276": "276 claim status" };
+const KIND_LABEL: Record<string, string> = { "837P": "837P claims", "837I": "837I institutional claims", "270": "270 eligibility", "276": "276 claim status" };
 const ACK: Record<string, { label: string; tone: "success" | "danger" | "warning" }> = {
   ACCEPTED: { label: "999 accepted", tone: "success" },
   REJECTED: { label: "999 rejected", tone: "danger" },
@@ -106,6 +106,9 @@ export default function ElectronicClaimsPage() {
   }
 
   const sendable = ready?.filter((claim) => !claim.problems.length) ?? [];
+  const chosen = ready?.filter((claim) => selected.has(claim.id)) ?? [];
+  const mixed = chosen.some((claim) => claim.claimType === "INSTITUTIONAL") && chosen.some((claim) => claim.claimType !== "INSTITUTIONAL");
+  const fileKind = mixed ? "837" : chosen[0]?.claimType === "INSTITUTIONAL" ? "837I" : "837P";
   const toggle = (id: string) =>
     setSelected((current) => {
       const next = new Set(current);
@@ -118,8 +121,8 @@ export default function ElectronicClaimsPage() {
     <>
       <PageHeader
         eyebrow="Revenue Cycle"
-        title="Electronic claims (837P)"
-        description="Send approved claims to your clearinghouse as an ANSI X12 837P file, then import the payer's 835 remittance to post payments."
+        title="Electronic claims (837P / 837I)"
+        description="Send approved claims to your clearinghouse as an ANSI X12 837P (CMS-1500) or 837I (UB-04) file, then import the payer's 835 remittance to post payments."
         actions={
           <>
             <Link href="/dashboard/billing/remittances">
@@ -158,13 +161,18 @@ export default function ElectronicClaimsPage() {
                 onClick={createFile}
                 loading={busy}
                 loadingLabel="Creating…"
-                disabled={!settings.configured || !selected.size}
+                disabled={!settings.configured || !selected.size || mixed}
                 icon={<Download className="size-4" aria-hidden="true" />}
               >
-                Create 837P file ({selected.size})
+                Create {fileKind} file ({selected.size})
               </Button>
             }
           >
+            {mixed && (
+              <div className="mb-4">
+                <Alert tone="warning">CMS-1500 (837P) and UB-04 (837I) claims go in separate files. Select one kind, create its file, then the other.</Alert>
+              </div>
+            )}
             {!ready.length ? (
               <p className="text-sm text-ink-muted">
                 No approved claims are waiting. Approve claims on the <Link href="/dashboard/billing/claims" className="font-semibold text-brand-blue">Claims</Link> page.
@@ -203,7 +211,10 @@ export default function ElectronicClaimsPage() {
                         </td>
                         <td className="py-3 pr-3">
                           <Link href={`/dashboard/billing/claims/${claim.id}`} className="font-mono font-semibold text-ink hover:text-brand-blue">{claim.claimNumber}</Link>
-                          {claim.payerSequence !== "PRIMARY" && <div className="mt-1"><StatusBadge tone="pending">{SEQUENCE_LABEL[claim.payerSequence]}</StatusBadge></div>}
+                          <div className="mt-1 flex flex-wrap gap-1">
+                            <StatusBadge tone={claim.claimType === "INSTITUTIONAL" ? "info" : "neutral"}>{claim.claimType === "INSTITUTIONAL" ? "UB-04 · 837I" : "CMS-1500 · 837P"}</StatusBadge>
+                            {claim.payerSequence !== "PRIMARY" && <StatusBadge tone="pending">{SEQUENCE_LABEL[claim.payerSequence]}</StatusBadge>}
+                          </div>
                           {claim.problems.length > 0 && (
                             <ul className="mt-2 space-y-1 text-xs text-red-700 dark:text-red-300">
                               {claim.problems.map((problem) => <li key={problem}>{problem}</li>)}
@@ -245,7 +256,7 @@ export default function ElectronicClaimsPage() {
                       <p className="font-mono font-semibold text-ink">{batch.fileName}</p>
                       <p className="text-xs text-ink-muted">
                         {KIND_LABEL[batch.kind] ?? batch.kind} · control #{batch.controlNumber} · {batch.claimCount}{" "}
-                        {batch.kind === "837P" ? `claim${batch.claimCount === 1 ? "" : "s"} · ${formatMoney(batch.totalCharges)}` : `request${batch.claimCount === 1 ? "" : "s"}`} · {formatDateTime(batch.createdAt)}
+                        {batch.kind === "837P" || batch.kind === "837I" ? `claim${batch.claimCount === 1 ? "" : "s"} · ${formatMoney(batch.totalCharges)}` : `request${batch.claimCount === 1 ? "" : "s"}`} · {formatDateTime(batch.createdAt)}
                       </p>
                     </div>
                     <div className="flex items-center gap-2">
@@ -303,7 +314,7 @@ function SettingsDialog({ settings, onClose, onSaved }: { settings: EdiSettings;
     <Dialog
       open
       title="Clearinghouse settings"
-      description="These identify your practice and the clearinghouse in every 837P file."
+      description="These identify your practice and the clearinghouse in every 837P and 837I file."
       onClose={onClose}
       footer={
         <>

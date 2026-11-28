@@ -759,6 +759,12 @@ model Claim {
   referringProviderName      String?
   referringProviderNpi       String?
   referringProviderQualifier String?
+  /// PROFESSIONAL (CMS-1500 / 837P) or INSTITUTIONAL (UB-04 / 837I, for facilities such as
+  /// rural health clinics, FQHCs and hospital outpatient departments).
+  claimType              String            @default("PROFESSIONAL")
+  /// Institutional claims: type of bill, statement period, admission, patient status,
+  /// condition / occurrence / value codes, admitting and reason-for-visit diagnoses.
+  institutional          Json?
   submissionBatchId      String?
   primaryClaim           Claim?            @relation("ClaimCoordination", fields: [primaryClaimId, organizationId], references: [id, organizationId], onDelete: Restrict)
   followingClaims        Claim[]           @relation("ClaimCoordination")
@@ -789,6 +795,8 @@ model ClaimLine {
   ndcCode           String?
   ndcUnit           String?
   ndcQuantity       Decimal?     @db.Decimal(12, 3)
+  /// Institutional claims: 4-digit revenue code (UB-04 FL 42 / 837I SV201), e.g. 0510.
+  revenueCode       String?
   createdAt         DateTime     @default(now())
   organization      Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   claim             Claim        @relation(fields: [claimId, organizationId], references: [id, organizationId], onDelete: Cascade)

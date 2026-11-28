@@ -482,6 +482,8 @@ async function removeSample(prisma, orgId, patientIds) {
       await tx.payment.deleteMany({ where: { organizationId: orgId, id: { in: paymentIds }, reference: { startsWith: "SAMPLE-" } } });
       await tx.denial.deleteMany({ where: { organizationId: orgId, claimId: { in: claimIds } } });
       await tx.claim.deleteMany({ where: { organizationId: orgId, id: { in: claimIds } } });
+      // Statements and notices printed from the sample balances go with them.
+      await tx.patientStatement.deleteMany({ where: { organizationId: orgId, patientId: { in: patientIds } } });
       await tx.vitalSigns.deleteMany({ where: { organizationId: orgId, patientId: { in: patientIds } } });
       await tx.encounter.deleteMany({ where: { organizationId: orgId, patientId: { in: patientIds } } });
       await tx.appointment.deleteMany({ where: { organizationId: orgId, patientId: { in: patientIds } } });

@@ -2,6 +2,7 @@ import { NotFoundException } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { amount, formatNdc, money, sum } from "./billing-rules";
+import { FACILITY_TYPES, isInpatient, typeOfBill, type InstitutionalDetails } from "./institutional";
 
 /**
  * Everything printed on a CMS-1500 or written into an 837P for one claim, gathered
@@ -105,11 +106,26 @@ export function presentClaimForm(claim: LoadedClaimForm) {
   const holder = relationship === "18" ? { first: claim.patient.firstName, last: claim.patient.lastName } : splitName(policy?.policyHolder);
   const cob = (claim.cobDetails as CobDetails | null) ?? null;
 
+  const frequencyCode = claimFrequencyCode(claim);
+  const institutional = claim.institutional as InstitutionalDetails | null;
+
   return {
     id: claim.id,
     claimNumber: claim.claimNumber,
     payerSequence: claim.payerSequence,
-    frequencyCode: claimFrequencyCode(claim),
+    frequencyCode,
+    claimType: claim.claimType as "PROFESSIONAL" | "INSTITUTIONAL",
+    /** UB-04 / 837I details (only meaningful when claimType is INSTITUTIONAL). */
+    institutional: institutional
+      ? {
+          ...institutional,
+          typeOfBill: typeOfBill(institutional, frequencyCode),
+          inpatient: isInpatient(institutional.facilityCode),
+          facilityLabel: FACILITY_TYPES[institutional.facilityCode] ?? null,
+        }
+      : null,
+    /** Medical record number printed on the UB-04 (box 3b). */
+    medicalRecordNumber: claim.patient.id.slice(-10).toUpperCase(),
     payerClaimNumber: claim.externalReference,
     priorAuthNumber: claim.priorAuthNumber,
     referringProvider: claim.referringProviderName
@@ -163,6 +179,7 @@ export function presentClaimForm(claim: LoadedClaimForm) {
       ndc: line.ndcCode
         ? { code: line.ndcCode, display: formatNdc(line.ndcCode), unit: line.ndcUnit ?? "UN", quantity: line.ndcQuantity === null ? null : Number(line.ndcQuantity) }
         : null,
+      revenueCode: line.revenueCode,
     })),
     totalCharges: amount(totalCharges),
     amountPaid: amount(money(claim.priorPayerPaid)),

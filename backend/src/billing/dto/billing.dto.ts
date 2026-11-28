@@ -78,6 +78,44 @@ export class ClaimLineUpdate {
   @IsOptional() @IsString() @MaxLength(20) ndcCode?: string;
   @IsOptional() @IsString() @MaxLength(2) ndcUnit?: string;
   @IsOptional() @IsNumber({ maxDecimalPlaces: 3 }) @Min(0) @Max(99_999) ndcQuantity?: number;
+  /** Institutional claims: 4-digit revenue code. Empty string clears it. */
+  @IsOptional() @IsString() @Matches(/^(\d{3,4})?$/, { message: "Revenue codes are 4 digits, for example 0510." }) revenueCode?: string;
+}
+
+export class OccurrenceCodeDto {
+  @IsString() @MaxLength(2) code!: string;
+  @IsString() @MaxLength(10) date!: string;
+}
+
+export class ValueCodeDto {
+  @IsString() @MaxLength(2) code!: string;
+  @IsNumber(MONEY) @Min(0) @Max(99_999_999) amount!: number;
+}
+
+export class OperatingProviderDto {
+  @IsString() @MaxLength(120) name!: string;
+  @IsString() @MaxLength(10) npi!: string;
+}
+
+/** UB-04 / 837I details. Switching back to PROFESSIONAL keeps them for later. */
+export class InstitutionalClaimDto {
+  @IsIn(["PROFESSIONAL", "INSTITUTIONAL"]) claimType!: "PROFESSIONAL" | "INSTITUTIONAL";
+  @IsOptional() @IsString() @MaxLength(2) facilityCode?: string;
+  @IsOptional() @IsString() @MaxLength(10) statementFrom?: string;
+  @IsOptional() @IsString() @MaxLength(10) statementTo?: string;
+  @IsOptional() @IsString() @MaxLength(10) admissionDate?: string;
+  @IsOptional() @IsString() @MaxLength(2) admissionHour?: string;
+  @IsOptional() @IsString() @MaxLength(2) dischargeHour?: string;
+  @IsOptional() @IsString() @MaxLength(1) admissionType?: string;
+  @IsOptional() @IsString() @MaxLength(1) admissionSource?: string;
+  @IsOptional() @IsString() @MaxLength(2) patientStatus?: string;
+  @IsOptional() @IsString() @MaxLength(10) admittingDiagnosis?: string;
+  @IsOptional() @IsArray() @ArrayMaxSize(3) @IsString({ each: true }) @MaxLength(10, { each: true }) reasonForVisit?: string[];
+  @IsOptional() @IsArray() @ArrayMaxSize(11) @IsString({ each: true }) @MaxLength(2, { each: true }) conditionCodes?: string[];
+  @IsOptional() @IsArray() @ArrayMaxSize(8) @ValidateNested({ each: true }) @Type(() => OccurrenceCodeDto) occurrenceCodes?: OccurrenceCodeDto[];
+  @IsOptional() @IsArray() @ArrayMaxSize(12) @ValidateNested({ each: true }) @Type(() => ValueCodeDto) valueCodes?: ValueCodeDto[];
+  /** Null or an empty name clears it. */
+  @IsOptional() @ValidateNested() @Type(() => OperatingProviderDto) operatingProvider?: OperatingProviderDto | null;
 }
 
 export class ReferringProviderDto {
