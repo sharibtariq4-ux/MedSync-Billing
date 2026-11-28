@@ -13,6 +13,7 @@
     "db:dev": "prisma dev --detach --name medsync-local",
     "prisma:deploy": "prisma migrate deploy",
     "seed:demo": "node --env-file=.env scripts/seed-demo.cjs",
+    "seed:sample": "node --env-file=.env scripts/seed-sample.cjs",
     "codes:import": "node --env-file=.env scripts/import-code-sets.cjs"
   },
   "dependencies": {
