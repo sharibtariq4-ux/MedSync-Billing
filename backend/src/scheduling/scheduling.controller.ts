@@ -1,6 +1,6 @@
 import { Body, Controller, Delete, Get, Header, Headers, HttpCode, NotFoundException, Param, Patch, Post, Req, UseGuards } from "@nestjs/common";
 import { Throttle } from "@nestjs/throttler";
-import { IsArray, IsInt, IsObject, IsOptional, IsString, Matches, Max, MaxLength, Min, MinLength } from "class-validator";
+import { IsArray, IsInt, IsNumber, IsObject, IsOptional, IsString, Matches, Max, MaxLength, Min, MinLength } from "class-validator";
 import { Request } from "express";
 import { AccessTokenGuard } from "../auth/access-token.guard";
 import { AuthenticatedUser } from "../auth/auth.types";
@@ -12,6 +12,8 @@ class SettingsDto {
   @IsOptional() @IsObject() rules?: Record<string, unknown>;
   @IsOptional() @IsArray() addOns?: unknown[];
   @IsOptional() @IsInt() @Min(1) @Max(365) onlineBookingDays?: number;
+  @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) @Max(1000) noShowFee?: number | null;
+  @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) @Max(1000) lateCancelFee?: number | null;
   @IsOptional() @IsInt() @Min(5) @Max(240) idleTimeoutMinutes?: number;
 }
 

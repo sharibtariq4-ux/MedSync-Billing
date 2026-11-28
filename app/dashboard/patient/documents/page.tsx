@@ -10,6 +10,8 @@ import { fieldControlClass } from "../../../components/ui/TextField";
 import { saveBlob } from "../../../lib/billing-edi-client";
 import { formatDate } from "../../../lib/labels";
 import { downloadMyDocument, listMyDocuments, uploadMyDocument, type DocumentCategory, type PatientDocument } from "../../../lib/records-client";
+import { listMyLetters } from "../../../lib/letters-vitals-client";
+import Link from "next/link";
 import { PageHeader } from "../../components/WorkspacePage";
 
 /** Documents the practice shared, and the patient's own uploads (insurance card, ID, referral). */
@@ -71,6 +73,8 @@ export default function MyDocumentsPage() {
       {error && <div className="mb-6"><Alert tone="error">{error}</Alert></div>}
       {notice && <div className="mb-6"><Alert tone="success">{notice}</Alert></div>}
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <div className="space-y-6">
+        <MyLettersCard />
         <Card title="Your documents">
           {!documents ? (
             <div className="flex justify-center py-10 text-brand-blue"><Spinner label="Loading" /></div>
@@ -95,6 +99,7 @@ export default function MyDocumentsPage() {
             </ul>
           )}
         </Card>
+        </div>
         <Card title="Upload a document">
           <div className="space-y-3 text-sm">
             <label className="block">
@@ -116,5 +121,32 @@ export default function MyDocumentsPage() {
         </Card>
       </div>
     </>
+  );
+}
+
+/** Letters the care team shared (work notes, referrals...), each printable. */
+function MyLettersCard() {
+  const [letters, setLetters] = useState<Array<{ id: string; title: string; createdAt: string; author: string }> | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    listMyLetters()
+      .then((result) => !cancelled && setLetters(result.letters))
+      .catch(() => !cancelled && setLetters([]));
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  if (!letters?.length) return null;
+  return (
+    <Card title="Letters from your care team">
+      <ul className="divide-y divide-line">
+        {letters.map((letter) => (
+          <li key={letter.id} className="py-3 text-sm">
+            <Link href={`/dashboard/patient/letters/${letter.id}`} className="font-semibold text-brand-blue hover:text-teal">{letter.title}</Link>
+            <p className="text-xs text-ink-muted">{formatDate(letter.createdAt)} · {letter.author}</p>
+          </li>
+        ))}
+      </ul>
+    </Card>
   );
 }

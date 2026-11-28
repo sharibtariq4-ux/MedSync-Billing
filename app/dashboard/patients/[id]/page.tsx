@@ -8,6 +8,7 @@ import { InviteToPortalButton, PatientAppointmentsCard } from "./RecordExtras";
 import VisitHistoryCard from "./VisitHistoryCard";
 import FamilyCard from "./FamilyCard";
 import PatientTasksCard from "./PatientTasksCard";
+import VitalsTrendCard from "./VitalsTrendCard";
 import { getPatientFromApi, type ApiPatientRecord } from "../../../lib/api-client";
 
 /** The chart as this page displays it, flattened from the API record and its primary policy. */
@@ -196,6 +197,11 @@ function PatientDetailsContent() {
                     Progress photos
                   </Link>
                 )}
+                {can("clinical.read") && (
+                  <Link href={`/dashboard/patients/${patient.id}/letters`} className="rounded-md border border-line px-4 py-2 text-center text-sm hover:bg-surface-muted">
+                    Letters
+                  </Link>
+                )}
                 <Link href={`/dashboard/patients/${patient.id}/forms`} className="rounded-md border border-line px-4 py-2 text-center text-sm hover:bg-surface-muted">
                   Forms
                 </Link>
@@ -273,6 +279,8 @@ function PatientDetailsContent() {
             <Info label="Phone" value={patient.emergencyContactPhone} />
           </InfoSection>
         </div>
+
+        {!isPatient && can("clinical.read") && <VitalsTrendCard patientId={patient.id} />}
 
         <PatientAppointmentsCard patientId={patient.id} />
 

@@ -24,6 +24,7 @@ export const SMART_FIELDS: Array<{ token: string; label: string }> = [
   { token: "{visit.date}", label: "Visit date" },
   { token: "{visit.type}", label: "Visit type" },
   { token: "{today}", label: "Today's date" },
+  { token: "{vitals}", label: "This visit's vital signs" },
   { token: "***", label: "A blank you must fill before signing" },
 ];
 
@@ -32,6 +33,8 @@ export type SmartContext = {
   providerName: string;
   visitDate: string;
   visitType: string | null;
+  /** One-line vitals summary for this visit, if recorded. */
+  vitals?: string;
 };
 
 function age(dateOfBirth: string | null): string {
@@ -58,6 +61,7 @@ export function fillSmartFields(text: string, context: SmartContext): string {
     "visit.date": new Date(context.visitDate).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }),
     "visit.type": context.visitType ?? "visit",
     today: new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }),
+    vitals: context.vitals?.trim() || "***",
   };
   return text.replace(/\{([a-zA-Z.]+)\}/g, (match, key: string) => values[key] ?? match);
 }

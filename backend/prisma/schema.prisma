@@ -233,6 +233,12 @@ model Organization {
   referralSources              String[]                @default([])
   staffTasks                   StaffTask[]
   compensationPlans            CompensationPlan[]
+  /// Missed-visit fees. Null or zero means no fee.
+  noShowFee                    Decimal?                @db.Decimal(10, 2)
+  lateCancelFee                Decimal?                @db.Decimal(10, 2)
+  vitalSigns                   VitalSigns[]
+  letterTemplates              LetterTemplate[]
+  patientLetters               PatientLetter[]
 }
 
 model User {
@@ -352,6 +358,8 @@ model Patient {
   /// Who referred them: a doctor's or patient's name, a campaign, etc.
   referralDetail      String?
   staffTasks          StaffTask[]
+  vitalSigns          VitalSigns[]
+  letters             PatientLetter[]
 
   @@unique([id, organizationId])
   @@unique([userId, organizationId])
@@ -466,6 +474,8 @@ model Appointment {
   completedAt        DateTime?
   cancelledAt        DateTime?
   cancellationReason String?
+  /// Missed-visit fee raised for a no-show or late cancellation (a desk sale the patient owes).
+  feeSaleId          String?
   createdAt          DateTime          @default(now())
   updatedAt          DateTime          @updatedAt
   organization       Organization      @relation(fields: [organizationId], references: [id], onDelete: Restrict)
@@ -2173,3 +2183,68 @@ model CompensationPlan {
 
   @@unique([userId, organizationId])
 }
+
+/**
+ * ---------- Stage 7l: vitals and patient letters ----------
+ */
+
+/// One set of vital signs, usually taken at a visit (one set per encounter).
+model VitalSigns {
+  id              String       @id @default(cuid())
+  organizationId  String
+  patientId       String
+  encounterId     String?      @unique
+  recordedAt      DateTime     @default(now())
+  recordedById    String
+  systolic        Int?
+  diastolic       Int?
+  pulse           Int?
+  respiratoryRate Int?
+  temperatureF    Decimal?     @db.Decimal(4, 1)
+  spo2            Int?
+  weightLb        Decimal?     @db.Decimal(6, 2)
+  heightIn        Decimal?     @db.Decimal(5, 2)
+  painScore       Int?
+  note            String?
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+  organization    Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  patient         Patient      @relation(fields: [patientId, organizationId], references: [id, organizationId], onDelete: Restrict)
+
+  @@index([organizationId, patientId, recordedAt])
+}
+
+/// A practice's own letter template. Built-in starters live in code.
+model LetterTemplate {
+  id             String       @id @default(cuid())
+  organizationId String
+  name           String
+  title          String
+  body           String
+  createdById    String
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+
+  @@index([organizationId])
+}
+
+/// A letter written for a patient (work note, referral, medical necessity...).
+model PatientLetter {
+  id                String       @id @default(cuid())
+  organizationId    String
+  patientId         String
+  title             String
+  body              String
+  /// Signing clinician's provider profile, printed under the letter.
+  providerId        String?
+  authorId          String
+  sharedWithPatient Boolean      @default(false)
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
+  organization      Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  patient           Patient      @relation(fields: [patientId, organizationId], references: [id, organizationId], onDelete: Restrict)
+
+  @@index([organizationId, patientId, createdAt])
+}
+

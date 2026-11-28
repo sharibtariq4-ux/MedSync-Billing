@@ -146,7 +146,7 @@ function WalletView() {
                       <li key={sale.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
                         <span>
                           <Link href={`/dashboard/sales/${sale.id}`} className="font-mono font-semibold text-brand-blue hover:underline">{sale.number}</Link>
-                          <span className="ml-2 text-ink-muted">{formatDate(sale.soldAt)}{sale.kind === "DUES" ? " · membership dues" : ""}</span>
+                          <span className="ml-2 text-ink-muted">{formatDate(sale.soldAt)}{sale.kind === "DUES" ? " · membership dues" : sale.kind === "FEE" ? " · missed-visit fee" : ""}</span>
                         </span>
                         <span className="flex items-center gap-2">
                           <span className="text-ink">{formatMoney(sale.total)}</span>

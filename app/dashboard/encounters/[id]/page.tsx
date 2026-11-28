@@ -40,6 +40,7 @@ import { DiagnosesCard, ProceduresCard } from "../CodesEditor";
 import ScribeButton from "../ScribeButton";
 import { CopyPreviousDialog, ManagePhrasesLink, PhrasePicker, shortcutBeforeCursor, usePhrases, type Phrase } from "../NoteTools";
 import { fillSmartFields, type SmartContext } from "../../../lib/clinical-client";
+import VitalsCard from "../VitalsCard";
 
 type NoteKey = "chiefComplaint" | "clinicalNote" | "assessment" | "plan";
 const NOTE_FIELDS: Array<{ key: NoteKey; label: string; rows: number; hint?: string }> = [
@@ -92,6 +93,8 @@ function EncounterView({ encounter, onChange }: { encounter: Encounter; onChange
   const coding = CODING_STATUS[encounter.codingStatus];
   const patientName = `${encounter.patient.firstName} ${encounter.patient.lastName}`;
   const isDoctor = user.role === "DOCTOR";
+  const { can } = useAuth();
+  const [vitalsSummary, setVitalsSummary] = useState("");
   const backHref = isDoctor ? "/dashboard/encounters" : "/dashboard/coding";
 
   return (
@@ -135,7 +138,8 @@ function EncounterView({ encounter, onChange }: { encounter: Encounter; onChange
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
         <div className="min-w-0 space-y-6">
-          <NoteCard encounter={encounter} onSaved={onChange} />
+          {can("clinical.read") && <VitalsCard encounterId={encounter.id} onSummary={setVitalsSummary} />}
+          <NoteCard encounter={encounter} onSaved={onChange} vitals={vitalsSummary} />
           <DiagnosesCard key={`dx-${encounter.diagnoses.map((item) => item.code).join()}-${encounter.can.editCodes}`} encounter={encounter} onSaved={onChange} />
           <ProceduresCard
             key={`px-${encounter.diagnoses.map((item) => item.code).join()}-${JSON.stringify(encounter.procedures)}-${encounter.can.editCodes}`}
@@ -164,7 +168,7 @@ function EncounterView({ encounter, onChange }: { encounter: Encounter; onChange
   );
 }
 
-function NoteCard({ encounter, onSaved }: { encounter: Encounter; onSaved: (encounter: Encounter) => void }) {
+function NoteCard({ encounter, onSaved, vitals }: { encounter: Encounter; onSaved: (encounter: Encounter) => void; vitals: string }) {
   const [note, setNote] = useState<Note>(() => noteOf(encounter));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -181,6 +185,7 @@ function NoteCard({ encounter, onSaved }: { encounter: Encounter; onSaved: (enco
     providerName: encounter.provider.fullName,
     visitDate: encounter.serviceAt,
     visitType: encounter.appointment ? VISIT_TYPE_LABEL[encounter.appointment.visitType].toLowerCase() : null,
+    vitals,
   };
 
   /** Replaces [start, end) of a field and puts the cursor after the new text. */

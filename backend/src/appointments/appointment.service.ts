@@ -61,6 +61,7 @@ const appointmentSelect = {
   completedAt: true,
   cancelledAt: true,
   cancellationReason: true,
+  feeSaleId: true,
   createdAt: true,
   updatedAt: true,
   patient: { select: { id: true, firstName: true, lastName: true, dateOfBirth: true, phone: true, userId: true } },
@@ -442,6 +443,18 @@ export class AppointmentService {
     });
 
     const when = this.describe(updated.startsAt, timeZone);
+    let feeRaised = false;
+    // Missed-visit fee: staff marking a no-show, or a late cancellation recorded by staff.
+    if (actor === "staff" && !dto.waiveFee && (dto.status === S.NO_SHOW || dto.status === S.CANCELLED)) {
+      const late = dto.status === S.CANCELLED && existing.startsAt.getTime() - now.getTime() < PATIENT_CANCELLATION_NOTICE_HOURS * 3_600_000;
+      if (dto.status === S.NO_SHOW || late) {
+        try {
+          feeRaised = await this.raiseMissedVisitFee(user, id, dto.status === S.NO_SHOW ? "NO_SHOW" : "LATE_CANCEL", updated, when, ipAddress);
+        } catch (error) {
+          this.logger.warn(`Missed-visit fee for appointment ${id} failed: ${String(error)}`);
+        }
+      }
+    }
     if (dto.status === S.CHECKED_IN && updated.provider.userId) {
       await this.notifications.notifyUser(user.organizationId, updated.provider.userId, {
         type: "PATIENT_CHECKED_IN",
@@ -471,7 +484,61 @@ export class AppointmentService {
         this.logger.warn(`Waitlist check failed for appointment ${id}: ${String(error)}`);
       }
     }
+    if (feeRaised) return this.present(await this.prisma.appointment.findUniqueOrThrow({ where: { id }, select: appointmentSelect }), user);
     return this.present(updated, user);
+  }
+
+  /**
+   * Raises the practice's no-show or late-cancellation fee as a desk sale the patient
+   * owes (paid at the desk or from their wallet; void the sale to waive it). Once per visit.
+   */
+  private async raiseMissedVisitFee(
+    user: AuthenticatedUser,
+    appointmentId: string,
+    kind: "NO_SHOW" | "LATE_CANCEL",
+    appointment: { patient: { firstName: string; lastName: string; userId: string | null }; patientId?: string },
+    when: string,
+    ipAddress?: string,
+  ) {
+    const organization = await this.prisma.organization.findUnique({ where: { id: user.organizationId }, select: { noShowFee: true, lateCancelFee: true } });
+    const fee = kind === "NO_SHOW" ? organization?.noShowFee : organization?.lateCancelFee;
+    if (!fee || new Prisma.Decimal(fee).lte(0)) return false;
+    const amount = new Prisma.Decimal(fee).toDecimalPlaces(2);
+    const label = kind === "NO_SHOW" ? "No-show fee" : "Late cancellation fee";
+    const sale = await this.prisma.$transaction(async (tx) => {
+      const row = await tx.appointment.findFirst({ where: { id: appointmentId, organizationId: user.organizationId }, select: { patientId: true, feeSaleId: true } });
+      if (!row || row.feeSaleId) return null;
+      const sequence = await tx.organization.update({ where: { id: user.organizationId }, data: { saleSequence: { increment: 1 } }, select: { saleSequence: true } });
+      const created = await tx.sale.create({
+        data: {
+          organizationId: user.organizationId,
+          number: `S-${String(sequence.saleSequence).padStart(6, "0")}`,
+          patientId: row.patientId,
+          customerName: `${appointment.patient.firstName} ${appointment.patient.lastName}`,
+          kind: "FEE",
+          subtotal: amount,
+          total: amount,
+          notes: `${label} for the visit ${when}.`,
+          createdById: user.id,
+        },
+      });
+      await tx.saleLine.create({
+        data: { organizationId: user.organizationId, saleId: created.id, kind: "FEE", refId: appointmentId, description: `${label} · ${when}`, quantity: 1, unitPrice: amount, total: amount },
+      });
+      const claimed = await tx.appointment.updateMany({ where: { id: appointmentId, organizationId: user.organizationId, feeSaleId: null }, data: { feeSaleId: created.id } });
+      if (claimed.count !== 1) throw new ConflictException("A fee was just raised for this visit.");
+      await recordAudit(tx, user, "MISSED_VISIT_FEE_RAISED", "Appointment", appointmentId, { details: { kind, saleId: created.id, amount: amount.toFixed(2) }, ipAddress });
+      return created;
+    });
+    if (sale && appointment.patient.userId) {
+      await this.notifications.notifyUser(user.organizationId, appointment.patient.userId, {
+        type: "MISSED_VISIT_FEE",
+        title: `${label} of $${amount.toFixed(2)}`,
+        body: `For your visit ${when}, under the practice's cancellation policy. Contact the practice with any questions.`,
+        link: "/dashboard/patient/wallet",
+      });
+    }
+    return Boolean(sale);
   }
 
   /* ---------- Group classes ---------- */

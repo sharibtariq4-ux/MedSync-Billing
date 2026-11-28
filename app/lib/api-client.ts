@@ -751,6 +751,8 @@ export type Appointment = {
   completedAt: string | null;
   cancelledAt: string | null;
   cancellationReason: string | null;
+  /** Desk sale for a no-show or late-cancellation fee, when one was charged. */
+  feeSaleId?: string | null;
   createdAt: string;
   patient: { id: string; firstName: string; lastName: string; dateOfBirth: string | null; phone?: string | null; hasPortalAccount?: boolean };
   provider: { id: string; fullName: string; specialty: string };
@@ -794,8 +796,8 @@ export const createAppointment = (input: AppointmentInput) =>
   apiRequest<Appointment>("/appointments", { method: "POST", body: JSON.stringify(input) });
 export const updateAppointment = (id: string, input: Partial<AppointmentInput>) =>
   apiRequest<Appointment>(`/appointments/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(input) });
-export const changeAppointmentStatus = (id: string, status: AppointmentStatus, reason?: string) =>
-  apiRequest<Appointment>(`/appointments/${encodeURIComponent(id)}/status`, { method: "POST", body: JSON.stringify({ status, reason }) });
+export const changeAppointmentStatus = (id: string, status: AppointmentStatus, reason?: string, waiveFee?: boolean) =>
+  apiRequest<Appointment>(`/appointments/${encodeURIComponent(id)}/status`, { method: "POST", body: JSON.stringify({ status, reason, waiveFee }) });
 
 /* ---------- Encounters, coding & follow-ups ---------- */
 

@@ -17,6 +17,8 @@ export type StaffSchedulingSettings = {
   addOns: AddOn[];
   onlineBookingDays: number;
   idleTimeoutMinutes: number;
+  /** Missed-visit fees (null = off) and the late-cancellation window. */
+  missedVisitFees: { noShow: string | null; lateCancel: string | null; lateCancelHours: number };
   canManage: boolean;
 };
 export type PatientSchedulingSettings = {
@@ -27,8 +29,26 @@ export type PatientSchedulingSettings = {
 
 export const getSchedulingSettings = <T extends StaffSchedulingSettings | PatientSchedulingSettings = StaffSchedulingSettings>() =>
   apiRequest<T>("/scheduling-settings");
-export const updateSchedulingSettings = (input: { rules?: Partial<Record<VisitType, Partial<VisitTypeRule>>>; addOns?: Array<Partial<AddOn>>; onlineBookingDays?: number; idleTimeoutMinutes?: number }) =>
-  apiRequest<StaffSchedulingSettings>("/scheduling-settings", { method: "PATCH", body: JSON.stringify(input) });
+export const updateSchedulingSettings = (input: {
+  rules?: Partial<Record<VisitType, Partial<VisitTypeRule>>>;
+  addOns?: Array<Partial<AddOn>>;
+  onlineBookingDays?: number;
+  idleTimeoutMinutes?: number;
+  noShowFee?: number | null;
+  lateCancelFee?: number | null;
+}) => apiRequest<StaffSchedulingSettings>("/scheduling-settings", { method: "PATCH", body: JSON.stringify(input) });
+
+let feePolicy: Promise<StaffSchedulingSettings["missedVisitFees"] | null> | null = null;
+/** The practice's missed-visit fees, fetched once per page load (staff only). */
+export function getMissedVisitFees() {
+  feePolicy ??= getSchedulingSettings()
+    .then((settings) => settings.missedVisitFees ?? null)
+    .catch(() => {
+      feePolicy = null;
+      return null;
+    });
+  return feePolicy;
+}
 
 export type Attendance = {
   completed: number;

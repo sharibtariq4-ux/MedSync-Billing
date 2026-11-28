@@ -312,6 +312,8 @@ const STAFF: WorkspaceRole[] = ["admin", "billing", "doctor", "receptionist"];
 const ROUTE_RULES: Array<{ match: (pathname: string) => boolean; allow: WorkspaceRole[] }> = [
   { match: (p) => under(p, "/dashboard/patients/import"), allow: ["admin", "receptionist"] },
   { match: (p) => /^\/dashboard\/patients\/[^/]+\/photos(\/|$)/.test(p), allow: ["doctor"] },
+  { match: (p) => /^\/dashboard\/patients\/[^/]+\/letters(\/|$)/.test(p), allow: ["doctor"] },
+  { match: (p) => under(p, "/dashboard/letters"), allow: ["doctor"] },
   { match: (p) => p.startsWith("/dashboard/patients/"), allow: [...STAFF, "patient"] },
   { match: (p) => p === "/dashboard/patients", allow: STAFF },
   { match: (p) => under(p, "/dashboard/admin"), allow: ["admin"] },

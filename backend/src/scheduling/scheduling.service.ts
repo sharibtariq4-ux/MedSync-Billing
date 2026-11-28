@@ -1,3 +1,4 @@
+import { PATIENT_CANCELLATION_NOTICE_HOURS } from "../appointments/appointment.service";
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException, UnauthorizedException } from "@nestjs/common";
 import { AppointmentStatus, Prisma, UserRole } from "@prisma/client";
 import { AuthenticatedUser } from "../auth/auth.types";
@@ -34,7 +35,7 @@ export class SchedulingService {
   async settings(user: AuthenticatedUser) {
     const organization = await this.prisma.organization.findUniqueOrThrow({
       where: { id: user.organizationId },
-      select: { visitTypeSettings: true, appointmentAddOns: true, onlineBookingDays: true, idleTimeoutMinutes: true },
+      select: { visitTypeSettings: true, appointmentAddOns: true, onlineBookingDays: true, idleTimeoutMinutes: true, noShowFee: true, lateCancelFee: true },
     });
     const rules = parseVisitTypeSettings(organization.visitTypeSettings);
     const addOns = parseAddOns(organization.appointmentAddOns);
@@ -46,11 +47,22 @@ export class SchedulingService {
         onlineBookingDays: organization.onlineBookingDays,
       };
     }
-    return { rules, addOns, onlineBookingDays: organization.onlineBookingDays, idleTimeoutMinutes: organization.idleTimeoutMinutes, canManage: user.permissions.includes(Permission.OrganizationManage) };
+    return {
+      rules,
+      addOns,
+      onlineBookingDays: organization.onlineBookingDays,
+      idleTimeoutMinutes: organization.idleTimeoutMinutes,
+      missedVisitFees: {
+        noShow: organization.noShowFee && Number(organization.noShowFee) > 0 ? Number(organization.noShowFee).toFixed(2) : null,
+        lateCancel: organization.lateCancelFee && Number(organization.lateCancelFee) > 0 ? Number(organization.lateCancelFee).toFixed(2) : null,
+        lateCancelHours: PATIENT_CANCELLATION_NOTICE_HOURS,
+      },
+      canManage: user.permissions.includes(Permission.OrganizationManage),
+    };
   }
 
   async updateSettings(
-    input: { rules?: Record<string, unknown>; addOns?: unknown[]; onlineBookingDays?: number; idleTimeoutMinutes?: number },
+    input: { rules?: Record<string, unknown>; addOns?: unknown[]; onlineBookingDays?: number; idleTimeoutMinutes?: number; noShowFee?: number | null; lateCancelFee?: number | null },
     user: AuthenticatedUser,
     ipAddress?: string,
   ) {
@@ -60,6 +72,12 @@ export class SchedulingService {
     if (input.addOns !== undefined) data.appointmentAddOns = parseAddOns(input.addOns, true) as unknown as Prisma.InputJsonValue;
     if (input.onlineBookingDays !== undefined) data.onlineBookingDays = input.onlineBookingDays;
     if (input.idleTimeoutMinutes !== undefined) data.idleTimeoutMinutes = input.idleTimeoutMinutes;
+    for (const key of ["noShowFee", "lateCancelFee"] as const) {
+      const value = input[key];
+      if (value === undefined) continue;
+      if (value !== null && (!Number.isFinite(value) || value < 0 || value > 1000)) throw new BadRequestException("Missed-visit fees must be between $0 and $1,000.");
+      data[key] = value ? new Prisma.Decimal(value).toDecimalPlaces(2) : null;
+    }
     await this.prisma.$transaction(async (tx) => {
       await tx.organization.update({ where: { id: user.organizationId }, data });
       await recordAudit(tx, user, "SCHEDULING_SETTINGS_UPDATED", "Organization", user.organizationId, { details: { fields: Object.keys(data) }, ipAddress });

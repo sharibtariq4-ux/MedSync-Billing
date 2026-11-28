@@ -13,7 +13,7 @@ export default function SaleReceipt({ sale }: { sale: Sale }) {
         {sale.practice.streetAddress && <p className="text-sm">{sale.practice.streetAddress}</p>}
         {place && <p className="text-sm">{place}</p>}
         {sale.practice.phone && <p className="text-sm">{sale.practice.phone}</p>}
-        <p className="mt-3 text-sm font-semibold uppercase tracking-wide">{sale.kind === "DUES" ? "Membership invoice" : "Receipt"} {sale.number}</p>
+        <p className="mt-3 text-sm font-semibold uppercase tracking-wide">{sale.kind === "DUES" ? "Membership invoice" : sale.kind === "FEE" ? "Invoice" : "Receipt"} {sale.number}</p>
         <p className="text-xs text-slate-500">{formatDateTime(sale.soldAt)} · {sale.customerName}</p>
         {sale.status === "VOID" && <p className="mt-2 text-sm font-bold text-red-700">VOIDED{sale.voidReason ? `: ${sale.voidReason}` : ""}</p>}
       </header>

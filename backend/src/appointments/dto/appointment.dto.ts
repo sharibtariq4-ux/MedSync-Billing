@@ -63,6 +63,8 @@ export class ChangeStatusDto {
   @IsIn(Object.values(AppointmentStatus)) status!: AppointmentStatus;
   /** Required when cancelling. */
   @IsOptional() @IsString() @MaxLength(300) reason?: string;
+  /** Staff: don't raise the practice's no-show or late-cancellation fee this time. */
+  @IsOptional() @IsBoolean() waiveFee?: boolean;
 }
 
 export class ListAppointmentsDto {

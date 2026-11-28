@@ -102,7 +102,7 @@ export default function MyAccountPage() {
               <ul className="divide-y divide-line text-sm">
                 {wallet.sales.map((sale) => (
                   <li key={sale.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                    <Link href={`/dashboard/patient/sales/${sale.id}`} className="text-brand-blue hover:underline">{formatDate(sale.soldAt)} · {sale.kind === "DUES" ? "Membership dues" : `Receipt ${sale.number}`}</Link>
+                    <Link href={`/dashboard/patient/sales/${sale.id}`} className="text-brand-blue hover:underline">{formatDate(sale.soldAt)} · {sale.kind === "DUES" ? "Membership dues" : sale.kind === "FEE" ? "Missed-visit fee" : `Receipt ${sale.number}`}</Link>
                     <span className="text-ink">{sale.status === "VOID" ? "Voided" : Number(sale.owed) > 0 ? `${formatMoney(sale.owed)} due` : formatMoney(sale.total)}</span>
                   </li>
                 ))}

@@ -107,7 +107,7 @@ function SalesList({ today, reload }: { today: string; reload: number }) {
                   <td className="py-2 pr-3"><Link href={`/dashboard/sales/${row.id}`} className="font-mono font-semibold text-brand-blue hover:underline">{row.number}</Link></td>
                   <td className="px-3 py-2 text-ink-muted">{formatDateTime(row.soldAt)}</td>
                   <td className="px-3 py-2 text-ink">{row.patientId ? <Link href={`/dashboard/patients/${row.patientId}/wallet`} className="hover:underline">{row.customerName}</Link> : row.customerName}</td>
-                  <td className="max-w-xs truncate px-3 py-2 text-ink-muted" title={row.items}>{row.kind === "DUES" ? `Dues · ${row.items}` : row.items}</td>
+                  <td className="max-w-xs truncate px-3 py-2 text-ink-muted" title={row.items}>{row.kind === "DUES" ? `Dues · ${row.items}` : row.kind === "FEE" ? `Fee · ${row.items}` : row.items}</td>
                   <td className="px-3 py-2 text-right text-ink">{formatMoney(row.total)}{Number(row.owed) > 0 && <span className="block text-xs text-amber-700 dark:text-amber-300">{formatMoney(row.owed)} due</span>}</td>
                   <td className="py-2 pl-3"><StatusBadge tone={SALE_STATUS[row.status].tone}>{SALE_STATUS[row.status].label}</StatusBadge></td>
                 </tr>

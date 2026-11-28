@@ -15,7 +15,7 @@ import { formatDateTimeIn, formatTime } from "../../lib/zoned-time";
 import { getVideoLink } from "../../lib/practice-client";
 import { Video } from "lucide-react";
 import PackagePanel from "./PackagePanel";
-import { getAttendance, type Attendance } from "../../lib/scheduling-client";
+import { getAttendance, getMissedVisitFees, type Attendance } from "../../lib/scheduling-client";
 
 const DESTRUCTIVE: AppointmentStatus[] = ["CANCELLED", "NO_SHOW"];
 
@@ -36,15 +36,32 @@ export function StatusActions({
   const [pending, setPending] = useState<AppointmentStatus | null>(null);
   const [error, setError] = useState("");
   const [cancelling, setCancelling] = useState(false);
+  const [noShowing, setNoShowing] = useState(false);
+  const { user } = useAuth();
+  const chargesFees = user.role !== "DOCTOR" && user.role !== "PATIENT";
+  const [fees, setFees] = useState<{ noShow: string | null; lateCancel: string | null; lateCancelHours: number } | null>(null);
+  useEffect(() => {
+    if (!chargesFees) return;
+    let cancelled = false;
+    getMissedVisitFees().then((value) => !cancelled && setFees(value));
+    return () => {
+      cancelled = true;
+    };
+  }, [chargesFees]);
+  const lateWindow = (fees?.lateCancelHours ?? 24) * 3_600_000;
+  // Worked out when Cancel is pressed (the window depends on the current time).
+  const [lateFee, setLateFee] = useState<string | null>(null);
+  const noShowFee = chargesFees && fees?.noShow ? fees.noShow : null;
   const primary = appointment.allowedTransitions.filter((status) => !DESTRUCTIVE.includes(status));
   const destructive = appointment.allowedTransitions.filter((status) => DESTRUCTIVE.includes(status));
 
-  async function change(status: AppointmentStatus, reason?: string) {
+  async function change(status: AppointmentStatus, reason?: string, waiveFee?: boolean) {
     setPending(status);
     setError("");
     try {
-      onChanged(await changeAppointmentStatus(appointment.id, status, reason));
+      onChanged(await changeAppointmentStatus(appointment.id, status, reason, waiveFee));
       setCancelling(false);
+      setNoShowing(false);
     } catch (changeError) {
       setError(changeError instanceof Error ? changeError.message : "The appointment could not be updated.");
     } finally {
@@ -68,12 +85,15 @@ export function StatusActions({
           <Button size={size} variant="secondary" disabled={pending !== null} onClick={onReschedule}>Reschedule</Button>
         )}
         {!compact && destructive.filter((status) => status !== "CANCELLED").map((status) => (
-          <Button key={status} size={size} variant="ghost" loading={pending === status} disabled={pending !== null} onClick={() => void change(status)}>
+          <Button key={status} size={size} variant="ghost" loading={pending === status} disabled={pending !== null} onClick={() => (status === "NO_SHOW" && noShowFee ? setNoShowing(true) : void change(status))}>
             {TRANSITION_ACTION[status]}
           </Button>
         ))}
         {destructive.includes("CANCELLED") && (
-          <Button size={size} variant="ghost" className="text-red-600" disabled={pending !== null} onClick={() => setCancelling(true)}>Cancel</Button>
+          <Button size={size} variant="ghost" className="text-red-600" disabled={pending !== null} onClick={() => {
+            setLateFee(chargesFees && fees?.lateCancel && new Date(appointment.startsAt).getTime() - Date.now() < lateWindow ? fees.lateCancel : null);
+            setCancelling(true);
+          }}>Cancel</Button>
         )}
       </div>
       {error && <p role="alert" className="text-sm font-medium text-red-600">{error}</p>}
@@ -82,9 +102,42 @@ export function StatusActions({
         appointment={appointment}
         loading={pending === "CANCELLED"}
         onClose={() => setCancelling(false)}
-        onConfirm={(reason) => void change("CANCELLED", reason)}
+        lateFee={lateFee}
+        onConfirm={(reason, waiveFee) => void change("CANCELLED", reason, waiveFee)}
       />
+      {noShowFee && (
+        <NoShowDialog
+          open={noShowing}
+          fee={noShowFee}
+          loading={pending === "NO_SHOW"}
+          onClose={() => setNoShowing(false)}
+          onConfirm={(waiveFee) => void change("NO_SHOW", undefined, waiveFee)}
+        />
+      )}
     </div>
+  );
+}
+
+function NoShowDialog({ open, fee, loading, onClose, onConfirm }: { open: boolean; fee: string; loading: boolean; onClose: () => void; onConfirm: (waiveFee: boolean) => void }) {
+  const [charge, setCharge] = useState(true);
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      size="sm"
+      title="Mark as no-show?"
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose} disabled={loading}>Back</Button>
+          <Button variant="danger" loading={loading} onClick={() => onConfirm(!charge)}>Mark no-show</Button>
+        </>
+      }
+    >
+      <label className="flex items-start gap-2 text-sm text-ink">
+        <input type="checkbox" className="mt-1" checked={charge} onChange={(event) => setCharge(event.target.checked)} />
+        <span>Charge the ${fee} no-show fee to the patient&apos;s account. Untick if there was a good reason (an emergency, bad weather).</span>
+      </label>
+    </Dialog>
   );
 }
 
@@ -92,16 +145,19 @@ function CancelDialog({
   open,
   appointment,
   loading,
+  lateFee,
   onClose,
   onConfirm,
 }: {
   open: boolean;
   appointment: Appointment;
   loading: boolean;
+  lateFee: string | null;
   onClose: () => void;
-  onConfirm: (reason: string) => void;
+  onConfirm: (reason: string, waiveFee: boolean) => void;
 }) {
   const [reason, setReason] = useState("");
+  const [charge, setCharge] = useState(true);
   const [error, setError] = useState("");
   return (
     <Dialog
@@ -118,7 +174,7 @@ function CancelDialog({
             loading={loading}
             onClick={() => {
               if (!reason.trim()) return setError("Add a short reason.");
-              onConfirm(reason.trim());
+              onConfirm(reason.trim(), !lateFee || !charge);
             }}
           >
             Cancel appointment
@@ -129,6 +185,12 @@ function CancelDialog({
       <label htmlFor="cancel-reason" className="mb-1.5 block text-sm font-semibold text-ink">Reason</label>
       <textarea id="cancel-reason" data-autofocus rows={3} maxLength={300} className={fieldControlClass} value={reason} onChange={(event) => setReason(event.target.value)} placeholder="e.g. Patient requested a different day" />
       {error && <p role="alert" className="mt-2 text-sm font-medium text-red-600">{error}</p>}
+      {lateFee && (
+        <label className="mt-3 flex items-start gap-2 text-sm text-ink">
+          <input type="checkbox" className="mt-1" checked={charge} onChange={(event) => setCharge(event.target.checked)} />
+          <span>This is a late cancellation by the patient: charge the ${lateFee} fee. Untick if the practice is cancelling.</span>
+        </label>
+      )}
       <p className="mt-3 text-xs text-ink-muted">The patient and provider are notified in MedSync. The time becomes available to book again.</p>
     </Dialog>
   );
@@ -175,6 +237,12 @@ export function AppointmentDetailsDialog({
         {appointment.patient.phone !== undefined && <Detail term="Patient phone">{appointment.patient.phone ?? "Not on file"}</Detail>}
         <Detail term="Reason">{appointment.reason ?? "—"}</Detail>
         {appointment.cancellationReason && <Detail term="Cancellation reason">{appointment.cancellationReason}</Detail>}
+        {appointment.feeSaleId && (
+          <Detail term="Missed-visit fee">
+            Charged to the patient&apos;s account ·{" "}
+            <Link href={`/dashboard/patients/${appointment.patient.id}/wallet`} className="font-semibold text-brand-blue hover:text-teal">view or waive</Link>
+          </Detail>
+        )}
         {appointment.addOns && appointment.addOns.length > 0 && (
           <Detail term="Add-ons">{appointment.addOns.map((addOn) => `${addOn.name}${addOn.minutes ? ` (+${addOn.minutes} min)` : ""}`).join(", ")}</Detail>
         )}

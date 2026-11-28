@@ -23,6 +23,8 @@ export default function SchedulingRulesPage() {
   const [addOns, setAddOns] = useState<Array<Partial<AddOn> & { key: string }>>([]);
   const [days, setDays] = useState("60");
   const [idle, setIdle] = useState("15");
+  const [noShowFee, setNoShowFee] = useState("");
+  const [lateCancelFee, setLateCancelFee] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
@@ -37,6 +39,8 @@ export default function SchedulingRulesPage() {
         setAddOns(result.addOns.map((addOn) => ({ ...addOn, key: addOn.id })));
         setDays(String(result.onlineBookingDays));
         setIdle(String(result.idleTimeoutMinutes));
+        setNoShowFee(result.missedVisitFees.noShow ?? "");
+        setLateCancelFee(result.missedVisitFees.lateCancel ?? "");
       })
       .catch((loadError: unknown) => !cancelled && setError(loadError instanceof Error ? loadError.message : "Settings could not be loaded."));
     return () => {
@@ -59,6 +63,8 @@ export default function SchedulingRulesPage() {
         addOns: addOns.filter((addOn) => addOn.name?.trim()).map((addOn) => ({ id: addOn.id, name: addOn.name?.trim(), minutes: Number(addOn.minutes) || 0, price: addOn.price ? String(addOn.price) : null })),
         onlineBookingDays: Number(days),
         idleTimeoutMinutes: Number(idle),
+        noShowFee: noShowFee.trim() ? Number(noShowFee) : null,
+        lateCancelFee: lateCancelFee.trim() ? Number(lateCancelFee) : null,
       });
       setSettings(result);
       setRules(result.rules);
@@ -119,6 +125,17 @@ export default function SchedulingRulesPage() {
                 </tbody>
               </table>
             </div>
+          </Card>
+
+          <Card
+            title="Missed-visit fees"
+            description={`Charged when staff mark a no-show, or cancel a visit less than ${settings.missedVisitFees.lateCancelHours} hours before it starts. The fee is added to the patient's account as an unpaid sale; staff can untick it when recording the visit, or void the sale later to waive it. Leave blank for no fee.`}
+          >
+            <div className="grid max-w-lg gap-4 sm:grid-cols-2">
+              <TextField label="No-show fee ($)" type="number" min={0} max={1000} step={0.01} value={noShowFee} placeholder="No fee" onChange={(event) => { setSaved(false); setNoShowFee(event.target.value); }} />
+              <TextField label="Late cancellation fee ($)" type="number" min={0} max={1000} step={0.01} value={lateCancelFee} placeholder="No fee" onChange={(event) => { setSaved(false); setLateCancelFee(event.target.value); }} />
+            </div>
+            <p className="mt-2 text-xs text-ink-muted">Tell patients about this policy, for example on your intake or consent forms.</p>
           </Card>
 
           <Card

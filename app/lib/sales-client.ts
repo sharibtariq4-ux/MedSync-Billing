@@ -72,7 +72,7 @@ export type SaleInput = {
 export type Sale = {
   id: string;
   number: string;
-  kind: "SALE" | "DUES";
+  kind: "SALE" | "DUES" | "FEE";
   status: "OPEN" | "PAID" | "VOID";
   soldAt: string;
   patientId: string | null;
@@ -204,6 +204,7 @@ export const SALE_LINE_LABEL: Record<string, string> = {
   PACKAGE: "Package",
   MEMBERSHIP: "Membership",
   DUES: "Membership dues",
+  FEE: "Missed-visit fee",
   GIFT_CARD: "Gift card",
   CUSTOM: "Other",
 };
