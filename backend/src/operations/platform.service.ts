@@ -1,8 +1,10 @@
-import { Injectable } from "@nestjs/common";
+import { BadRequestException, Injectable } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { AuthenticatedUser } from "../auth/auth.types";
 import { recordAudit } from "../common/audit";
 import { MailService } from "../mail/mail.service";
+import { StripeService } from "../payments-online/stripe.service";
+import { SmsService } from "../sms/sms.service";
 import { PrismaService } from "../prisma/prisma.service";
 
 export type IntegrationState = "CONNECTED" | "CONFIGURED" | "NOT_CONFIGURED" | "ERROR";
@@ -31,6 +33,8 @@ export class PlatformService {
     private readonly prisma: PrismaService,
     private readonly config: ConfigService,
     private readonly mail: MailService,
+    private readonly stripe: StripeService,
+    private readonly sms: SmsService,
   ) {}
 
   async integrations(user: AuthenticatedUser): Promise<Integration[]> {
@@ -98,11 +102,37 @@ export class PlatformService {
         "Usually provided by the clearinghouse",
         "Payer enrollment where required",
       ]),
-      vendor("payments", "Payment processor", "Online patient payments and card-on-file.", [
-        "A merchant account with a healthcare-capable processor (e.g. Stripe)",
-        "PCI DSS scope review",
-      ]),
-      vendor("sms", "Text messaging", "Appointment reminders by SMS.", ["An SMS provider (e.g. Twilio) with a registered sender", "Patient consent to text messages"]),
+      {
+        key: "payments",
+        name: "Online card payments (Stripe)",
+        purpose: "Patients pay their balance by card in the portal (Stripe Checkout); payments are recorded and applied automatically.",
+        state: this.stripe.isConfigured() ? "CONFIGURED" : "NOT_CONFIGURED",
+        environment: this.stripe.mode() === "live" ? "PRODUCTION" : this.stripe.isConfigured() ? "TEST" : null,
+        detail: this.stripe.isConfigured()
+          ? `Keys are set (${this.stripe.mode()} mode). Payments are recorded when Stripe calls the webhook.`
+          : "Not configured, so patients pay at the desk.",
+        requirements: [
+          "STRIPE_SECRET_KEY and STRIPE_WEBHOOK_SECRET in the server environment",
+          "A webhook in Stripe to https://<your site>/api/v1/webhooks/stripe for checkout.session.completed and checkout.session.async_payment_succeeded",
+          "A Stripe account approved for healthcare payments",
+        ],
+      },
+      {
+        key: "sms",
+        name: "Text messaging (Twilio)",
+        purpose: "Appointment reminders by text for patients who agreed to texts; STOP and START replies are honored.",
+        state: this.sms.isConfigured() ? "CONFIGURED" : "NOT_CONFIGURED",
+        environment: this.sms.isConfigured() ? env : null,
+        detail: this.sms.isConfigured()
+          ? `Sender is set.${this.config.get<string>("TWILIO_WEBHOOK_URL") ? "" : " Set TWILIO_WEBHOOK_URL so STOP replies update patient records."} Send a test text to confirm.`
+          : "Not configured, so reminders go by email and in-app only.",
+        requirements: [
+          "TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN and TWILIO_MESSAGING_SERVICE_SID (or TWILIO_FROM_NUMBER)",
+          "A2P 10DLC brand and campaign registration (or a verified toll-free number)",
+          "TWILIO_WEBHOOK_URL = https://<your site>/api/v1/webhooks/twilio/sms, also set as the number's incoming-message webhook",
+          "A Business Associate Agreement with Twilio, and each patient's consent to texts",
+        ],
+      },
     ];
   }
 
@@ -116,6 +146,15 @@ export class PlatformService {
     });
     await recordAudit(this.prisma, user, "INTEGRATION_TEST_EMAIL_SENT", "Integration", "email", { ipAddress });
     return { sentTo: recipient!.email };
+  }
+
+  /** Sends a test text to a number the administrator enters (no patient data). */
+  async sendTestSms(user: AuthenticatedUser, phone: string, ipAddress?: string) {
+    const number = SmsService.toE164(phone);
+    if (!number) throw new BadRequestException("Enter a mobile number, for example (217) 555-0142.");
+    await this.sms.send(number, "This is a test text from MedSync. Text messaging is working.");
+    await recordAudit(this.prisma, user, "INTEGRATION_TEST_SMS_SENT", "Integration", "sms", { ipAddress });
+    return { sentTo: `***-***-${number.slice(-4)}` };
   }
 
   async systemStatus(user: AuthenticatedUser) {

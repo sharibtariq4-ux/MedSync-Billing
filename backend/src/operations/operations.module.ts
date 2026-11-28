@@ -11,6 +11,11 @@ import { DataService } from "./data.service";
 import { EXPORT_DATASETS, ExportDataset, RecordEligibilityDto } from "./dto/operations.dto";
 import { EligibilityService } from "./eligibility.service";
 import { PlatformService } from "./platform.service";
+import { IsString, MaxLength } from "class-validator";
+
+class TestSmsDto {
+  @IsString() @MaxLength(30) phone!: string;
+}
 
 @Controller("eligibility")
 @UseGuards(AccessTokenGuard, PermissionsGuard)
@@ -54,6 +59,13 @@ export class PlatformController {
   @RequirePermissions(Permission.IntegrationsManage)
   testEmail(@CurrentUser() user: AuthenticatedUser, @Req() request: Request) {
     return this.platform.sendTestEmail(user, request.ip);
+  }
+
+  @Post("integrations/sms/test")
+  @HttpCode(200)
+  @RequirePermissions(Permission.IntegrationsManage)
+  testSms(@Body() body: TestSmsDto, @CurrentUser() user: AuthenticatedUser, @Req() request: Request) {
+    return this.platform.sendTestSms(user, body.phone, request.ip);
   }
 
   @Get("system/status")

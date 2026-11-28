@@ -17,6 +17,7 @@ import { AuthModule } from "./auth/auth.module";
 import { BillingModule } from "./billing/billing.module";
 import { ContactModule } from "./contact/contact.module";
 import { MailModule } from "./mail/mail.module";
+import { IntegrationsModule } from "./integrations/integrations.module";
 import { MessageModule } from "./messages/message.module";
 import { OperationsModule } from "./operations/operations.module";
 import { DashboardModule } from "./dashboard/dashboard.module";
@@ -41,6 +42,7 @@ import { UserModule } from "./users/user.module";
     PrismaModule,
     NotificationCoreModule,
     MailModule,
+    IntegrationsModule,
     AuthModule,
     ContactModule,
     InvitationModule,

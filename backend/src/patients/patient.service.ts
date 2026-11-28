@@ -30,6 +30,9 @@ export class PatientService {
         postalCode: true,
         referralSource: true,
         referralDetail: true,
+        smsOptIn: true,
+        smsConsentAt: true,
+        smsOptedOutAt: true,
         userId: true,
         ...(this.canViewClinical(user.role)
           ? {
@@ -86,6 +89,9 @@ export class PatientService {
         postalCode: true,
         referralSource: true,
         referralDetail: true,
+        smsOptIn: true,
+        smsConsentAt: true,
+        smsOptedOutAt: true,
         userId: true,
         ...(this.canViewClinical(user.role)
           ? {
@@ -155,6 +161,7 @@ export class PatientService {
           emergencyContactPhone: dto.emergencyContactPhone?.trim(),
           ...(user.role !== UserRole.PATIENT && dto.referralSource !== undefined && { referralSource: dto.referralSource.trim() || null }),
           ...(user.role !== UserRole.PATIENT && dto.referralDetail !== undefined && { referralDetail: dto.referralDetail.trim() || null }),
+          ...(dto.smsOptIn ? { smsOptIn: true, smsConsentAt: new Date() } : {}),
         },
         select: { id: true },
       });
@@ -238,6 +245,11 @@ export class PatientService {
           emergencyContactPhone: dto.emergencyContactPhone?.trim(),
           ...(user.role !== UserRole.PATIENT && dto.referralSource !== undefined && { referralSource: dto.referralSource.trim() || null }),
           ...(user.role !== UserRole.PATIENT && dto.referralDetail !== undefined && { referralDetail: dto.referralDetail.trim() || null }),
+          ...(dto.smsOptIn !== undefined && dto.smsOptIn !== existing.smsOptIn
+            ? dto.smsOptIn
+              ? { smsOptIn: true, smsConsentAt: new Date(), smsOptedOutAt: null }
+              : { smsOptIn: false, smsOptedOutAt: new Date() }
+            : {}),
         },
       });
       if (updated.count !== 1) throw new NotFoundException("Patient record was not found.");

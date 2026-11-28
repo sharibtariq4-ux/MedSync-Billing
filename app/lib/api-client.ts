@@ -85,6 +85,9 @@ export type ApiPatientRecord = {
   /** How the patient heard about the practice (staff only). */
   referralSource?: string | null;
   referralDetail?: string | null;
+  smsOptIn?: boolean;
+  smsConsentAt?: string | null;
+  smsOptedOutAt?: string | null;
   policies: Array<{
     payerName: string;
     memberId: string | null;
@@ -126,6 +129,8 @@ export type PatientPayload = {
   /** "" clears it. */
   referralSource?: string;
   referralDetail?: string;
+  /** Consent to appointment texts. */
+  smsOptIn?: boolean;
   medicalHistory?: string;
   allergies?: string;
   medications?: string;
@@ -1664,6 +1669,9 @@ export type MyVisit = {
   followUps: Array<{ dueDate: string; reason: string; status: FollowUpStatus }>;
 };
 export const getMyBilling = () => apiRequest<MyBilling>("/portal/billing");
+/** Starts a card payment on the processor's hosted page; send the browser to the returned url. */
+export const startOnlinePayment = (amount?: number) =>
+  apiRequest<{ url: string; amount: MoneyString }>("/portal/payments/checkout", { method: "POST", body: JSON.stringify(amount === undefined ? {} : { amount }) });
 export const getMyStatement = (id: string) => apiRequest<StatementDocument>("/portal/statements/" + encodeURIComponent(id));
 export const getMyVisits = () => apiRequest<MyVisit[]>("/portal/visits");
 
@@ -1782,6 +1790,7 @@ export type DuplicateGroup = {
 export type ExportDataset = "patients" | "appointments" | "claims" | "payments" | "audit";
 export const listIntegrations = () => apiRequest<IntegrationStatus[]>("/integrations");
 export const sendTestEmail = () => apiRequest<{ sentTo: string }>("/integrations/email/test", { method: "POST" });
+export const sendTestSms = (phone: string) => apiRequest<{ sentTo: string }>("/integrations/sms/test", { method: "POST", body: JSON.stringify({ phone }) });
 export const getSystemStatus = () => apiRequest<SystemStatus>("/system/status");
 export const listDuplicatePatients = () => apiRequest<DuplicateGroup[]>("/data/duplicates");
 export const downloadExport = (dataset: ExportDataset) => apiDownload("/data/export/" + dataset);

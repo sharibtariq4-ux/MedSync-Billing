@@ -43,6 +43,7 @@ type Patient = {
   emergencyContactPhone: string;
   referralSource: string;
   referralDetail: string;
+  smsOptIn: boolean;
 };
 
 function fromApiPatient(patient: ApiPatientRecord): Patient {
@@ -76,6 +77,7 @@ function fromApiPatient(patient: ApiPatientRecord): Patient {
     emergencyContactPhone: patient.emergencyContactPhone ?? "",
     referralSource: patient.referralSource ?? "",
     referralDetail: patient.referralDetail ?? "",
+    smsOptIn: patient.smsOptIn ?? false,
   };
 }
 
@@ -105,6 +107,7 @@ function toApiPatient(patient: Omit<Patient, "id" | "createdAt">): PatientPayloa
     emergencyContactPhone: optional(patient.emergencyContactPhone),
     referralSource: patient.referralSource.trim(),
     referralDetail: patient.referralDetail.trim(),
+    smsOptIn: patient.smsOptIn,
     medicalHistory: optional(patient.medicalHistory),
     allergies: optional(patient.allergies),
     medications: optional(patient.medications),
@@ -138,6 +141,7 @@ const emptyPatient: Omit<Patient, "id" | "createdAt"> = {
   emergencyContactPhone: "",
   referralSource: "",
   referralDetail: "",
+  smsOptIn: false,
 };
 
 const fieldClass =
@@ -249,6 +253,7 @@ export default function PatientsPage() {
   emergencyContactPhone: patient.emergencyContactPhone,
   referralSource: patient.referralSource,
   referralDetail: patient.referralDetail,
+  smsOptIn: patient.smsOptIn,
 };
 
     setForm(patientFields);
@@ -641,6 +646,17 @@ export default function PatientsPage() {
                   <input type="tel" maxLength={30} className={fieldClass} value={form.emergencyContactPhone}
                     onChange={(e) => setForm({ ...form, emergencyContactPhone: e.target.value })} />
                 </Field>
+              </FormSection>
+
+              <FormSection title="Text messages">
+                <label className="flex items-start gap-3 text-sm text-ink sm:col-span-2">
+                  <input type="checkbox" className="mt-1 size-4" checked={form.smsOptIn}
+                    onChange={(e) => setForm({ ...form, smsOptIn: e.target.checked })} />
+                  <span>
+                    The patient agreed to appointment reminders by text at the phone number above.
+                    <span className="block text-xs text-ink-muted">Only tick this when the patient said yes (verbally or on an intake form). They can reply STOP at any time. Message and data rates may apply.</span>
+                  </span>
+                </label>
               </FormSection>
 
               <FormSection title="How they heard about us">

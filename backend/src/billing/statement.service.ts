@@ -5,6 +5,7 @@ import { recordAudit } from "../common/audit";
 import { displayCode } from "../encounters/code-format";
 import { NotificationService } from "../notifications/notification.service";
 import { PrismaService } from "../prisma/prisma.service";
+import { OnlinePaymentService } from "../payments-online/online-payment.service";
 import { addDays, amount, money, sum, ZERO } from "./billing-rules";
 import { claimFinancials } from "./claim-scrubber";
 import { CreateRefundDto } from "./dto/billing.dto";
@@ -51,6 +52,7 @@ export class StatementService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly notifications: NotificationService,
+    private readonly onlinePayments: OnlinePaymentService,
   ) {}
 
   /* ---------- Staff: balances, statements, refunds ---------- */
@@ -368,7 +370,7 @@ export class StatementService {
 
     return {
       balance: amount(balance),
-      onlinePayment: { available: false, reason: "Online payment isn't available yet. Pay at the front desk or call the practice." },
+      onlinePayment: await this.onlinePayments.availability(user.organizationId, patient.id),
       practice: await this.practice(user.organizationId),
       visits,
       statements: statements.map((statement) => this.presentStatement(statement, patient)),

@@ -40,6 +40,7 @@ type Patient = {
   emergencyContactPhone: string;
   referralSource: string;
   referralDetail: string;
+  textReminders: string;
   createdAt: string;
 };
 
@@ -76,6 +77,11 @@ function fromApiPatient(record: ApiPatientRecord): Patient {
     emergencyContactPhone: record.emergencyContactPhone ?? "",
     referralSource: record.referralSource ?? "",
     referralDetail: record.referralDetail ?? "",
+    textReminders: record.smsOptIn
+      ? `Yes${record.smsConsentAt ? `, agreed ${record.smsConsentAt.slice(0, 10)}` : ""}`
+      : record.smsOptedOutAt
+        ? `No (opted out ${record.smsOptedOutAt.slice(0, 10)})`
+        : "No consent recorded",
   };
 }
 
@@ -239,6 +245,7 @@ function PatientDetailsContent() {
             <Info label="City" value={patient.city} />
             <Info label="State" value={patient.state} />
             <Info label="ZIP code" value={patient.zipCode} />
+            <Info label="Text reminders" value={patient.textReminders} />
             {!isPatient && (
               <Info
                 label="Heard about us"

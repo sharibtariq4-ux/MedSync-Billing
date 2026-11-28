@@ -8,6 +8,7 @@ import { addDays as addLocalDays, zonedDayRange, zonedParts } from "../common/zo
 import { addDays, EDITABLE_CLAIM_STATUSES } from "../billing/billing-rules";
 import { ClaimService } from "../billing/claim.service";
 import { MailService } from "../mail/mail.service";
+import { SmsService } from "../sms/sms.service";
 import { CareService } from "../practice/care.service";
 import { SalesService } from "../sales/sales.service";
 import { claimFinancials } from "../billing/claim-scrubber";
@@ -44,6 +45,7 @@ export class AutomationService {
     private readonly mail: MailService,
     private readonly care: CareService,
     private readonly sales: SalesService,
+    private readonly sms: SmsService,
   ) {}
 
   /* ---------- Settings and history ---------- */
@@ -483,15 +485,17 @@ export class AutomationService {
         organizationId: organization.id,
         startsAt: { gte: now, lt: new Date(now.getTime() + DAY) },
         status: { in: [AppointmentStatus.SCHEDULED, AppointmentStatus.CONFIRMED] },
-        patient: { OR: [{ userId: { not: null } }, { email: { not: null } }] },
+        patient: { OR: [{ userId: { not: null } }, { email: { not: null } }, { smsOptIn: true, phone: { not: null } }] },
       },
       select: {
         id: true, startsAt: true, location: true,
-        patient: { select: { id: true, userId: true, email: true, firstName: true, formSubmissions: { where: { status: "SENT" }, select: { id: true } } } },
+        patient: { select: { id: true, userId: true, email: true, phone: true, smsOptIn: true, firstName: true, formSubmissions: { where: { status: "SENT" }, select: { id: true } } } },
         provider: { select: { fullName: true } },
       },
     });
     const emailOn = this.mail.isConfigured();
+    const smsOn = this.sms.isConfigured();
+    let texted = 0;
     const practice = await this.prisma.organization.findUniqueOrThrow({ where: { id: organization.id }, select: { name: true, phone: true } });
     let sent = 0;
     let emailed = 0;
@@ -530,12 +534,24 @@ export class AutomationService {
           this.logger.warn(`Reminder email failed for appointment ${appointment.id}: ${String(error)}`);
         }
       }
+      // Texts carry the practice and time only (no provider or reason), and only with consent.
+      if (smsOn && appointment.patient.smsOptIn && SmsService.toE164(appointment.patient.phone)) {
+        try {
+          await this.sms.send(
+            appointment.patient.phone!,
+            `${practice.name}: reminder of your appointment ${when}.${practice.phone ? ` To change it, call ${practice.phone}.` : ""} Reply STOP to opt out.`,
+          );
+          texted += 1;
+        } catch (error) {
+          this.logger.warn(`Reminder text failed for appointment ${appointment.id}: ${String(error)}`);
+        }
+      }
       sent += 1;
     }
     return {
       items: sent,
       summary: sent
-        ? `Reminded ${sent} patient${sent === 1 ? "" : "s"}${emailOn ? ` (${emailed} by email)` : ""}.`
+        ? `Reminded ${sent} patient${sent === 1 ? "" : "s"}${emailOn || smsOn ? ` (${[emailOn ? `${emailed} by email` : "", smsOn ? `${texted} by text` : ""].filter(Boolean).join(", ")})` : ""}.`
         : "No new reminders were due.",
     };
   }

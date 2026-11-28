@@ -1,5 +1,5 @@
 import { PatientStatus } from "@prisma/client";
-import { IsDateString, IsEmail, IsEnum, IsOptional, IsString, MaxLength, MinLength } from "class-validator";
+import { IsBoolean, IsDateString, IsEmail, IsEnum, IsOptional, IsString, MaxLength, MinLength } from "class-validator";
 
 export class UpdatePatientDto {
   @IsOptional()
@@ -129,4 +129,9 @@ export class UpdatePatientDto {
   @IsString()
   @MaxLength(160)
   referralDetail?: string;
+
+  /** Consent to appointment texts. Turning it on records when consent was given. */
+  @IsOptional()
+  @IsBoolean()
+  smsOptIn?: boolean;
 }

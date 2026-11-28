@@ -357,6 +357,10 @@ model Patient {
   referralSource      String?
   /// Who referred them: a doctor's or patient's name, a campaign, etc.
   referralDetail      String?
+  /// The patient agreed to appointment texts (TCPA consent). Cleared when they reply STOP.
+  smsOptIn            Boolean           @default(false)
+  smsConsentAt        DateTime?
+  smsOptedOutAt       DateTime?
   staffTasks          StaffTask[]
   vitalSigns          VitalSigns[]
   letters             PatientLetter[]

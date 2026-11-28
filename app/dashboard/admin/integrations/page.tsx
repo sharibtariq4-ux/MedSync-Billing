@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { fieldControlClass } from "../../../components/ui/TextField";
 import Alert from "../../../components/ui/Alert";
 import Button from "../../../components/ui/Button";
 import Card from "../../../components/ui/Card";
 import Spinner from "../../../components/ui/Spinner";
 import StatusBadge, { type StatusTone } from "../../../components/ui/StatusBadge";
-import { listIntegrations, sendTestEmail, type IntegrationState, type IntegrationStatus } from "../../../lib/api-client";
+import { listIntegrations, sendTestEmail, sendTestSms, type IntegrationState, type IntegrationStatus } from "../../../lib/api-client";
 import AdminSectionPage from "../AdminSectionPage";
 
 const STATE: Record<IntegrationState, { label: string; tone: StatusTone }> = {
@@ -77,6 +78,7 @@ export default function IntegrationsPage() {
                   </ul>
                 </div>
               )}
+              {item.key === "sms" && item.state === "CONFIGURED" && <TestSms />}
               {item.key === "email" && item.state === "CONFIGURED" && (
                 <div className="mt-4">
                   <Button size="sm" variant="secondary" loading={testing} onClick={() => void testEmail()}>Send test email to me</Button>
@@ -88,5 +90,34 @@ export default function IntegrationsPage() {
         </div>
       )}
     </AdminSectionPage>
+  );
+}
+
+function TestSms() {
+  const [phone, setPhone] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<{ tone: "success" | "error"; text: string } | null>(null);
+
+  async function send() {
+    setBusy(true);
+    setResult(null);
+    try {
+      const sent = await sendTestSms(phone);
+      setResult({ tone: "success", text: `Test text sent to ${sent.sentTo}.` });
+    } catch (sendError) {
+      setResult({ tone: "error", text: sendError instanceof Error ? sendError.message : "The test text failed." });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="mt-4">
+      <div className="flex gap-2">
+        <input aria-label="Mobile number for the test text" type="tel" maxLength={30} placeholder="Your mobile number" className={fieldControlClass} value={phone} onChange={(event) => setPhone(event.target.value)} />
+        <Button size="sm" variant="secondary" loading={busy} disabled={!phone.trim()} onClick={() => void send()}>Send test text</Button>
+      </div>
+      {result && <div className="mt-3"><Alert tone={result.tone}>{result.text}</Alert></div>}
+    </div>
   );
 }

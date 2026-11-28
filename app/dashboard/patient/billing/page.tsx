@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import Alert from "../../../components/ui/Alert";
 import Card from "../../../components/ui/Card";
 import Spinner from "../../../components/ui/Spinner";
@@ -9,6 +9,7 @@ import StatusBadge from "../../../components/ui/StatusBadge";
 import { getMyBilling, type MyBilling } from "../../../lib/api-client";
 import { paymentMethodLabel, formatDate, formatMoney } from "../../../lib/labels";
 import { PageHeader } from "../../components/WorkspacePage";
+import PayOnline, { PaymentReturnNotice } from "./PayOnline";
 
 /** The patient's own bills: what they owe after insurance, statements, and payments. */
 export default function MyBillingPage() {
@@ -32,13 +33,14 @@ export default function MyBillingPage() {
   return (
     <>
       <PageHeader title="Statements & Payments" description="What you owe after insurance, your statements, and the payments you've made." />
+      <Suspense fallback={null}><PaymentReturnNotice /></Suspense>
 
       <div className="mb-6 grid gap-6 lg:grid-cols-3">
         <Card title="Your balance" className="lg:col-span-1">
           <p className={`text-4xl font-bold tracking-tight ${owes > 0 ? "text-ink" : "text-emerald-700 dark:text-emerald-300"}`}>{formatMoney(Math.abs(owes))}</p>
           <p className="mt-1 text-sm text-ink-muted">{owes > 0 ? "Amount due" : owes < 0 ? "Credit on your account. The practice will contact you about a refund." : "Nothing due right now."}</p>
           <div className="mt-4">
-            <Alert tone="info">{data.onlinePayment.reason}</Alert>
+            {data.onlinePayment.available ? <PayOnline balance={owes} note={data.onlinePayment.reason} /> : <Alert tone="info">{data.onlinePayment.reason}</Alert>}
           </div>
           {data.practice && (
             <p className="mt-3 text-xs text-ink-muted">

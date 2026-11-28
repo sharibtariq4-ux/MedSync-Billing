@@ -83,7 +83,7 @@ export const AUTOMATIONS: AutomationDefinition[] = [
     key: "APPOINTMENT_REMINDERS",
     name: "Appointment reminders for patients",
     description: "Reminds patients about visits in the next 24 hours, including any forms still to complete.",
-    effect: "In-app notification for patients with a portal account, and an email to patients with an email address when email delivery (Resend) is configured.",
+    effect: "In-app notification for patients with a portal account, an email when email delivery (Resend) is configured, and a text for patients who agreed to texts when text messaging (Twilio) is configured.",
     cadence: { type: "hourly" },
     defaultEnabled: false,
   },
