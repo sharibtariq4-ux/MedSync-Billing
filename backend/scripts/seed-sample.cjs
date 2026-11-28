@@ -294,7 +294,6 @@ async function main() {
         }
 
         /* Past visits: appointment, signed note, vitals, codes, and the claim. */
-        let paymentNumber = 0;
         for (const visit of VISITS) {
           const patient = patients[visit.patient];
           const startsAt = et(visit.date, visit.time);
@@ -346,7 +345,6 @@ async function main() {
             where: { id: orgId }, data: { claimSequence: { increment: 1 } }, select: { claimSequence: true, claimPrefix: true },
           });
           const lines = visit.px.map(([codeSystem, code, units, modifiers, pointers], index) => ({
-            organizationId: orgId,
             lineNumber: index + 1,
             serviceCodeSystem: codeSystem,
             serviceCode: code,
@@ -372,7 +370,7 @@ async function main() {
               externalReference: visit.claim.reference ?? null,
               assignedToId: billingUser.id,
               createdAt: created,
-              lines: { createMany: { data: lines.map(({ organizationId: _org, ...line }) => line) } },
+              lines: { createMany: { data: lines } },
             },
           });
 
@@ -414,7 +412,6 @@ async function main() {
           if (visit.claim.remit) {
             const remit = visit.claim.remit;
             const paidOn = et(remit.on, "08:00");
-            paymentNumber += 1;
             await tx.payment.create({
               data: {
                 organizationId: orgId, reference: `SAMPLE-ERA-${remit.check.replace(/\D/g, "")}`, payerName: patient.payerName, payerId: patient.payerId,

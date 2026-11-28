@@ -2,6 +2,8 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
+import { Suspense } from "react";
+import NavigationProgress from "./components/effects/NavigationProgress";
 import SparkleLayer from "./components/effects/SparkleLayer";
 import { THEME_BOOT_SCRIPT } from "./lib/theme";
 
@@ -34,6 +36,8 @@ export default function RootLayout({
     <html
       lang="en"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      // Smooth scrolling for in-page links; Next.js turns it off during route changes.
+      data-scroll-behavior="smooth"
       // The boot script sets data-theme/data-density before hydration.
       suppressHydrationWarning
     >
@@ -41,6 +45,9 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />
       </head>
       <body className="min-h-full flex flex-col">
+        <Suspense fallback={null}>
+          <NavigationProgress />
+        </Suspense>
         {children}
         <SparkleLayer />
       </body>

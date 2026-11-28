@@ -8,6 +8,7 @@ import Alert from "../ui/Alert";
 import Button from "../ui/Button";
 import TextField from "../ui/TextField";
 import { ApiError, login, loginTwoFactor } from "../../lib/api-client";
+import { announceNavigation } from "../effects/NavigationProgress";
 import type { DemoAccount } from "../../lib/demo-accounts";
 import { forgotPasswordPath, portalForRole, portalLoginPath, verifyEmailPath } from "../../lib/portals";
 import { ROLE_LABELS, safeNextPath, workspaceHome, type ApiRole, type WorkspaceRole } from "../../lib/roles";
@@ -56,6 +57,8 @@ function LoginFormInner({
   const [fieldErrors, setFieldErrors] = useState<{ email?: string; password?: string }>({});
   const [notice, setNotice] = useState<Notice | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  /** Which demo button was pressed, so that one shows the spinner. */
+  const [demoEmail, setDemoEmail] = useState<string | null>(null);
   const sessionEnded = searchParams.get("next") !== null;
   const justReset = searchParams.get("reset") === "1";
   const [challenge, setChallenge] = useState<string | null>(null);
@@ -76,10 +79,12 @@ function LoginFormInner({
 
   function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
+    setDemoEmail(null);
     void signIn(email, password);
   }
 
   function signInWithDemo(account: DemoAccount) {
+    setDemoEmail(account.email);
     setEmail(account.email);
     setPassword(account.password);
     void signIn(account.email, account.password);
@@ -103,6 +108,8 @@ function LoginFormInner({
         setChallenge(result.challenge);
         return;
       }
+      // The first visit to a workspace can take several seconds to load; show the progress bar.
+      announceNavigation();
       router.replace(safeNextPath(searchParams.get("next")) ?? workspaceHome(result.user.role));
     } catch (error) {
       setSubmitting(false);
@@ -178,7 +185,7 @@ function LoginFormInner({
 
         {notice && <Alert tone={notice.tone} action={notice.action}>{notice.text}</Alert>}
 
-        <Button type="submit" size="lg" fullWidth loading={submitting} loadingLabel="Signing in…">
+        <Button type="submit" size="lg" fullWidth loading={submitting && !demoEmail} disabled={submitting} loadingLabel="Signing in…">
           Sign in securely
         </Button>
       </form>
@@ -197,7 +204,9 @@ function LoginFormInner({
             variant="secondary"
             fullWidth
             className="mt-3"
-            disabled={submitting}
+            disabled={submitting && demoEmail !== demoAccount.email}
+            loading={submitting && demoEmail === demoAccount.email}
+            loadingLabel="Signing in…"
             onClick={() => signInWithDemo(demoAccount)}
           >
             Sign in with demo account
@@ -218,7 +227,9 @@ function LoginFormInner({
                 type="button"
                 variant="secondary"
                 size="sm"
-                disabled={submitting}
+                disabled={submitting && demoEmail !== account.email}
+                loading={submitting && demoEmail === account.email}
+                loadingLabel="Signing in…"
                 onClick={() => signInWithDemo(account)}
                 title={account.email}
               >

@@ -54,12 +54,30 @@ export function parseVisitTypeSettings(value: unknown, strict = false): Record<V
       if (strict) throw new BadRequestException(`${type.replaceAll("_", " ").toLowerCase()}: ${message}`);
     };
     const rule = { ...base };
-    if (raw.onlineBookable !== undefined) typeof raw.onlineBookable === "boolean" ? (rule.onlineBookable = raw.onlineBookable) : fail("online booking must be on or off.");
-    if (raw.minutes !== undefined) raw.minutes === null || intIn(raw.minutes, 5, 240) ? (rule.minutes = raw.minutes as number | null) : fail("length must be 5–240 minutes.");
-    if (raw.bufferMinutes !== undefined) intIn(raw.bufferMinutes, 0, 120) ? (rule.bufferMinutes = raw.bufferMinutes as number) : fail("buffer must be 0–120 minutes.");
-    if (raw.minNoticeHours !== undefined) intIn(raw.minNoticeHours, 0, 720) ? (rule.minNoticeHours = raw.minNoticeHours as number) : fail("notice must be 0–720 hours.");
-    if (raw.maxPerDay !== undefined) raw.maxPerDay === null || intIn(raw.maxPerDay, 1, 100) ? (rule.maxPerDay = raw.maxPerDay as number | null) : fail("daily limit must be 1–100.");
-    if (raw.color !== undefined) typeof raw.color === "string" && /^#[0-9a-f]{6}$/i.test(raw.color) ? (rule.color = raw.color.toLowerCase()) : fail("colour must look like #1a2b3c.");
+    if (raw.onlineBookable !== undefined) {
+      if (typeof raw.onlineBookable === "boolean") rule.onlineBookable = raw.onlineBookable;
+      else fail("online booking must be on or off.");
+    }
+    if (raw.minutes !== undefined) {
+      if (raw.minutes === null || intIn(raw.minutes, 5, 240)) rule.minutes = raw.minutes as number | null;
+      else fail("length must be 5–240 minutes.");
+    }
+    if (raw.bufferMinutes !== undefined) {
+      if (intIn(raw.bufferMinutes, 0, 120)) rule.bufferMinutes = raw.bufferMinutes as number;
+      else fail("buffer must be 0–120 minutes.");
+    }
+    if (raw.minNoticeHours !== undefined) {
+      if (intIn(raw.minNoticeHours, 0, 720)) rule.minNoticeHours = raw.minNoticeHours as number;
+      else fail("notice must be 0–720 hours.");
+    }
+    if (raw.maxPerDay !== undefined) {
+      if (raw.maxPerDay === null || intIn(raw.maxPerDay, 1, 100)) rule.maxPerDay = raw.maxPerDay as number | null;
+      else fail("daily limit must be 1–100.");
+    }
+    if (raw.color !== undefined) {
+      if (typeof raw.color === "string" && /^#[0-9a-f]{6}$/i.test(raw.color)) rule.color = raw.color.toLowerCase();
+      else fail("colour must look like #1a2b3c.");
+    }
     result[type] = rule;
   }
   return result;

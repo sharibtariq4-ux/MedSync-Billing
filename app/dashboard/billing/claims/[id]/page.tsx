@@ -229,9 +229,7 @@ function LinesCard({ claim, onSaved }: { claim: Claim; onSaved: (claim: Claim) =
       ) : undefined}
     >
       <div className="-mx-5 overflow-x-auto sm:-mx-6">
-        <table className="w-full .min-w-\[720px\] {
-    min-width: 720px;
-} text-left text-sm">
+        <table className="w-full min-w-180 text-left text-sm">
           <thead className="border-b border-line text-xs uppercase tracking-wide text-ink-muted">
             <tr>
               <th scope="col" className="px-5 py-2 font-semibold sm:px-6">#</th>
