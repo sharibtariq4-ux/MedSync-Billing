@@ -5,6 +5,23 @@ import type { NextConfig } from "next";
 // it calls same-origin /api/v1/*, so auth cookies stay first-party and HttpOnly.
 const apiOrigin = (process.env.MEDSYNC_API_ORIGIN ?? "http://127.0.0.1:4000").replace(/\/$/, "");
 
+const production = process.env.NODE_ENV === "production";
+
+// Pages are prerendered, so scripts can't carry a per-request nonce; Next.js's inline
+// scripts need 'unsafe-inline'. Everything else is limited to this site.
+const contentSecurityPolicy = [
+  "default-src 'self'",
+  `script-src 'self' 'unsafe-inline'${production ? "" : " 'unsafe-eval'"}`,
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' blob: data:",
+  "font-src 'self'",
+  `connect-src 'self'${production ? "" : " ws: wss:"}`,
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+].join("; ");
+
 const nextConfig: NextConfig = {
   experimental: {
     agentFeedback: true,
@@ -46,10 +63,13 @@ const nextConfig: NextConfig = {
       {
         source: "/:path*",
         headers: [
+          { key: "Content-Security-Policy", value: contentSecurityPolicy },
+          // Browsers ignore this over plain http, so a local production build still opens.
+          ...(production ? [{ key: "Strict-Transport-Security", value: "max-age=31536000; includeSubDomains" }] : []),
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "X-Frame-Options", value: "DENY" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-          { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+          { key: "Permissions-Policy", value: "camera=(self), microphone=(), geolocation=()" },
         ],
       },
     ];

@@ -18,12 +18,18 @@ import {
   type AiStatus,
 } from "../../../lib/api-client";
 import { useAuth } from "../../../lib/auth/AuthProvider";
+import { formatDate } from "../../../lib/labels";
 import { useSaveState } from "../../../lib/hooks/useSaveState";
 import { ROLE_LABELS, type ApiRole } from "../../../lib/roles";
 
 const ROLES: ApiRole[] = ["ADMIN", "DOCTOR", "RECEPTIONIST", "BILLING_SPECIALIST", "PATIENT"];
 
 const DATA_MODE: Record<AiStatus["dataMode"], { tone: "info" | "success" | "warning"; title: string; body: string }> = {
+  LOCAL: {
+    tone: "success",
+    title: "Free, on your own server",
+    body: "Chat answers are made on MedSync's own server. Questions and records aren't sent to an AI company, and messages cost nothing.",
+  },
   SANDBOX: {
     tone: "info",
     title: "Demo data only",
@@ -77,7 +83,7 @@ export default function AiSettingsPage() {
     <>
       {error && <Alert tone="error">{error}</Alert>}
 
-      <Card title="MedBot status" description="MedBot is the assistant on the AI Chat page. It reads only what your role can open and can't change anything.">
+      <Card title="MedBot status" description="MedBot is the assistant on the AI Chat page. It uses only what your role can open, and nothing changes until you confirm it.">
         {!status ? (
           <Spinner label="Loading status" />
         ) : (
@@ -111,14 +117,33 @@ export default function AiSettingsPage() {
               <dl className="grid gap-3 text-sm sm:grid-cols-2">
                 <div>
                   <dt className="text-ink-muted">AI provider connection</dt>
-                  <dd className="font-semibold text-ink">{settings.configured ? "Connected (API key set on the server)" : "Not configured"}</dd>
+                  <dd className="font-semibold text-ink">{settings.engine === "free" ? "Not needed for chat" : settings.configured ? "Connected (API key set on the server)" : "Not configured"}</dd>
                 </div>
                 <div>
                   <dt className="text-ink-muted">Model</dt>
                   <dd className="font-semibold text-ink">{settings.model}</dd>
                 </div>
               </dl>
-              {!settings.configured && (
+              <div className="text-sm">
+                <p className="font-semibold text-ink">Saved health information</p>
+                {settings.knowledge.sources.length ? (
+                  <ul className="mt-1 list-disc space-y-0.5 pl-5 text-ink-muted">
+                    {settings.knowledge.sources.map((row) => <li key={row.source}>{row.source}: {row.articles.toLocaleString("en-US")}{row.updatedAt ? `, saved ${formatDate(row.updatedAt)}` : ""}</li>)}
+                  </ul>
+                ) : (
+                  <p className="mt-1 text-ink-muted">None yet. Run <code>npm run knowledge:import</code> in the backend folder.</p>
+                )}
+                <p className="mt-3 font-semibold text-ink">Live official sources</p>
+                {settings.knowledge.live.length ? (
+                  <ul className="mt-1 list-disc space-y-0.5 pl-5 text-ink-muted">
+                    {settings.knowledge.live.map((row) => <li key={row.source}>{row.publisher}: {row.resting ? "not answering, so skipped for a few minutes" : "on"}</li>)}
+                  </ul>
+                ) : (
+                  <p className="mt-1 text-ink-muted">Off. Only the saved copy is used.</p>
+                )}
+                <p className="mt-1 text-xs text-ink-muted">Only a medical term such as &quot;asthma&quot; is sent to them, never a question, name or record.</p>
+              </div>
+              {settings.engine === "claude" && !settings.configured && (
                 <Alert tone="info">Add ANTHROPIC_API_KEY to the API server&apos;s environment and restart it. The key stays on the server and never reaches browsers.</Alert>
               )}
               <Toggle

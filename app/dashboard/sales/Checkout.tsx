@@ -9,6 +9,7 @@ import Card from "../../components/ui/Card";
 import TextField, { fieldControlClass } from "../../components/ui/TextField";
 import { listPatientsFromApi, type ApiPatientRecord } from "../../lib/api-client";
 import { formatMoney, paymentMethodLabel } from "../../lib/labels";
+import { moneyLimit, moneyUnit } from "../../lib/money";
 import { getRota } from "../../lib/practice-client";
 import { createSale, getCatalog, getWallet, type Catalog, type Sale, type SaleLineInput, type TenderInput, type Wallet } from "../../lib/sales-client";
 
@@ -389,7 +390,7 @@ function AddCustom({ kind, onAdd, onCancel }: { kind: "GIFT_CARD" | "CUSTOM"; on
     <div className="grid gap-3 rounded-xl border border-line p-3 sm:grid-cols-2">
       {kind === "GIFT_CARD" ? (
         <>
-          <TextField label="Gift card value" type="number" min={5} max={2000} value={price} onChange={(event) => setPrice(event.target.value)} />
+          <TextField label={`Gift card value (${moneyUnit()})`} type="number" min={moneyLimit(5)} max={moneyLimit(2000)} value={price} onChange={(event) => setPrice(event.target.value)} />
           <TextField label="For (optional)" value={recipientName} maxLength={120} onChange={(event) => setRecipientName(event.target.value)} />
           <TextField label="Recipient email (optional)" type="email" value={recipientEmail} maxLength={200} onChange={(event) => setRecipientEmail(event.target.value)} />
         </>

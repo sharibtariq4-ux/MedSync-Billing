@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import Alert from "../../components/ui/Alert";
+import Button from "../../components/ui/Button";
 import Card from "../../components/ui/Card";
 import EmptyState from "../../components/ui/EmptyState";
 import SegmentedTabs from "../../components/ui/SegmentedTabs";
@@ -11,8 +12,9 @@ import StatusBadge from "../../components/ui/StatusBadge";
 import TextField, { fieldControlClass } from "../../components/ui/TextField";
 import { useAuth } from "../../lib/auth/AuthProvider";
 import { formatDateTime, formatMoney, paymentMethodLabel } from "../../lib/labels";
-import { getSalesReport, listSales, SALE_LINE_LABEL, type SaleSummary, type SalesReport } from "../../lib/sales-client";
+import { getSalesReport, giftCardBalance, listSales, SALE_LINE_LABEL, type SaleSummary, type SalesReport } from "../../lib/sales-client";
 import { todayIn } from "../../lib/zoned-time";
+import LoadOlder from "../components/LoadOlder";
 import { PageHeader } from "../components/WorkspacePage";
 import Checkout from "./Checkout";
 import { SALE_STATUS } from "./status";
@@ -42,10 +44,38 @@ export default function SalesPage() {
           onChange={setTab}
         />
       </div>
+      {tab === "checkout" && <GiftCardCheck />}
       {tab === "checkout" && <Checkout onDone={() => setReload((value) => value + 1)} />}
       {tab === "sales" && <SalesList today={today} reload={reload} />}
       {tab === "report" && <ReportView today={today} />}
     </>
+  );
+}
+
+function GiftCardCheck() {
+  const [code, setCode] = useState("");
+  const [result, setResult] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function check() {
+    setBusy(true);
+    setResult("");
+    try {
+      const card = await giftCardBalance(code.trim());
+      setResult(card.status === "ACTIVE" ? `${formatMoney(card.balance)} left` : card.status === "EXPIRED" ? "This card has expired." : "This card was cancelled.");
+    } catch (checkError) {
+      setResult(checkError instanceof Error ? checkError.message : "That card couldn't be checked.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="mb-6 flex flex-wrap items-end gap-2">
+      <TextField className="w-64" label="Check a gift card balance" value={code} maxLength={20} placeholder="XXXX-XXXX-XXXX" onChange={(event) => setCode(event.target.value)} />
+      <Button variant="secondary" loading={busy} disabled={code.replace(/[^a-z0-9]/gi, "").length !== 12} onClick={() => void check()}>Check</Button>
+      {result && <p role="status" className="pb-3 text-sm font-semibold text-ink">{result}</p>}
+    </div>
   );
 }
 
@@ -116,6 +146,7 @@ function SalesList({ today, reload }: { today: string; reload: number }) {
           </table>
         </div>
       )}
+      {rows && <LoadOlder key={`${from}-${to}-${status}-${reload}`} rows={rows} load={(after) => listSales({ from, to, status, after })} onLoaded={setRows} />}
     </Card>
   );
 }

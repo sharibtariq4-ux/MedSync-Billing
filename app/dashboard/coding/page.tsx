@@ -9,6 +9,7 @@ import Spinner from "../../components/ui/Spinner";
 import { getCodingSummary, listEncounters, type CodingStatus, type CodingSummary, type EncounterSummary } from "../../lib/api-client";
 import { useAuth } from "../../lib/auth/AuthProvider";
 import { CODING_STATUS } from "../../lib/labels";
+import LoadOlder from "../components/LoadOlder";
 import { PageHeader } from "../components/WorkspacePage";
 import EncounterTable from "../encounters/EncounterTable";
 
@@ -30,7 +31,7 @@ export default function CodingPage() {
 
   useEffect(() => {
     let cancelled = false;
-    listEncounters({ codingStatus: [tab], mine: isDoctor ? true : undefined, limit: 200 })
+    listEncounters({ codingStatus: [tab], mine: isDoctor ? true : undefined })
       .then((result) => !cancelled && setRows(result))
       .catch((loadError: unknown) => !cancelled && setError(loadError instanceof Error ? loadError.message : "The queue could not be loaded."));
     return () => {
@@ -101,6 +102,7 @@ export default function CodingPage() {
         ) : (
           <EncounterTable rows={rows} timeZone={timeZone} showProvider={!isDoctor} />
         )}
+        {rows && <LoadOlder key={tab} rows={rows} load={(after) => listEncounters({ codingStatus: [tab], mine: isDoctor ? true : undefined, after })} onLoaded={setRows} />}
       </Card>
     </>
   );

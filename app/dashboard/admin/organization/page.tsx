@@ -5,6 +5,7 @@ import Alert from "../../../components/ui/Alert";
 import Button from "../../../components/ui/Button";
 import Card from "../../../components/ui/Card";
 import Spinner from "../../../components/ui/Spinner";
+import PhoneField, { phoneError } from "../../../components/ui/PhoneField";
 import TextField, { fieldControlClass } from "../../../components/ui/TextField";
 import Toggle from "../../../components/ui/Toggle";
 import {
@@ -16,6 +17,7 @@ import {
 import { useAuth } from "../../../lib/auth/AuthProvider";
 import { useSaveState } from "../../../lib/hooks/useSaveState";
 import { formatDateTime } from "../../../lib/labels";
+import ExchangeRateCard from "../../components/ExchangeRateCard";
 import AdminSectionPage from "../AdminSectionPage";
 
 const US_ZONES = [
@@ -38,6 +40,7 @@ type Form = {
   region: string;
   postalCode: string;
   timezone: string;
+  currency: string;
   claimPrefix: string;
   billingNpi: string;
   billingTaxonomyCode: string;
@@ -59,6 +62,7 @@ function toForm(org: OrganizationSettings): Form {
     region: org.region ?? "",
     postalCode: org.postalCode ?? "",
     timezone: org.timezone,
+    currency: org.currency,
     claimPrefix: org.claimPrefix,
     billingNpi: org.billingNpi ?? "",
     billingTaxonomyCode: org.billingTaxonomyCode ?? "",
@@ -100,7 +104,12 @@ export default function OrganizationPage() {
         </p>
       )}
       {loadError && <Alert tone="error" title="Settings unavailable">{loadError}</Alert>}
-      {organization && <OrganizationForm organization={organization} onSaved={setOrganization} />}
+      {organization && (
+        <div className="space-y-6">
+          <OrganizationForm organization={organization} onSaved={setOrganization} />
+          <ExchangeRateCard key={organization.currency} />
+        </div>
+      )}
     </AdminSectionPage>
   );
 }
@@ -112,7 +121,7 @@ function OrganizationForm({
   organization: OrganizationSettings;
   onSaved: (organization: OrganizationSettings) => void;
 }) {
-  const { updateUser } = useAuth();
+  const { updateUser, reload } = useAuth();
   const [baseline, setBaseline] = useState<Form>(() => toForm(organization));
   const [form, setForm] = useState<Form>(baseline);
   const [errors, setErrors] = useState<Partial<Record<keyof Form, string>>>({});
@@ -149,6 +158,8 @@ function OrganizationForm({
       ...current,
       organization: { ...current.organization, name: saved.name, timezone: saved.timezone },
     }));
+    // Every amount on screen uses the currency, so read it again.
+    if (patch.currency) await reload();
   }
 
   return (
@@ -164,7 +175,7 @@ function OrganizationForm({
             hint="Patients enter this to register online. It can't be changed, so printed instructions keep working."
           />
           <TextField label="Contact email" type="email" maxLength={254} value={form.contactEmail} onChange={(e) => set("contactEmail", e.target.value)} error={errors.contactEmail} />
-          <TextField label="Phone" type="tel" maxLength={40} value={form.phone} onChange={(e) => set("phone", e.target.value)} />
+          <PhoneField label="Phone" value={form.phone} autoComplete="off" onChange={(value) => set("phone", value)} error={form.phone.startsWith("+") ? phoneError(form.phone) : undefined} />
           <TextField className="sm:col-span-2" label="Street address" maxLength={200} value={form.streetAddress} onChange={(e) => set("streetAddress", e.target.value)} />
           <TextField label="City" maxLength={100} value={form.city} onChange={(e) => set("city", e.target.value)} />
           <div className="grid grid-cols-2 gap-5">
@@ -191,7 +202,14 @@ function OrganizationForm({
             hint={`Claims will be numbered like ${form.claimPrefix || "MSC"}-000123.`}
             error={errors.claimPrefix}
           />
-          <TextField label="Currency" value={`${organization.currency} — US dollar`} readOnly disabled hint="US healthcare billing uses USD." />
+          <label className="block text-sm font-semibold text-ink">
+            Currency patients are charged in
+            <select className={`${fieldControlClass} mt-1.5`} value={form.currency} onChange={(event) => set("currency", event.target.value)}>
+              <option value="PKR">PKR: Pakistani rupee</option>
+              <option value="USD">USD: US dollar</option>
+            </select>
+            <span className="mt-1.5 block text-xs font-normal leading-5 text-ink-muted">You can&apos;t change this after fees, prices, bills or payments have been saved. US insurance claim files work only with USD.</span>
+          </label>
         </div>
       </Card>
 

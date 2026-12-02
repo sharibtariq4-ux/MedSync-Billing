@@ -8,6 +8,7 @@ import Button from "../../components/ui/Button";
 import Card from "../../components/ui/Card";
 import Spinner from "../../components/ui/Spinner";
 import StatusBadge from "../../components/ui/StatusBadge";
+import PhoneField, { phoneError } from "../../components/ui/PhoneField";
 import TextField, { fieldControlClass } from "../../components/ui/TextField";
 import { getMyProfile, updateMyProfile, type MyProfile, type ProfilePatch } from "../../lib/api-client";
 import { useAuth } from "../../lib/auth/AuthProvider";
@@ -16,6 +17,7 @@ import { ELIGIBILITY, formatDate, formatDateTime, LICENSE, PERMISSION_GROUPS } f
 import { ROLE_LABELS } from "../../lib/roles";
 import { PageHeader } from "../components/WorkspacePage";
 import AvatarUploader from "./AvatarUploader";
+import MyDetailsCard from "./MyDetailsCard";
 
 type Values = Record<string, string>;
 
@@ -99,6 +101,7 @@ function ProfileContent({ profile, onSaved }: { profile: MyProfile; onSaved: (pr
           </div>
         </Card>
 
+        <MyDetailsCard />
         <PersonalInfoForm profile={profile} onSaved={onSaved} />
 
         {isPatient && patient && <PatientContactForm profile={profile} onSaved={onSaved} />}
@@ -167,6 +170,8 @@ function PersonalInfoForm({ profile, onSaved }: { profile: MyProfile; onSaved: (
     const nextErrors: Values = {};
     if (!form.values.firstName.trim()) nextErrors.firstName = "Enter your first name.";
     if (!form.values.lastName.trim()) nextErrors.lastName = "Enter your last name.";
+    const phoneProblem = form.values.phone !== (account.phone ?? "") ? phoneError(form.values.phone) : undefined;
+    if (phoneProblem) nextErrors.phone = phoneProblem;
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length) return;
 
@@ -193,7 +198,7 @@ function PersonalInfoForm({ profile, onSaved }: { profile: MyProfile; onSaved: (
         <div className="grid gap-5 sm:grid-cols-2">
           <TextField label="First name" autoComplete="given-name" maxLength={80} value={form.values.firstName} onChange={(e) => form.set("firstName", e.target.value)} error={errors.firstName} required />
           <TextField label="Last name" autoComplete="family-name" maxLength={80} value={form.values.lastName} onChange={(e) => form.set("lastName", e.target.value)} error={errors.lastName} required />
-          <TextField label={isPatient ? "Account phone" : "Work phone"} type="tel" autoComplete="tel" maxLength={40} value={form.values.phone} onChange={(e) => form.set("phone", e.target.value)} />
+          <PhoneField label={isPatient ? "Account phone" : "Work phone"} value={form.values.phone} onChange={(value) => form.set("phone", value)} error={errors.phone} />
           {!isPatient && (
             <TextField label="Job title" maxLength={80} placeholder="e.g. Practice Manager" value={form.values.jobTitle} onChange={(e) => form.set("jobTitle", e.target.value)} />
           )}
@@ -245,7 +250,7 @@ function PatientContactForm({ profile, onSaved }: { profile: MyProfile; onSaved:
         <div className="grid gap-5 sm:grid-cols-2">
           <ReadOnly label="Legal name" value={`${patient.firstName} ${patient.lastName}`} />
           <ReadOnly label="Date of birth" value={formatDate(patient.dateOfBirth, { utc: true })} />
-          <TextField label="Mobile phone" type="tel" autoComplete="tel" maxLength={40} value={form.values.phone} onChange={(e) => form.set("phone", e.target.value)} />
+          <PhoneField label="Mobile phone" value={form.values.phone} onChange={(value) => form.set("phone", value)} error={form.values.phone.startsWith("+") ? phoneError(form.values.phone) : undefined} />
           <TextField label="Street address" autoComplete="street-address" maxLength={200} value={form.values.address} onChange={(e) => form.set("address", e.target.value)} />
           <TextField label="City" autoComplete="address-level2" maxLength={100} value={form.values.city} onChange={(e) => form.set("city", e.target.value)} />
           <div className="grid grid-cols-2 gap-5">
@@ -258,7 +263,7 @@ function PatientContactForm({ profile, onSaved }: { profile: MyProfile; onSaved:
         <div className="mt-3 grid gap-5 sm:grid-cols-3">
           <TextField label="Name" maxLength={160} value={form.values.emergencyContactName} onChange={(e) => form.set("emergencyContactName", e.target.value)} />
           <TextField label="Relationship" maxLength={80} placeholder="e.g. Spouse" value={form.values.emergencyContactRelationship} onChange={(e) => form.set("emergencyContactRelationship", e.target.value)} />
-          <TextField label="Phone" type="tel" maxLength={40} value={form.values.emergencyContactPhone} onChange={(e) => form.set("emergencyContactPhone", e.target.value)} />
+          <PhoneField label="Phone" value={form.values.emergencyContactPhone} autoComplete="off" onChange={(value) => form.set("emergencyContactPhone", value)} error={form.values.emergencyContactPhone.startsWith("+") ? phoneError(form.values.emergencyContactPhone) : undefined} />
         </div>
         <p className="mt-4 text-xs text-ink-muted">To correct your legal name or date of birth, contact {profile.account.organization.name}.</p>
         <FormFooter save={save} dirty={form.dirty} onReset={form.reset} />

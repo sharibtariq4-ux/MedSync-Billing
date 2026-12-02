@@ -60,6 +60,9 @@ export default function VerifyEmailForm() {
         const result = await verifyEmail(email, value);
         if ("pendingApproval" in result) {
           setStatus("pending-approval");
+        } else if ("twoFactorRequired" in result) {
+          // The email is verified now. Logging in asks for the authenticator code.
+          router.replace(loginHref);
         } else {
           setStatus("signed-in");
           router.replace(workspaceHome(result.user.role));
@@ -74,7 +77,7 @@ export default function VerifyEmailForm() {
         );
       }
     },
-    [email, router, status],
+    [email, loginHref, router, status],
   );
 
   async function resend() {

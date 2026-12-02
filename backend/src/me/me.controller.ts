@@ -19,6 +19,7 @@ import { Throttle } from "@nestjs/throttler";
 import { Request, Response } from "express";
 import { memoryStorage } from "multer";
 import { AccessTokenGuard } from "../auth/access-token.guard";
+import { AllowWithoutTwoFactor } from "../auth/allow-without-two-factor.decorator";
 import { AuthenticatedUser } from "../auth/auth.types";
 import { CurrentUser } from "../auth/current-user.decorator";
 import { AVATAR_MAX_BYTES } from "./avatar.storage";
@@ -39,6 +40,7 @@ const avatarUpload = FileInterceptor("file", {
 /** The signed-in user's own account. Every route acts only on the caller. */
 @Controller("me")
 @UseGuards(AccessTokenGuard)
+@AllowWithoutTwoFactor()
 export class MeController {
   constructor(private readonly me: MeService) {}
 

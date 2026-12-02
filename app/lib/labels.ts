@@ -162,10 +162,8 @@ export const FOLLOW_UP_STATUS: Record<FollowUpStatus, { label: string; tone: Sta
 
 /* ---------- Billing ---------- */
 
-/** "1234.5" → "$1,234.50". Amounts come from the API as exact decimal strings. */
-export function formatMoney(value: string | number | null | undefined): string {
-  return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(Number(value ?? 0));
-}
+/** The hospital's own currency, with the other one beside it: "PKR 2,500.00 (≈ $9.03)". */
+export { formatMoney } from "./money";
 
 export const CLAIM_STATUS: Record<ClaimStatus, { label: string; tone: StatusTone }> = {
   DRAFT: { label: "Draft", tone: "neutral" },

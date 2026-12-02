@@ -43,3 +43,26 @@ export function serializeCookie(
     ...(options.secure ? ["Secure"] : []),
   ].join("; ");
 }
+
+type SessionCookies = { accessToken: string; refreshToken: string; refreshExpiresAt: Date };
+type HeaderResponse = { setHeader(name: string, value: string[]): unknown };
+
+function setCookies(response: HeaderResponse, access: string, refresh: string, accessSeconds: number, refreshSeconds: number, secure: boolean) {
+  response.setHeader("Set-Cookie", [
+    serializeCookie(ACCESS_COOKIE, access, { maxAgeSeconds: accessSeconds, path: "/", secure }),
+    serializeCookie(REFRESH_COOKIE, refresh, { maxAgeSeconds: refreshSeconds, path: REFRESH_COOKIE_PATH, secure }),
+    serializeCookie(SESSION_HINT_COOKIE, refreshSeconds > 0 ? "1" : "", { maxAgeSeconds: refreshSeconds, path: "/", secure }),
+  ]);
+}
+
+/** Signs the browser in and returns what the page needs. */
+export function sendSession<T>(response: HeaderResponse, session: SessionCookies & { user: T }, secure: boolean) {
+  const refreshSeconds = Math.max(0, Math.floor((session.refreshExpiresAt.getTime() - Date.now()) / 1000));
+  // The access cookie outlives the JWT slightly; the JWT expiry is authoritative.
+  setCookies(response, session.accessToken, session.refreshToken, 15 * 60, refreshSeconds, secure);
+  return { user: session.user };
+}
+
+export function clearSession(response: HeaderResponse, secure: boolean) {
+  setCookies(response, "", "", 0, 0, secure);
+}

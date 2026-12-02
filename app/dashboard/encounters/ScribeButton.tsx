@@ -55,7 +55,7 @@ export default function ScribeButton({ encounterId, onInsert }: { encounterId: s
   useEffect(() => {
     let cancelled = false;
     getAiStatus()
-      .then((status) => !cancelled && setAvailable(status.available))
+      .then((status) => !cancelled && setAvailable(status.scribeAvailable))
       .catch(() => undefined);
     const timer = window.setTimeout(() => !cancelled && setCanDictate(Boolean(speechRecognition())), 0);
     return () => {

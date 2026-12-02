@@ -10,6 +10,7 @@ import Spinner from "../../../components/ui/Spinner";
 import { getPayerScorecard, type PayerScorecard } from "../../../lib/api-client";
 import { downloadCsv } from "../../../lib/csv";
 import { formatMoney } from "../../../lib/labels";
+import { currencyRow } from "../../../lib/money";
 import { Stat, StatGrid } from "../dashboards/shared";
 import { RateCell, ReportPeriodPicker, useReportPeriod } from "./ReportPeriod";
 
@@ -41,6 +42,7 @@ export default function PayerScorecardView() {
     if (!report) return;
     downloadCsv(`medsync-payer-scorecard-${report.period.from}-to-${report.period.to}.csv`, [
       ["MedSync payer scorecard", `${report.period.from} to ${report.period.to}`],
+      currencyRow(),
       [],
       ["Payer", "Claims submitted", "With payer response", "Awaiting response", "First-pass accepted", "First-pass rate %", "Rejected", "Claims denied", "Denial rate %", "Claims paid", "Average days to pay", "Median days to pay", "Billed", "Payer paid", "Still owed"],
       ...[...report.payers.map((row) => ({ name: row.payerName, row })), { name: "All payers", row: report.totals }].map(({ name, row }) => [

@@ -88,9 +88,10 @@ export class AppointmentController {
     return this.appointments.cancelSeries(id, dto.reason, user, request.ip);
   }
 
+  // Patients can change the time of their own visits. The service limits what they can send.
   @Patch(":id")
-  @RequirePermissions(Permission.AppointmentsWrite)
   update(@Param("id") id: string, @Body() dto: UpdateAppointmentDto, @CurrentUser() user: AuthenticatedUser, @Req() request: Request) {
+    this.assertCanWrite(user);
     return this.appointments.update(id, dto, user, request.ip);
   }
 

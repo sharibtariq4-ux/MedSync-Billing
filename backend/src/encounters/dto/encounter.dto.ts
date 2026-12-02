@@ -80,6 +80,7 @@ export class CodingAnswerDto {
 }
 
 export class ListEncountersDto {
+  @IsOptional() @IsString() @MaxLength(40) after?: string;
   @IsOptional() @IsString() @MaxLength(40) patientId?: string;
   @IsOptional() @IsString() @MaxLength(40) providerId?: string;
 

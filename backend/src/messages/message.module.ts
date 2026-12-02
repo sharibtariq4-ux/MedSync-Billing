@@ -5,6 +5,7 @@ import { Request, Response } from "express";
 import { DOCUMENT_MAX_BYTES } from "../patient-records/documents.service";
 import { PatientRecordsModule } from "../patient-records/patient-records.module";
 import { AccessTokenGuard } from "../auth/access-token.guard";
+import { ChatModule } from "../chat/chat.module";
 import { AuthModule } from "../auth/auth.module";
 import { AuthenticatedUser } from "../auth/auth.types";
 import { CurrentUser } from "../auth/current-user.decorator";
@@ -77,7 +78,7 @@ export class MessageController {
 }
 
 @Module({
-  imports: [AuthModule, PatientRecordsModule],
+  imports: [AuthModule, ChatModule, PatientRecordsModule],
   controllers: [MessageController],
   providers: [MessageService],
 })

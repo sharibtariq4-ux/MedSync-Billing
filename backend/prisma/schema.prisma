@@ -9,6 +9,14 @@ datasource db {
   shadowDatabaseUrl = env("SHADOW_DATABASE_URL")
 }
 
+/// The package an account is on. PLATFORM is the Super Admin's own workspace.
+enum AccountType {
+  SOLO_DOCTOR
+  HOSPITAL
+  BILLING_AGENCY
+  PLATFORM
+}
+
 enum UserRole {
   ADMIN
   DOCTOR
@@ -110,7 +118,14 @@ model Organization {
   city                         String?
   region                       String?
   postalCode                   String?
+  /// USD or PKR: the currency patients are charged in. A database rule stops it changing once money is recorded.
   currency                     String                  @default("USD")
+  /// How many Pakistani rupees one US dollar is worth, for showing the other currency. Null hides it.
+  pkrPerUsd                    Decimal?                @db.Decimal(12, 4)
+  pkrRateAt                    DateTime?
+  /// MANUAL, OFF (show one currency), or the name of the service the rate came from.
+  pkrRateSource                String?
+  aiActions                    AiAction[]
   /// Prefix for generated claim numbers, e.g. MSC-000123.
   claimPrefix                  String                  @default("MSC")
   /// Last claim number issued; incremented atomically per claim.
@@ -129,6 +144,21 @@ model Organization {
   aiSettings                   Json                    @default("{}")
   createdAt                    DateTime                @default(now())
   updatedAt                    DateTime                @updatedAt
+  /// Decides which staff and features the account can have.
+  accountType                  AccountType             @default(HOSPITAL)
+  /// Code patients and doctors type to ask to join, e.g. SHIFA-123 (set by the database when blank).
+  joinCode                     String?                 @unique
+  /// "Hospital Email" people enter to ask to join.
+  hospitalEmail                String?                 @unique
+  subscription                 Subscription?
+  departments                  Department[]
+  memberIds                    MemberId[]
+  enrollmentCodes              EnrollmentCode[]
+  chatRooms                    ChatRoom[]
+  chatMessages                 ChatMessage[]
+  chatBlocks                   ChatBlock[]
+  agencyClients                AgencyConnection[]      @relation("AgencyClients")
+  agencies                     AgencyConnection[]      @relation("ConnectedAgencies")
   users                        User[]
   patients                     Patient[]
   policies                     InsurancePolicy[]
@@ -239,12 +269,68 @@ model Organization {
   vitalSigns                   VitalSigns[]
   letterTemplates              LetterTemplate[]
   patientLetters               PatientLetter[]
+  onlinePayments               OnlinePayment[]
+  clinicalItems                ClinicalItem[]
+  labOrders                    LabOrder[]
+  disclosures                  Disclosure[]
+  planCheckIns                 PlanCheckIn[]
+  savedCards                   SavedCard[]
+  /// Last case number issued (C-000123).
+  caseSequence                 Int                     @default(0)
+  caseWorkflows                CaseWorkflow[]
+  careCases                    CareCase[]
+  caseSteps                    CaseStep[]
+  caseNotes                    CaseNote[]
+  savedReports                 SavedReport[]
 }
 
 model User {
   id                    String                  @id @default(cuid())
   organizationId        String
-  email                 String                  @unique
+  /// Not unique: one person has a profile (User row) in each hospital, all with the same email.
+  email                 String
+  /// One person, several hospitals: their profile in each other hospital points to the one
+  /// that holds the password and two-step sign-in. Null on that main profile.
+  primaryUserId         String?
+  /// Sign-in email and ID. The database fills these on main profiles only, so each is unique.
+  loginEmail            String?                 @unique
+  loginId               String?                 @unique
+  /// PAT-1001, DOC-2001, REC-3001, BILL-4001 or ADM-0001. The same in every hospital.
+  memberCode            String?
+  /// The ID entered at sign-up, until an administrator approves it.
+  requestedCode         String?
+  /// Manages every account and package. Only set by npm run admin:create.
+  isSuperAdmin          Boolean                 @default(false)
+  /// Patients, on their main profile: when their plan ends, and whether it's still the free trial. Set by a trigger.
+  planUntil             DateTime?
+  planTrial             Boolean                 @default(false)
+  /// Blocked by an administrator (status is then INACTIVE).
+  blockedAt             DateTime?
+  /// Who turned this profile's access off: HOSPITAL or PLATFORM (the Super Admin). Null while it's on.
+  accessOffBy           String?
+  /// Rejected sign-up or join request.
+  rejectedAt            DateTime?
+  chatEnabled           Boolean                 @default(true)
+  /// A billing agency's biller working in this hospital. Doesn't use the hospital's staff limit.
+  viaAgencyId           String?
+  departmentId          String?
+  fatherName            String?
+  age                   Int?
+  ageRecordedAt         DateTime?
+  gender                String?
+  address               String?
+  /// CNIC or other ID card number, encrypted with DATA_ENCRYPTION_KEY.
+  nationalIdEncrypted   String?
+  emergencyPhone        String?
+  shift                 String?
+  /// Doctor details from sign-up, copied to the provider record on approval.
+  enrollment            Json?
+  primaryUser           User?                   @relation("HospitalProfiles", fields: [primaryUserId], references: [id], onDelete: Cascade)
+  hospitalProfiles      User[]                  @relation("HospitalProfiles")
+  department            Department?             @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  chatMemberships       ChatMember[]
+  chatMessages          ChatMessage[]
+  signInCodes           SignInCode[]
   passwordHash          String
   role                  UserRole
   status                UserStatus              @default(ACTIVE)
@@ -301,6 +387,9 @@ model User {
   totpRecoveryHashes String[]
 
   @@unique([id, organizationId])
+  @@unique([primaryUserId, organizationId])
+  @@index([memberCode])
+  @@index([requestedCode])
   @@index([organizationId, role, status])
 }
 
@@ -308,6 +397,12 @@ model Patient {
   id                           String             @id @default(cuid())
   organizationId               String
   userId                       String?            @unique
+  /// PAT-1001, set by the database. Matches the sign-in ID once the patient has an account.
+  memberCode                   String?
+  fatherName                   String?
+  age                          Int?
+  ageRecordedAt                DateTime?
+  nationalIdEncrypted          String?
   firstName                    String
   lastName                     String
   dateOfBirth                  DateTime?
@@ -364,9 +459,22 @@ model Patient {
   staffTasks          StaffTask[]
   vitalSigns          VitalSigns[]
   letters             PatientLetter[]
+  onlinePayments      OnlinePayment[]
+  clinicalItems       ClinicalItem[]
+  labOrders           LabOrder[]
+  disclosures         Disclosure[]
+  planCheckIns        PlanCheckIn[]
+  /// Set when this duplicate chart was merged into another one; its records moved there.
+  mergedIntoId        String?
+  savedCards          SavedCard[]
+  careCases           CareCase[]
+
+  enrollmentCodes EnrollmentCode[]
 
   @@unique([id, organizationId])
+  @@unique([organizationId, memberCode])
   @@unique([userId, organizationId])
+  @@index([memberCode])
   @@index([organizationId, lastName, firstName])
   @@index([organizationId, email])
 }
@@ -421,6 +529,11 @@ model Provider {
   npi                  String?
   fullName             String
   specialty            String
+  experienceYears      Int?
+  /// Charged when a visit is booked. Chat opens after it's paid. Null or 0 means no fee.
+  consultationFee      Decimal?                  @db.Decimal(10, 2)
+  departmentId         String?
+  department           Department?               @relation(fields: [departmentId], references: [id], onDelete: SetNull)
   qualifications       String?
   licenseNumber        String?
   licenseState         String?
@@ -460,6 +573,12 @@ model Provider {
 
 model Appointment {
   id                 String            @id @default(cuid())
+  /// APT-SHIFA-DR-ALI-PAT-AHMED-20261202-001, set by the database. Stays the same if the visit moves.
+  code               String?           @unique
+  /// Consultation fee for this visit (a desk sale the patient can pay online or at the desk).
+  consultationSaleId String?           @unique
+  chatRoom           ChatRoom?
+  enrollmentCodes    EnrollmentCode[]
   organizationId     String
   patientId          String
   providerId         String
@@ -748,31 +867,31 @@ model Claim {
   refunds           Refund[]
 
   /// PRIMARY, SECONDARY or TERTIARY: which payer in coordination of benefits this claim bills.
-  payerSequence          String            @default("PRIMARY")
+  payerSequence              String            @default("PRIMARY")
   /// For secondary/tertiary claims: the claim to the previous payer.
-  primaryClaimId         String?
+  primaryClaimId             String?
   /// What earlier payers paid and adjusted (reported on the claim for coordination of benefits).
-  priorPayerPaid         Decimal           @default(0) @db.Decimal(12, 2)
-  priorAdjustments       Decimal           @default(0) @db.Decimal(12, 2)
+  priorPayerPaid             Decimal           @default(0) @db.Decimal(12, 2)
+  priorAdjustments           Decimal           @default(0) @db.Decimal(12, 2)
   /// Earlier payer's remittance details for the 837 2320 loop: payer, paid date, adjustment groups.
-  cobDetails             Json?
+  cobDetails                 Json?
   /// Patient responsibility on this claim that was billed on to the next payer instead.
-  transferredToSecondary Decimal           @default(0) @db.Decimal(12, 2)
-  priorAuthNumber        String?
+  transferredToSecondary     Decimal           @default(0) @db.Decimal(12, 2)
+  priorAuthNumber            String?
   /// Referring (DN), ordering (DK) or supervising (DQ) provider: CMS-1500 box 17 / 837P 2310A or 2420.
   referringProviderName      String?
   referringProviderNpi       String?
   referringProviderQualifier String?
   /// PROFESSIONAL (CMS-1500 / 837P) or INSTITUTIONAL (UB-04 / 837I, for facilities such as
   /// rural health clinics, FQHCs and hospital outpatient departments).
-  claimType              String            @default("PROFESSIONAL")
+  claimType                  String            @default("PROFESSIONAL")
   /// Institutional claims: type of bill, statement period, admission, patient status,
   /// condition / occurrence / value codes, admitting and reason-for-visit diagnoses.
-  institutional          Json?
-  submissionBatchId      String?
-  primaryClaim           Claim?            @relation("ClaimCoordination", fields: [primaryClaimId, organizationId], references: [id, organizationId], onDelete: Restrict)
-  followingClaims        Claim[]           @relation("ClaimCoordination")
-  attachments            ClaimAttachment[]
+  institutional              Json?
+  submissionBatchId          String?
+  primaryClaim               Claim?            @relation("ClaimCoordination", fields: [primaryClaimId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  followingClaims            Claim[]           @relation("ClaimCoordination")
+  attachments                ClaimAttachment[]
 
   @@unique([id, organizationId])
   @@unique([organizationId, claimNumber])
@@ -828,33 +947,35 @@ model ClaimStatusEvent {
 /// Money received from a payer (remittance) or a patient. RECEIVED payments can be
 /// edited and allocated; POSTED ones are applied to claims and change only by reversal.
 model Payment {
-  id               String              @id @default(cuid())
-  organizationId   String
-  reference        String
-  payerName        String
-  payerId          String?
-  patientId        String?
-  paymentDate      DateTime
-  method           String
-  status           PaymentStatus       @default(RECEIVED)
-  amount           Decimal             @db.Decimal(12, 2)
+  id                String              @id @default(cuid())
+  organizationId    String
+  reference         String
+  payerName         String
+  payerId           String?
+  patientId         String?
+  paymentDate       DateTime
+  method            String
+  status            PaymentStatus       @default(RECEIVED)
+  amount            Decimal             @db.Decimal(12, 2)
   /// PAYER or PATIENT.
-  source           String
-  notes            String?
-  postedAt         DateTime?
-  postedById       String?
-  reversedAt       DateTime?
-  reversalReason   String?
+  source            String
+  notes             String?
+  postedAt          DateTime?
+  postedById        String?
+  reversedAt        DateTime?
+  reversalReason    String?
   /// Matched to a bank deposit by staff.
-  reconciledAt     DateTime?
-  depositReference String?
-  createdAt        DateTime            @default(now())
-  updatedAt        DateTime            @updatedAt
-  organization     Organization        @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  payer            Payer?              @relation(fields: [payerId, organizationId], references: [id, organizationId], onDelete: Restrict)
-  patient          Patient?            @relation(fields: [patientId, organizationId], references: [id, organizationId], onDelete: Restrict)
-  postedBy         User?               @relation("PaymentPostedBy", fields: [postedById, organizationId], references: [id, organizationId], onDelete: Restrict)
-  allocations      PaymentAllocation[]
+  reconciledAt      DateTime?
+  depositReference  String?
+  /// Money not applied to any claim that went back to the payer (card refund or chargeback).
+  refundedUnapplied Decimal             @default(0) @db.Decimal(12, 2)
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+  organization      Organization        @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  payer             Payer?              @relation(fields: [payerId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  patient           Patient?            @relation(fields: [patientId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  postedBy          User?               @relation("PaymentPostedBy", fields: [postedById, organizationId], references: [id, organizationId], onDelete: Restrict)
+  allocations       PaymentAllocation[]
 
   @@unique([id, organizationId])
   @@unique([organizationId, reference])
@@ -937,6 +1058,8 @@ model IntegrationConnection {
   status          String       @default("NOT_CONFIGURED")
   environment     String       @default("TEST")
   secretReference String?
+  /// This practice's own account keys (Stripe, Twilio), encrypted. Never sent to the browser.
+  encryptedConfig String?
   lastCheckedAt   DateTime?
   lastError       String?
   createdAt       DateTime     @default(now())
@@ -1130,6 +1253,10 @@ model PatientStatement {
   organization    Organization    @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   patient         Patient         @relation(fields: [patientId, organizationId], references: [id, organizationId], onDelete: Restrict)
   createdBy       User            @relation("StatementCreatedBy", fields: [createdById, organizationId], references: [id, organizationId], onDelete: Restrict)
+  /// The currency and exchange rate on the day it was issued (set by the database), so a reprint never changes.
+  currency        String          @default("")
+  pkrPerUsd       Decimal?        @db.Decimal(12, 4)
+  pkrRateAt       DateTime?
 
   @@unique([organizationId, statementNumber])
   @@index([organizationId, patientId, statementDate])
@@ -1155,12 +1282,15 @@ model Refund {
   status         RefundStatus @default(ISSUED)
   issuedAt       DateTime
   voidReason     String?
-  createdById    String
+  /// Empty when Stripe reported the refund or chargeback.
+  createdById    String?
+  /// The card payment this money came from, for refunds reported by Stripe.
+  paymentId      String?
   createdAt      DateTime     @default(now())
   organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   patient        Patient      @relation(fields: [patientId, organizationId], references: [id, organizationId], onDelete: Restrict)
   claim          Claim        @relation(fields: [claimId, organizationId], references: [id, organizationId], onDelete: Restrict)
-  createdBy      User         @relation("RefundCreatedBy", fields: [createdById, organizationId], references: [id, organizationId], onDelete: Restrict)
+  createdBy      User?        @relation("RefundCreatedBy", fields: [createdById, organizationId], references: [id, organizationId], onDelete: Restrict)
 
   @@index([organizationId, patientId])
   @@index([organizationId, claimId])
@@ -1231,6 +1361,8 @@ model AiConversation {
   organizationId String
   userId         String
   title          String
+  /// What the free assistant is in the middle of: the last topic, patient or unanswered question.
+  state          Json         @default("{}")
   lastMessageAt  DateTime     @default(now())
   createdAt      DateTime     @default(now())
   organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
@@ -1251,6 +1383,8 @@ model AiMessage {
   role           AiMessageRole
   text           String
   content        Json
+  /// Shown with the reply: { sources, suggestions, actionId }.
+  extras         Json           @default("{}")
   /// Tools MedBot used during this turn (names only).
   toolNames      String[]
   /// The patient message matched emergency wording and emergency guidance was shown.
@@ -1508,6 +1642,9 @@ model PaymentPlan {
   updatedAt         DateTime     @updatedAt
   organization      Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   patient           Patient      @relation(fields: [patientId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  /// Autopay: the patient's own choice, for what falls due after autopayConsentAt.
+  autopayCardId     String?
+  autopayConsentAt  DateTime?
 
   @@index([organizationId, status])
   @@index([organizationId, patientId])
@@ -1710,6 +1847,11 @@ model Review {
   status         String       @default("REQUESTED")
   requestedAt    DateTime     @default(now())
   completedAt    DateTime?
+  /// Reply shown to the patient, and whether staff have dealt with the rating.
+  staffReply     String?
+  repliedAt      DateTime?
+  repliedById    String?
+  handledAt      DateTime?
   organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
 
   @@index([organizationId, status])
@@ -1890,31 +2032,34 @@ model PackageOffer {
 
 /// A package or membership a patient holds.
 model PatientPackage {
-  id              String              @id @default(cuid())
-  organizationId  String
-  patientId       String
-  offerId         String
-  kind            String
-  name            String
-  price           Decimal             @db.Decimal(12, 2)
-  visitsTotal     Int?
-  visitType       String?
-  discountPercent Decimal?            @db.Decimal(5, 2)
-  billingInterval String?
-  startsAt        DateTime
-  expiresAt       DateTime?
+  id               String              @id @default(cuid())
+  organizationId   String
+  patientId        String
+  offerId          String
+  kind             String
+  name             String
+  price            Decimal             @db.Decimal(12, 2)
+  visitsTotal      Int?
+  visitType        String?
+  discountPercent  Decimal?            @db.Decimal(5, 2)
+  billingInterval  String?
+  startsAt         DateTime
+  expiresAt        DateTime?
   /// Membership: when the next dues are raised.
-  nextDueAt       DateTime?
+  nextDueAt        DateTime?
   /// Membership: start of the current period (visit allowance resets).
-  periodStart     DateTime?
+  periodStart      DateTime?
   /// ACTIVE, USED_UP, EXPIRED or CANCELLED
-  status          String              @default("ACTIVE")
-  saleId          String?
-  cancelledAt     DateTime?
-  createdById     String
-  createdAt       DateTime            @default(now())
-  organization    Organization        @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  redemptions     PackageRedemption[]
+  status           String              @default("ACTIVE")
+  saleId           String?
+  cancelledAt      DateTime?
+  createdById      String
+  createdAt        DateTime            @default(now())
+  organization     Organization        @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  redemptions      PackageRedemption[]
+  /// Autopay: the patient's own choice, for what falls due after autopayConsentAt.
+  autopayCardId    String?
+  autopayConsentAt DateTime?
 
   @@unique([id, organizationId])
   @@index([organizationId, patientId])
@@ -2260,3 +2405,539 @@ model PatientLetter {
   @@index([organizationId, patientId, createdAt])
 }
 
+/// One card payment started by a patient. Links Stripe's records to ours.
+model OnlinePayment {
+  id              String       @id @default(cuid())
+  organizationId  String
+  patientId       String
+  /// PATIENT_BALANCE (visits) or SALE (desk sale, membership dues or missed-visit fee)
+  purpose         String
+  saleId          String?
+  amount          Decimal      @db.Decimal(12, 2)
+  /// The currency the card is charged in (set by the database).
+  currency        String       @default("")
+  /// OPEN, PAID or EXPIRED
+  status          String       @default("OPEN")
+  /// Whose Stripe account: the organization id, or "server" for the server's keys.
+  account         String
+  sessionId       String?      @unique
+  checkoutUrl     String?
+  paymentIntentId String?
+  /// The payment recorded for visits (or for money a sale couldn't take).
+  paymentId       String?
+  /// Part applied to the sale.
+  saleAmount      Decimal      @default(0) @db.Decimal(12, 2)
+  /// Money returned so far: refunds and chargebacks.
+  returnedAmount  Decimal      @default(0) @db.Decimal(12, 2)
+  /// Stripe's dispute status, e.g. needs_response, won or lost.
+  disputeStatus   String?
+  createdAt       DateTime     @default(now())
+  paidAt          DateTime?
+  organization    Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  patient         Patient      @relation(fields: [patientId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  /// CHECKOUT (the patient paid on Stripe's page) or AUTOPAY (saved card). Status can also be FAILED.
+  source          String       @default("CHECKOUT")
+  /// What an autopay charge is for, plus the try number, so each try is made once.
+  autopayKey      String?      @unique
+  savedCardId     String?
+  failureReason   String?
+
+  @@unique([account, paymentIntentId])
+  @@index([organizationId, patientId, status])
+  @@index([organizationId, paymentId])
+}
+
+/// A refund or chargeback reported by Stripe. Recorded once, and undone once if Stripe undoes it.
+model OnlineReturn {
+  id              String   @id @default(cuid())
+  account         String
+  /// Stripe's refund (re_...) or dispute (dp_...) id.
+  externalId      String
+  /// REFUND or CHARGEBACK
+  kind            String
+  paymentIntentId String?
+  onlinePaymentId String?
+  amount          Decimal  @db.Decimal(12, 2)
+  /// WAITING (its payment isn't recorded yet), RECORDED or UNDONE
+  status          String
+  unappliedAmount Decimal  @default(0) @db.Decimal(12, 2)
+  saleAmount      Decimal  @default(0) @db.Decimal(12, 2)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@unique([account, externalId])
+  @@index([account, paymentIntentId])
+}
+
+/// Structured health record entries: allergies, medications, problems and immunizations.
+model ClinicalItem {
+  id             String       @id @default(cuid())
+  organizationId String
+  patientId      String
+  /// ALLERGY, MEDICATION, PROBLEM or IMMUNIZATION
+  kind           String
+  name           String
+  /// ACTIVE, INACTIVE, RESOLVED (problems), COMPLETED (immunizations) or ENTERED_IN_ERROR
+  status         String       @default("ACTIVE")
+  /// ICD-10-CM for problems, CVX for immunizations.
+  code           String?
+  /// Allergies
+  severity       String?
+  reaction       String?
+  /// Medications
+  dose           String?
+  route          String?
+  frequency      String?
+  prescriber     String?
+  /// Immunizations
+  lotNumber      String?
+  manufacturer   String?
+  site           String?
+  startDate      DateTime?    @db.Date
+  endDate        DateTime?    @db.Date
+  notes          String?
+  recordedById   String
+  updatedById    String?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  patient        Patient      @relation(fields: [patientId, organizationId], references: [id, organizationId], onDelete: Restrict)
+
+  @@index([organizationId, patientId, kind])
+}
+
+/// A lab order tracked by the practice. Orders and results are entered by staff (no lab connection).
+model LabOrder {
+  id                String       @id @default(cuid())
+  organizationId    String
+  patientId         String
+  orderedById       String
+  labName           String?
+  tests             String[]
+  diagnosisCodes    String[]
+  instructions      String?
+  /// ORDERED, COLLECTED, RESULTED, REVIEWED or CANCELLED
+  status            String       @default("ORDERED")
+  /// [{ name, value, unit, range, flag }] where flag is NORMAL, LOW, HIGH or ABNORMAL
+  results           Json         @default("[]")
+  resultedAt        DateTime?
+  reviewedAt        DateTime?
+  reviewedById      String?
+  reviewNote        String?
+  /// The patient sees reviewed results only after a clinician shares them.
+  sharedWithPatient Boolean      @default(false)
+  cancelReason      String?
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
+  organization      Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  patient           Patient      @relation(fields: [patientId, organizationId], references: [id, organizationId], onDelete: Restrict)
+
+  @@index([organizationId, patientId, createdAt])
+  @@index([organizationId, status])
+}
+
+/// Accounting of disclosures (45 CFR 164.528). Entries are corrected by voiding, never deleted.
+model Disclosure {
+  id               String       @id @default(cuid())
+  organizationId   String
+  patientId        String
+  disclosedOn      DateTime     @db.Date
+  recipient        String
+  recipientAddress String?
+  purpose          String
+  description      String
+  voidReason       String?
+  voidedAt         DateTime?
+  createdById      String
+  createdAt        DateTime     @default(now())
+  organization     Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  patient          Patient      @relation(fields: [patientId, organizationId], references: [id, organizationId], onDelete: Restrict)
+
+  @@index([organizationId, patientId, disclosedOn])
+}
+
+/// A patient's own progress note on a shared care plan.
+model PlanCheckIn {
+  id             String       @id @default(cuid())
+  organizationId String
+  patientId      String
+  planId         String
+  /// 0 (no progress) to 10 (goal reached)
+  progress       Int
+  note           String?
+  createdAt      DateTime     @default(now())
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  patient        Patient      @relation(fields: [patientId, organizationId], references: [id, organizationId], onDelete: Restrict)
+
+  @@index([organizationId, planId, createdAt])
+}
+
+/// A card a patient saved for autopay. Stripe holds the card; these are only its references.
+model SavedCard {
+  id              String       @id @default(cuid())
+  organizationId  String
+  patientId       String
+  /// Whose Stripe account: the organization id, or "server".
+  account         String
+  customerId      String?
+  paymentMethodId String?
+  brand           String?
+  last4           String?
+  expMonth        Int?
+  expYear         Int?
+  /// PENDING (the patient hasn't finished on Stripe's page), ACTIVE or REMOVED
+  status          String       @default("PENDING")
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+  organization    Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  patient         Patient      @relation(fields: [patientId, organizationId], references: [id, organizationId], onDelete: Restrict)
+
+  @@index([organizationId, patientId, status])
+}
+
+/// A practice's own steps for one kind of case. Copied into each case when it's opened.
+model CaseWorkflow {
+  id             String       @id @default(cuid())
+  organizationId String
+  name           String
+  type           String
+  /// [{ title, dueDays }], due that many days after the case is opened.
+  steps          Json
+  active         Boolean      @default(true)
+  createdById    String
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+
+  @@index([organizationId, active])
+}
+
+/// A case worked for a patient: care management, an appeal, a grievance and so on.
+model CareCase {
+  id             String       @id @default(cuid())
+  organizationId String
+  patientId      String
+  number         String
+  /// See CASE_TYPES in cases.service.ts. Clinical types need clinical access.
+  type           String
+  title          String
+  summary        String?
+  /// LOW, NORMAL, HIGH or URGENT
+  priority       String       @default("NORMAL")
+  /// OPEN, ON_HOLD or CLOSED
+  status         String       @default("OPEN")
+  ownerId        String
+  dueDate        DateTime?    @db.Date
+  outcome        String?
+  closedAt       DateTime?
+  createdById    String
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  patient        Patient      @relation(fields: [patientId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  steps          CaseStep[]
+  notes          CaseNote[]
+
+  @@unique([id, organizationId])
+  @@unique([organizationId, number])
+  @@index([organizationId, status, createdAt])
+  @@index([organizationId, patientId])
+  @@index([organizationId, ownerId, status])
+}
+
+model CaseStep {
+  id             String       @id @default(cuid())
+  organizationId String
+  caseId         String
+  position       Int
+  title          String
+  dueDate        DateTime?    @db.Date
+  /// OPEN, DONE or SKIPPED
+  status         String       @default("OPEN")
+  completedById  String?
+  completedAt    DateTime?
+  createdAt      DateTime     @default(now())
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  case           CareCase     @relation(fields: [caseId, organizationId], references: [id, organizationId], onDelete: Cascade)
+
+  @@index([organizationId, caseId, position])
+  @@index([organizationId, status, dueDate])
+}
+
+/// Case notes can't be changed or deleted. Changes to the case add one too (author null = MedSync).
+model CaseNote {
+  id             String       @id @default(cuid())
+  organizationId String
+  caseId         String
+  authorId       String?
+  body           String
+  /// NOTE (written by someone) or CHANGE (recorded automatically)
+  kind           String       @default("NOTE")
+  createdAt      DateTime     @default(now())
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  case           CareCase     @relation(fields: [caseId, organizationId], references: [id, organizationId], onDelete: Cascade)
+
+  @@index([organizationId, caseId, createdAt])
+}
+
+/// A custom report. Only its settings are saved; results are always read live.
+model SavedReport {
+  id             String       @id @default(cuid())
+  organizationId String
+  ownerId        String
+  name           String
+  dataset        String
+  /// { columns, filters, groupBy, period, from, to }
+  config         Json
+  /// NONE, WEEKLY or MONTHLY: when its owner is reminded to run it.
+  reminder       String       @default("NONE")
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+
+  @@index([organizationId, ownerId])
+}
+
+/**
+ * ---------- Packages, hospital profiles, IDs and chat (Stage 9a) ----------
+ */
+
+/// Price and limits of each package. A null limit means unlimited.
+model PackagePlan {
+  type                AccountType @id
+  name                String
+  monthlyPrice        Decimal     @db.Decimal(12, 2)
+  yearlyPrice         Decimal     @db.Decimal(12, 2)
+  currency            String      @default("USD")
+  maxDoctors          Int?
+  maxReceptionists    Int?
+  maxBillers          Int?
+  maxPatientsPerMonth Int?
+  /// Billing agencies: how many hospitals and solo doctors they can connect to.
+  maxConnections      Int?
+  updatedAt           DateTime    @updatedAt
+}
+
+/// An account's package. The package type is Organization.accountType.
+model Subscription {
+  organizationId String       @id
+  /// MONTHLY or YEARLY
+  cycle          String
+  /// The price agreed for this account.
+  price          Decimal      @db.Decimal(12, 2)
+  currency       String
+  startsAt       DateTime     @default(now())
+  expiresAt      DateTime
+  /// The free first week. Renewing or changing the package ends it.
+  trial          Boolean      @default(false)
+  updatedAt      DateTime     @updatedAt
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+}
+
+model Department {
+  id             String       @id @default(cuid())
+  organizationId String
+  name           String
+  createdAt      DateTime     @default(now())
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  users          User[]
+  providers      Provider[]
+
+  @@unique([organizationId, name])
+}
+
+/// A staff ID an administrator created before the person signs up.
+model MemberId {
+  code           String       @id
+  organizationId String
+  role           UserRole
+  firstName      String
+  lastName       String
+  email          String?
+  phone          String?
+  /// AVAILABLE, CLAIMED or DELETED
+  status         String       @default("AVAILABLE")
+  claimedById    String?
+  createdById    String
+  createdAt      DateTime     @default(now())
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, role, status])
+}
+
+/// A patient's earlier ID, kept so a printed card still signs them in.
+model MemberIdAlias {
+  code      String   @id
+  userId    String
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+/// A patient's private QR code: proves which chart and hospital they belong to. Used once.
+model EnrollmentCode {
+  id             String       @id @default(cuid())
+  organizationId String
+  patientId      String
+  appointmentId  String?
+  tokenHash      String       @unique
+  createdById    String
+  expiresAt      DateTime
+  usedAt         DateTime?
+  revokedAt      DateTime?
+  createdAt      DateTime     @default(now())
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  patient        Patient      @relation(fields: [patientId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  appointment    Appointment? @relation(fields: [appointmentId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, patientId])
+}
+
+/// A billing agency working for a hospital or solo doctor.
+model AgencyConnection {
+  id             String       @id @default(cuid())
+  agencyId       String
+  organizationId String
+  active         Boolean      @default(true)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  agency         Organization @relation("AgencyClients", fields: [agencyId], references: [id], onDelete: Cascade)
+  organization   Organization @relation("ConnectedAgencies", fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([agencyId, organizationId])
+}
+
+/// One-time sign-in or password reset code sent by email or text. Only a hash is kept.
+model SignInCode {
+  id        String   @id @default(cuid())
+  userId    String
+  /// LOGIN or RESET
+  purpose   String
+  codeHash  String
+  attempts  Int      @default(0)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, purpose])
+}
+
+/// A chat between two people in one hospital. It belongs to exactly one appointment, or is
+/// one role-to-role conversation (the database checks this).
+model ChatRoom {
+  id             String        @id @default(cuid())
+  organizationId String
+  appointmentId  String?       @unique
+  /// CONV-000001 for role-to-role conversations.
+  conversationId String?       @unique
+  /// The two user ids, sorted and joined, so each pair has one conversation in a hospital.
+  pairKey        String?
+  enabled        Boolean       @default(true)
+  lastMessageAt  DateTime?
+  createdAt      DateTime      @default(now())
+  organization   Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  appointment    Appointment?  @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+  members        ChatMember[]
+  messages       ChatMessage[]
+
+  @@unique([id, organizationId])
+  @@unique([organizationId, pairKey])
+  @@index([organizationId, lastMessageAt])
+}
+
+model ChatMember {
+  roomId         String
+  userId         String
+  organizationId String
+  readAt         DateTime?
+  room           ChatRoom  @relation(fields: [roomId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  user           User      @relation(fields: [userId, organizationId], references: [id, organizationId], onDelete: Cascade)
+
+  @@id([roomId, userId])
+  @@index([userId])
+}
+
+model ChatMessage {
+  id             String       @id @default(cuid())
+  roomId         String
+  organizationId String
+  senderId       String
+  body           String
+  createdAt      DateTime     @default(now())
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  room           ChatRoom     @relation(fields: [roomId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  sender         User         @relation(fields: [senderId, organizationId], references: [id, organizationId], onDelete: Restrict)
+
+  @@index([roomId, createdAt])
+}
+
+/// Chat turned off between two people in a hospital, in every room they share.
+model ChatBlock {
+  organizationId String
+  /// The two user ids, sorted and joined.
+  pairKey        String
+  createdById    String
+  createdAt      DateTime     @default(now())
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@id([organizationId, pairKey])
+}
+
+/**
+ * ---------- AI assistant: stored health information and confirmed actions (Stage 10) ----------
+ */
+
+/// Public health information saved from MedlinePlus, openFDA, WHO and NIH. It has no patient data
+/// and is shared by every organization. Filled by: npm run knowledge:import
+model KnowledgeArticle {
+  /// Source and its own id, e.g. medlineplus:diabetes or openfda:metformin.
+  id         String   @id
+  /// MEDLINEPLUS, OPENFDA, WHO or NIH
+  source     String
+  /// TOPIC, DRUG, TEST or LINK (only a link, because the page's text can't be copied)
+  kind       String
+  title      String
+  /// Other names people search for.
+  aliases    String[]
+  body       String
+  url        String
+  importedAt DateTime
+
+  @@index([source, kind])
+}
+
+/// Something the assistant prepared. It runs only after the same person confirms it, and only once.
+/// Answers from live medical sources (MedlinePlus, openFDA, DailyMed, PubMed). Only medical
+/// terms are stored as keys, never anyone's question or details.
+model KnowledgeCache {
+  key       String   @id
+  source    String
+  documents Json
+  fetchedAt DateTime
+  expiresAt DateTime
+
+  @@index([expiresAt])
+}
+
+model AiAction {
+  id             String       @id @default(cuid())
+  organizationId String
+  userId         String
+  conversationId String
+  /// BOOK_APPOINTMENT, CANCEL_APPOINTMENT and so on.
+  kind           String
+  /// Exactly what will be sent to the service.
+  input          Json
+  /// What the person is asked to confirm: [[label, value], ...]
+  summary        Json
+  /// PENDING, RUNNING, DONE, FAILED or CANCELLED
+  status         String       @default("PENDING")
+  result         String?
+  expiresAt      DateTime
+  createdAt      DateTime     @default(now())
+  completedAt    DateTime?
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, userId, status])
+  @@index([conversationId])
+}

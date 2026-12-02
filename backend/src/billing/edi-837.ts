@@ -1,3 +1,4 @@
+import { lineAdjudication, otherPayerLoops } from "./edi-cob";
 import type { ClaimFormView } from "./claim-form";
 
 /**
@@ -46,6 +47,11 @@ export function clean(value: string | number | null | undefined, max = 60): stri
 }
 
 export const digits = (value: string | null | undefined) => (value ?? "").replace(/\D/g, "");
+/** A phone number for a US claim file: 10 digits, without the +1 a saved number starts with. */
+export const claimPhone = (value: string | null | undefined) => {
+  const all = digits(value);
+  return all.length === 11 && all.startsWith("1") ? all.slice(1) : all;
+};
 export const pad = (value: string, length: number) => value.padEnd(length, " ").slice(0, length);
 export const ymd = (date: Date) => date.toISOString().slice(0, 10).replace(/-/g, "");
 export const hm = (date: Date) => date.toISOString().slice(11, 16).replace(":", "");
@@ -110,7 +116,7 @@ export function build837P(claims: ClaimFormView[], envelope: Envelope): string {
 
   // 1000A submitter, 1000B receiver.
   seg("NM1", "41", "2", clean(envelope.submitterName), "", "", "", "", "46", sender);
-  seg("PER", "IC", clean(envelope.contactName), "TE", digits(envelope.contactPhone) || "0000000000");
+  seg("PER", "IC", clean(envelope.contactName), "TE", claimPhone(envelope.contactPhone) || "0000000000");
   seg("NM1", "40", "2", clean(envelope.receiverName), "", "", "", "", "46", receiver);
 
   // 2000A / 2010AA billing provider (taken from the first claim; all claims share the practice).
@@ -179,26 +185,7 @@ export function build837P(claims: ClaimFormView[], envelope: Envelope): string {
     if (claim.renderingProvider.taxonomy) seg("PRV", "PE", "PXC", clean(claim.renderingProvider.taxonomy, 10));
 
     // 2320 / 2330 other payer (coordination of benefits) for secondary and tertiary claims.
-    const cob = claim.otherInsurance;
-    if (cob) {
-      const otherSelf = (cob.relationship ?? "18") === "18";
-      seg("SBR", SEQUENCE_CODE[cob.payerSequence] ?? "P", otherSelf ? "18" : "G8", clean(cob.groupNumber, 50), "", "", "", "", "", filing);
-      const byGroup = new Map<string, Array<{ reason: string; amount: string }>>();
-      for (const adjustment of cob.adjustments) {
-        if (Number(adjustment.amount) === 0) continue;
-        byGroup.set(adjustment.group, [...(byGroup.get(adjustment.group) ?? []), adjustment]);
-      }
-      for (const [group, rows] of byGroup) {
-        // CAS carries up to six reason/amount pairs.
-        seg("CAS", group, ...rows.slice(0, 6).flatMap((row) => [clean(row.reason, 5), money(row.amount), ""]));
-      }
-      seg("AMT", "D", money(cob.paid));
-      seg("OI", "", "", "Y", "", "", "Y");
-      const otherHolder = otherSelf ? { first: claim.patient.firstName, last: claim.patient.lastName } : splitPerson(cob.policyHolder ?? "");
-      seg("NM1", "IL", "1", clean(otherHolder.last || claim.patient.lastName), clean(otherHolder.first || claim.patient.firstName, 35), "", "", "", "MI", clean(cob.memberId ?? "UNKNOWN", 80));
-      seg("NM1", "PR", "2", clean(cob.payerName), "", "", "", "", "PI", clean(cob.payerCode ?? "UNKNOWN", 80));
-      if (cob.paidDate) seg("DTP", "573", "D8", cob.paidDate.replace(/-/g, ""));
-    }
+    otherPayerLoops(seg, claim);
 
     // 2400 service lines.
     claim.lines.forEach((line, index) => {
@@ -212,6 +199,8 @@ export function build837P(claims: ClaimFormView[], envelope: Envelope): string {
         seg("LIN", "", "N4", clean(line.ndc.code, 11));
         seg("CTP", "", "", "", Number(line.ndc.quantity.toFixed(3)), clean(line.ndc.unit, 2));
       }
+      // 2430 line payments by the earlier payers.
+      lineAdjudication(seg, claim, line.lineNumber);
     });
   }
 

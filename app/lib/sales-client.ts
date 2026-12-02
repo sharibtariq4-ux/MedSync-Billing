@@ -98,7 +98,7 @@ export type Sale = {
 export type SaleSummary = { id: string; number: string; kind: string; status: Sale["status"]; soldAt: string; patientId: string | null; customerName: string; items: string; total: Money; paid: Money; owed: Money };
 
 export const createSale = (input: SaleInput) => apiRequest<Sale>("/sales", { method: "POST", body: JSON.stringify(input) });
-export const listSales = (filter: { from?: string; to?: string; status?: string; patientId?: string } = {}) => {
+export const listSales = (filter: { from?: string; to?: string; status?: string; patientId?: string; after?: string } = {}) => {
   const params = new URLSearchParams(Object.entries(filter).filter((entry): entry is [string, string] => Boolean(entry[1])));
   const query = params.toString();
   return apiRequest<SaleSummary[]>(`/sales${query ? `?${query}` : ""}`);
@@ -138,7 +138,8 @@ export type GiftCard = {
   expiresAt: string | null;
   createdAt: string;
 };
-export const listGiftCards = (q?: string) => apiRequest<GiftCard[]>(`/gift-cards${q ? `?q=${encodeURIComponent(q)}` : ""}`);
+export const listGiftCards = (q?: string, after?: string) =>
+  apiRequest<GiftCard[]>(`/gift-cards?${new URLSearchParams({ ...(q ? { q } : {}), ...(after ? { after } : {}) }).toString()}`);
 export const giftCardBalance = (code: string) =>
   apiRequest<{ code: string; balance: Money; status: string; expiresAt: string | null }>(`/gift-cards/balance/${encodeURIComponent(code)}`);
 export const myGiftCardBalance = (code: string) =>
@@ -171,6 +172,8 @@ export type Wallet = {
   giftCards: Array<{ id: string; code: string; initialAmount: Money; balance: Money; status: string; recipientName: string | null; createdAt: string }>;
   owed: Money | null;
   sales: Array<{ id: string; number: string; kind: string; status: Sale["status"]; soldAt: string; total: Money; owed: Money }>;
+  /** Patient portal only: whether purchases can be paid online. */
+  canPayOnline?: boolean;
 };
 export const getWallet = (patientId: string) => apiRequest<Wallet>(`/patients/${encodeURIComponent(patientId)}/wallet`);
 export const getMyWallet = () => apiRequest<Wallet>("/portal/wallet");

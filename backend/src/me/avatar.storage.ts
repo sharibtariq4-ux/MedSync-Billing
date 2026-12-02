@@ -4,6 +4,7 @@ import { randomBytes } from "node:crypto";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import * as path from "node:path";
 import sharp from "sharp";
+import { dataKey, decryptBuffer, encryptBuffer, isEncrypted } from "../common/encryption";
 
 export const AVATAR_MAX_BYTES = 2 * 1024 * 1024;
 const AVATAR_SIZE = 512;
@@ -19,17 +20,18 @@ export function avatarUrlFor(userId: string, avatarKey: string | null): string |
 }
 
 /**
- * Profile pictures on private local disk (UPLOAD_DIR). Production deployments
- * should swap this for encrypted object storage behind the same interface.
+ * Profile pictures on private local disk (UPLOAD_DIR), encrypted when DATA_ENCRYPTION_KEY is set.
  * Files are never served statically, only through authenticated routes.
  */
 @Injectable()
 export class AvatarStorage {
   private readonly logger = new Logger(AvatarStorage.name);
   private readonly root: string;
+  private readonly key: Buffer | null;
 
   constructor(config: ConfigService) {
     this.root = path.resolve(config.get<string>("UPLOAD_DIR", "./storage"));
+    this.key = dataKey(config.get<string>("DATA_ENCRYPTION_KEY"));
   }
 
   /**
@@ -70,12 +72,15 @@ export class AvatarStorage {
     );
     const target = this.resolve(key);
     await mkdir(path.dirname(target), { recursive: true });
-    await writeFile(target, output, { mode: 0o600 });
+    await writeFile(target, this.key ? encryptBuffer(output, this.key) : output, { mode: 0o600 });
     return key;
   }
 
-  read(key: string): Promise<Buffer> {
-    return readFile(this.resolve(key));
+  async read(key: string): Promise<Buffer> {
+    const stored = await readFile(this.resolve(key));
+    if (!isEncrypted(stored)) return stored;
+    if (!this.key) throw new Error("DATA_ENCRYPTION_KEY isn't set, so this picture can't be opened.");
+    return decryptBuffer(stored, this.key);
   }
 
   async remove(key: string | null): Promise<void> {

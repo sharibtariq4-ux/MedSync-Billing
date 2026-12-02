@@ -4,6 +4,7 @@ import { AuthenticatedUser } from "../auth/auth.types";
 import { Permission } from "../auth/permissions";
 import { recordAudit } from "../common/audit";
 import { customMethods, redeemGiftCard, restoreGiftCard } from "../sales/gift-cards";
+import { pageAfter } from "../common/paging";
 import { PrismaService } from "../prisma/prisma.service";
 import { amount, money, SUBMITTED_CLAIM_STATUSES, sum, ZERO } from "./billing-rules";
 import { claimFinancials } from "./claim-scrubber";
@@ -39,13 +40,14 @@ export class PaymentService {
   async list(query: ListPaymentsDto, user: AuthenticatedUser) {
     const payments = await this.prisma.payment.findMany({
       where: {
+        NOT: { id: query.after },
         organizationId: user.organizationId,
         ...(query.status ? { status: query.status } : {}),
         ...(query.source ? { source: query.source } : {}),
       },
       include: { allocations: { select: { amount: true } } },
-      orderBy: [{ paymentDate: "desc" }, { createdAt: "desc" }],
-      take: query.limit ?? 200,
+      orderBy: [{ paymentDate: "desc" }, { createdAt: "desc" }, { id: "desc" }],
+      ...(await pageAfter(this.prisma.payment, user.organizationId, query.after, query.limit)),
     });
     return payments.map(({ allocations, amount: total, ...payment }) => {
       const applied = sum(allocations.map((allocation) => allocation.amount));
@@ -53,7 +55,7 @@ export class PaymentService {
         ...payment,
         amount: amount(money(total)),
         applied: amount(applied),
-        unapplied: amount(money(total).minus(applied)),
+        unapplied: amount(money(total).minus(applied).minus(payment.refundedUnapplied)),
         claimCount: allocations.length,
       };
     });
@@ -159,6 +161,9 @@ export class PaymentService {
       throw new BadRequestException("Only posted payments can be reversed.");
     }
     await this.serializable(async (tx) => {
+      // Reversing it too would add the returned money to the patient's balance twice.
+      const returned = await tx.onlinePayment.count({ where: { organizationId: user.organizationId, paymentId: payment.id, returnedAmount: { gt: 0 } } });
+      if (returned) throw new BadRequestException("Some of this payment was already returned to the card, which updated the balances. Refund the rest to the card instead of reversing it.");
       const updated = await tx.payment.updateMany({
         where: { id: payment.id, status: { in: [PaymentStatus.POSTED, PaymentStatus.RECONCILED] } },
         data: { status: PaymentStatus.REVERSED, reversedAt: new Date(), reversalReason: reason.trim() },
@@ -193,7 +198,6 @@ export class PaymentService {
         refunds: { select: { amount: true, status: true } },
       },
       orderBy: { serviceDate: "asc" },
-      take: 300,
     });
     return claims
       .map((claim) => {
@@ -227,7 +231,6 @@ export class PaymentService {
       where: { organizationId: user.organizationId, status: { in: [PaymentStatus.RECEIVED, PaymentStatus.POSTED] }, method: { not: "WRITE_OFF" } },
       include: { allocations: { select: { amount: true } } },
       orderBy: { paymentDate: "asc" },
-      take: 1000,
     });
     const rows = payments.map((payment) => {
       const applied = sum(payment.allocations.map((allocation) => allocation.amount));
@@ -240,7 +243,7 @@ export class PaymentService {
         method: payment.method,
         status: payment.status,
         amount: money(payment.amount),
-        unapplied: money(payment.amount).minus(applied),
+        unapplied: money(payment.amount).minus(applied).minus(payment.refundedUnapplied),
       };
     });
     const present = (row: (typeof rows)[number]) => ({ ...row, amount: amount(row.amount), unapplied: amount(row.unapplied) });
@@ -395,7 +398,7 @@ export class PaymentService {
       status: payment.status,
       amount: amount(money(payment.amount)),
       applied: amount(applied),
-      unapplied: amount(money(payment.amount).minus(applied)),
+      unapplied: amount(money(payment.amount).minus(applied).minus(payment.refundedUnapplied)),
       notes: payment.notes,
       postedAt: payment.postedAt,
       postedBy: payment.postedBy ? [payment.postedBy.firstName, payment.postedBy.lastName].filter(Boolean).join(" ") : null,

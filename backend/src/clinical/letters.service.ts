@@ -176,7 +176,7 @@ export class LettersService {
   async list(patientId: string, user: AuthenticatedUser) {
     const patient = await this.prisma.patient.findFirst({ where: { id: patientId, organizationId: user.organizationId }, select: { id: true } });
     if (!patient) throw new NotFoundException("Patient not found.");
-    const letters = await this.prisma.patientLetter.findMany({ where: { organizationId: user.organizationId, patientId }, orderBy: { createdAt: "desc" }, take: 200 });
+    const letters = await this.prisma.patientLetter.findMany({ where: { organizationId: user.organizationId, patientId }, orderBy: { createdAt: "desc" } });
     const names = await this.authorNames(letters.map((letter) => letter.authorId));
     return { letters: letters.map((letter) => this.present(letter, names)) };
   }

@@ -5,21 +5,22 @@ import type { ApiRole } from "./roles";
  * They exist only in a development database. The login pages offer them only when
  * NEXT_PUBLIC_DEMO_LOGIN=true at build time, so production builds never show them.
  */
-export type DemoAccount = { email: string; password: string };
+export type DemoAccount = { memberCode: string; email: string; password: string };
 
 export const DEMO_PASSWORD = "Demo-Password-123";
 
-const DEMO_EMAILS: Record<ApiRole, string> = {
-  ADMIN: "demo.admin@medsync.test",
-  DOCTOR: "demo.doctor@medsync.test",
-  BILLING_SPECIALIST: "demo.billing@medsync.test",
-  RECEPTIONIST: "demo.reception@medsync.test",
-  PATIENT: "demo.patient@medsync.test",
+/** npm run seed:demo gives these accounts the same IDs every time. */
+const DEMO_ACCOUNTS: Record<ApiRole, { memberCode: string; email: string }> = {
+  ADMIN: { memberCode: "ADM-9001", email: "demo.admin@medsync.test" },
+  DOCTOR: { memberCode: "DOC-9001", email: "demo.doctor@medsync.test" },
+  BILLING_SPECIALIST: { memberCode: "BILL-9001", email: "demo.billing@medsync.test" },
+  RECEPTIONIST: { memberCode: "REC-9001", email: "demo.reception@medsync.test" },
+  PATIENT: { memberCode: "PAT-9001", email: "demo.patient@medsync.test" },
 };
 
 export function demoAccountFor(role: ApiRole): DemoAccount | undefined {
   if (process.env.NEXT_PUBLIC_DEMO_LOGIN !== "true") return undefined;
-  return { email: DEMO_EMAILS[role], password: DEMO_PASSWORD };
+  return { ...DEMO_ACCOUNTS[role], password: DEMO_PASSWORD };
 }
 
 const DEMO_ORDER: ApiRole[] = ["ADMIN", "DOCTOR", "BILLING_SPECIALIST", "RECEPTIONIST", "PATIENT"];
@@ -27,5 +28,5 @@ const DEMO_ORDER: ApiRole[] = ["ADMIN", "DOCTOR", "BILLING_SPECIALIST", "RECEPTI
 /** Every demo account, for the general sign-in page; empty unless demo login is on. */
 export function allDemoAccounts(): Array<DemoAccount & { role: ApiRole }> {
   if (process.env.NEXT_PUBLIC_DEMO_LOGIN !== "true") return [];
-  return DEMO_ORDER.map((role) => ({ role, email: DEMO_EMAILS[role], password: DEMO_PASSWORD }));
+  return DEMO_ORDER.map((role) => ({ role, ...DEMO_ACCOUNTS[role], password: DEMO_PASSWORD }));
 }

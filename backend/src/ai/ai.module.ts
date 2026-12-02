@@ -18,7 +18,15 @@ import { RequirePermissions } from "../auth/permissions.decorator";
 import { PermissionsGuard } from "../auth/permissions.guard";
 import { BillingModule } from "../billing/billing.module";
 import { ProviderModule } from "../providers/provider.module";
+import { AccountsModule } from "../accounts/accounts.module";
+import { ClinicalModule } from "../clinical/clinical.module";
 import { AiToolsService } from "./ai-tools.service";
+import { ActionsService } from "./assistant/actions.service";
+import { AssistantService } from "./assistant/assistant.service";
+import { KnowledgeService } from "./assistant/knowledge.service";
+import { RecordsService } from "./assistant/records.service";
+import { HealthSummaryService } from "./assistant/sources/health-summary.service";
+import { MedicalSourcesService } from "./assistant/sources/medical-sources.service";
 import { AiService, ChatEvent } from "./ai.service";
 
 export class ChatDto {
@@ -40,7 +48,10 @@ export class AiSettingsDto {
 @UseGuards(AccessTokenGuard, PermissionsGuard)
 @RequirePermissions(Permission.AiUse)
 export class AiController {
-  constructor(private readonly ai: AiService) {}
+  constructor(
+    private readonly ai: AiService,
+    private readonly actions: ActionsService,
+  ) {}
 
   @Get("status")
   status(@CurrentUser() user: AuthenticatedUser) {
@@ -78,6 +89,21 @@ export class AiController {
   @Delete("conversations")
   deleteAll(@CurrentUser() user: AuthenticatedUser, @Req() request: Request) {
     return this.ai.deleteAllConversations(user, request.ip);
+  }
+
+  /** Makes the change on a card, if it's still waiting and belongs to this person. */
+  @Post("actions/:id/confirm")
+  @HttpCode(200)
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  async confirmAction(@Param("id") id: string, @CurrentUser() user: AuthenticatedUser, @Req() request: Request) {
+    await this.ai.assertAvailable(user);
+    return this.actions.confirmFromCard(id, user, request.ip);
+  }
+
+  @Post("actions/:id/cancel")
+  @HttpCode(200)
+  cancelAction(@Param("id") id: string, @CurrentUser() user: AuthenticatedUser, @Req() request: Request) {
+    return this.actions.cancelFromCard(id, user, request.ip);
   }
 
   /**
@@ -120,8 +146,8 @@ export class AiController {
 }
 
 @Module({
-  imports: [AuthModule, AppointmentModule, ProviderModule, BillingModule, PatientModule, EncounterModule, UserModule, OperationsModule, WorkModule],
+  imports: [AuthModule, AppointmentModule, ProviderModule, BillingModule, PatientModule, EncounterModule, UserModule, OperationsModule, WorkModule, ClinicalModule, AccountsModule],
   controllers: [AiController],
-  providers: [AiService, AiToolsService],
+  providers: [AiService, AiToolsService, AssistantService, ActionsService, KnowledgeService, RecordsService, MedicalSourcesService, HealthSummaryService],
 })
 export class AiModule {}

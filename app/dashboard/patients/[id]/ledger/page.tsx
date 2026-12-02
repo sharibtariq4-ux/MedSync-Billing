@@ -11,6 +11,7 @@ import Spinner from "../../../../components/ui/Spinner";
 import { getPatientLedger, type LedgerEntry, type PatientLedger } from "../../../../lib/billing-edi-client";
 import { downloadCsv } from "../../../../lib/csv";
 import { formatDate, formatMoney } from "../../../../lib/labels";
+import { currencyRow } from "../../../../lib/money";
 import { PageHeader } from "../../../components/WorkspacePage";
 import AccountPanel from "./AccountPanel";
 
@@ -56,6 +57,8 @@ function Ledger() {
     downloadCsv(`ledger-${name.replace(/\s+/g, "-").toLowerCase()}.csv`, [
       ["Date", "Type", "Description", "Claim", "Reference", "Amount", "Balance"],
       ...ledger!.entries.map((entry) => [entry.date.slice(0, 10), TYPE_LABEL[entry.type], entry.description, entry.claimNumber, entry.reference ?? "", entry.amount, entry.balance]),
+      [],
+      currencyRow(),
     ]);
   }
 

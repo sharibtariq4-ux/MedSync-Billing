@@ -13,6 +13,7 @@ import TextField from "../../../../components/ui/TextField";
 import { getPatientFromApi } from "../../../../lib/api-client";
 import { useAuth } from "../../../../lib/auth/AuthProvider";
 import { VISIT_TYPE_LABEL, formatDate, formatMoney } from "../../../../lib/labels";
+import { moneyLimit, moneyUnit } from "../../../../lib/money";
 import { cancelHeldPackage, getWallet, issueCredit, listPatientReceipts, voidCredit, type HeldPackage, type Wallet } from "../../../../lib/sales-client";
 import { PageHeader } from "../../../components/WorkspacePage";
 import { SALE_STATUS } from "../../../sales/status";
@@ -225,7 +226,7 @@ function CreditDialog({ patientId, onClose, onSaved }: { patientId: string; onCl
     >
       {error && <div className="mb-4"><Alert tone="error">{error}</Alert></div>}
       <div className="grid gap-4 sm:grid-cols-2">
-        <TextField label="Amount" type="number" min={0.01} max={5000} step={0.01} value={amount} onChange={(event) => setAmount(event.target.value)} />
+        <TextField label={`Amount (${moneyUnit()})`} type="number" min={0.01} max={moneyLimit(5000)} step={0.01} value={amount} onChange={(event) => setAmount(event.target.value)} />
         <TextField label="Reason" value={reason} maxLength={300} onChange={(event) => setReason(event.target.value)} placeholder="Goodwill, returned product…" />
       </div>
     </Dialog>

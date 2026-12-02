@@ -1,4 +1,12 @@
-import { IsBoolean, IsEmail, IsIn, IsOptional, IsString, IsUrl, Matches, MaxLength, MinLength, ValidateIf } from "class-validator";
+import { CURRENCIES } from "../../common/currency";
+import { IsBoolean, IsEmail, IsIn, IsNumber, IsOptional, IsString, IsUrl, Matches, MaxLength, MinLength, ValidateIf } from "class-validator";
+
+export class ExchangeRateDto {
+  /** Rupees for one US dollar. Null hides the other currency. */
+  @ValidateIf((dto: ExchangeRateDto) => dto.pkrPerUsd !== null)
+  @IsNumber({ maxDecimalPlaces: 4 })
+  pkrPerUsd!: number | null;
+}
 
 /** Empty strings clear optional fields. The slug (practice code) is deliberately not editable. */
 export class UpdateOrganizationDto {
@@ -19,8 +27,8 @@ export class UpdateOrganizationDto {
   /** IANA zone; validated in the service. */
   @IsOptional() @IsString() @MaxLength(64) timezone?: string;
 
-  /** US healthcare billing is USD-only for now. */
-  @IsOptional() @IsIn(["USD"]) currency?: string;
+  /** What patients are charged in. The database stops it changing once money is recorded. */
+  @IsOptional() @IsIn(CURRENCIES) currency?: string;
 
   @IsOptional()
   @Matches(/^[A-Z0-9]{2,6}$/, { message: "Claim prefix must be 2–6 uppercase letters or numbers." })

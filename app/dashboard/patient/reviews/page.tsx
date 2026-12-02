@@ -49,6 +49,7 @@ export default function MyReviewsPage() {
                     <span className="ml-2 text-amber-500" aria-label={`${review.rating} stars`}>{"★".repeat(review.rating ?? 0)}{"☆".repeat(5 - (review.rating ?? 0))}</span>
                     <span className="ml-2 text-xs text-ink-muted">{formatDate(review.visitAt)}</span>
                     {review.comment && <p className="text-ink-muted">“{review.comment}”</p>}
+                    {review.staffReply && <p className="mt-1 text-ink"><strong>The practice replied:</strong> {review.staffReply}</p>}
                   </li>
                 ))}
               </ul>

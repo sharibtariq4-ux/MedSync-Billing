@@ -40,7 +40,7 @@ export default function MyBillingPage() {
           <p className={`text-4xl font-bold tracking-tight ${owes > 0 ? "text-ink" : "text-emerald-700 dark:text-emerald-300"}`}>{formatMoney(Math.abs(owes))}</p>
           <p className="mt-1 text-sm text-ink-muted">{owes > 0 ? "Amount due" : owes < 0 ? "Credit on your account. The practice will contact you about a refund." : "Nothing due right now."}</p>
           <div className="mt-4">
-            {data.onlinePayment.available ? <PayOnline balance={owes} note={data.onlinePayment.reason} /> : <Alert tone="info">{data.onlinePayment.reason}</Alert>}
+            {data.onlinePayment.available ? <PayOnline balance={Number(data.onlinePayment.payable)} note={data.onlinePayment.reason} /> : <Alert tone="info">{data.onlinePayment.reason}</Alert>}
           </div>
           {data.practice && (
             <p className="mt-3 text-xs text-ink-muted">

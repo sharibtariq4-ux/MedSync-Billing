@@ -1,0 +1,61 @@
+# Runs on GitHub for every push and pull request, once the project has a GitHub repository.
+name: Checks
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  website:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # The root ESLint setup checks the API too, so its packages are needed for types.
+      - run: npm ci
+        working-directory: backend
+      - run: npm run lint
+      - run: npm run build
+
+  api:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: medsync
+          POSTGRES_PASSWORD: medsync
+          POSTGRES_DB: medsync
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U medsync" --health-interval 5s --health-timeout 5s --health-retries 10
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgresql://medsync:medsync@localhost:5432/medsync?schema=public
+      SHADOW_DATABASE_URL: postgresql://medsync:medsync@localhost:5432/medsync_shadow?schema=public
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci
+      - run: npx prisma generate
+      - run: npm test
+      - run: npx prisma migrate deploy
+      # test:db reads .env for local use; here the settings come from the environment above.
+      - run: touch .env
+      - run: npm run test:db
+      - run: npm audit --omit=dev --audit-level=high

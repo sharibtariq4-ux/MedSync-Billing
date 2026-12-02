@@ -157,23 +157,21 @@ export const FOOTER_COLUMNS: Array<{ heading: string; links: NavLink[] }> = [
 /* ------------------------------- Pricing --------------------------------- */
 
 /**
- * PRICES ARE PLACEHOLDERS — set your real amounts and currency before launch.
- * `monthly` is the per-provider price billed monthly; annual billing applies
- * ANNUAL_DISCOUNT to it.
+ * PRICES ARE PLACEHOLDERS: set your real prices in the Admin Panel (Packages) before launch. The
+ * website shows those prices. These ones show only if the API can't be reached. If you change
+ * a package's limits, change them here too.
  */
 export const CURRENCY = "USD";
-export const ANNUAL_DISCOUNT = 0.15;
 
-export type PlanId = "starter" | "practice" | "enterprise";
+export type PlanId = "solo" | "hospital" | "agency";
 
 export type Plan = {
   id: PlanId;
   name: string;
   tagline: string;
-  /** Per provider per month. null = custom quote. */
-  monthly: number | null;
-  /** Flat platform fee per month, on top of providers. */
-  base: number;
+  /** Price for the whole account, not for each doctor. */
+  monthly: number;
+  yearly: number;
   highlight?: boolean;
   limits: string;
   includes: string[];
@@ -181,53 +179,50 @@ export type Plan = {
 
 export const PLANS: Plan[] = [
   {
-    id: "starter",
-    name: "Starter",
-    tagline: "For solo practitioners getting organized.",
+    id: "solo",
+    name: "Solo Doctor",
+    tagline: "For one doctor with their own clinic.",
     monthly: 49,
-    base: 0,
-    limits: "1 provider · up to 3 staff accounts",
+    yearly: 490,
+    limits: "1 doctor · 1 receptionist · 100 new patients a month",
     includes: [
-      "Scheduling, check-in and check-out",
-      "Patient records and patient portal",
-      "Charge capture, invoices and statements",
-      "ICD-10-CM, CPT and HCPCS coding support",
-      "Standard reports with CSV export",
-      "Email support",
+      "Appointment booking",
+      "Doctor-patient chat",
+      "Payments and online fees",
+      "QR codes for patients",
+      "The doctor does the billing",
     ],
   },
   {
-    id: "practice",
-    name: "Practice",
-    tagline: "For growing clinics with a billing team.",
-    monthly: 89,
-    base: 49,
+    id: "hospital",
+    name: "Hospital / Clinic",
+    tagline: "For hospitals and clinics with a full team.",
+    monthly: 299,
+    yearly: 2990,
     highlight: true,
-    limits: "Unlimited providers and staff",
+    limits: "20 doctors · 5 receptionists · 3 billers · 5,000 new patients a month",
     includes: [
-      "Everything in Starter",
-      "Claim validation, tracking and readiness scores",
-      "Denial management and appeal tracking",
-      "Payment posting and reconciliation",
-      "Work queues and claim assignment",
-      "MedBot AI assistant for every role",
-      "Priority support",
+      "All the Solo Doctor features, with billing done by your billers",
+      "Departments and staff management",
+      "Chat for a team of doctors",
+      "Doctors can work in several hospitals",
+      "Admin Panel with all 8 tabs",
+      "Reports",
     ],
   },
   {
-    id: "enterprise",
-    name: "Enterprise",
-    tagline: "For groups and billing companies.",
-    monthly: null,
-    base: 0,
-    limits: "Multiple locations and organizations",
+    id: "agency",
+    name: "Billing Agency",
+    tagline: "For companies that bill for hospitals and doctors.",
+    monthly: 149,
+    yearly: 1490,
+    limits: "5 billers · 10 connected hospitals or doctors",
     includes: [
-      "Everything in Practice",
-      "Scheduled automations and custom reports",
-      "Data import and guided onboarding",
-      "Audit log exports and access reviews",
-      "Dedicated account manager",
-      "Agreements for regulated data on request",
+      "Invoices and payment tracking",
+      "Chat with patients about payments",
+      "Billing reports",
+      "Works with several hospitals and solo doctors",
+      "No appointment booking or doctor-patient chat",
     ],
   },
 ];
@@ -246,45 +241,37 @@ export const PLAN_COMPARISON: Array<{
   rows: Array<{ label: string; values: Record<PlanId, boolean | string> }>;
 }> = [
   {
-    category: "Scheduling & front desk",
+    category: "Limits",
     rows: [
-      { label: "Appointment booking", values: { starter: true, practice: true, enterprise: true } },
-      { label: "Check-in and check-out", values: { starter: true, practice: true, enterprise: true } },
-      { label: "Multiple locations", values: { starter: false, practice: false, enterprise: true } },
+      { label: "Doctors", values: { solo: "1", hospital: "20", agency: false } },
+      { label: "Receptionists", values: { solo: "1", hospital: "5", agency: false } },
+      { label: "Billers", values: { solo: false, hospital: "3", agency: "5" } },
+      { label: "New patients each month", values: { solo: "100", hospital: "5,000", agency: false } },
+      { label: "Connected hospitals or doctors", values: { solo: false, hospital: false, agency: "10" } },
     ],
   },
   {
-    category: "Clinical",
+    category: "Appointments and chat",
     rows: [
-      { label: "Clinical encounters", values: { starter: true, practice: true, enterprise: true } },
-      { label: "Follow-up management", values: { starter: true, practice: true, enterprise: true } },
-      { label: "Secure messaging", values: { starter: true, practice: true, enterprise: true } },
+      { label: "Appointment booking", values: { solo: true, hospital: true, agency: false } },
+      { label: "Patient QR codes", values: { solo: true, hospital: true, agency: false } },
+      { label: "Doctor-patient chat", values: { solo: true, hospital: true, agency: false } },
+      { label: "Patient payment chat", values: { solo: "Front desk", hospital: true, agency: true } },
     ],
   },
   {
-    category: "Billing & coding",
+    category: "Billing",
     rows: [
-      { label: "Charges, invoices and statements", values: { starter: true, practice: true, enterprise: true } },
-      { label: "Coding support and review", values: { starter: true, practice: true, enterprise: true } },
-      { label: "Claim validation and readiness", values: { starter: false, practice: true, enterprise: true } },
-      { label: "Denial management and appeals", values: { starter: false, practice: true, enterprise: true } },
-      { label: "Reconciliation", values: { starter: false, practice: true, enterprise: true } },
+      { label: "Invoices and payments", values: { solo: "By the doctor", hospital: "By billers", agency: "For connected accounts" } },
+      { label: "Billing reports", values: { solo: true, hospital: true, agency: true } },
     ],
   },
   {
-    category: "Insights & automation",
+    category: "Management",
     rows: [
-      { label: "Reports with CSV export", values: { starter: "Standard", practice: "Full", enterprise: "Full + custom" } },
-      { label: "MedBot AI assistant", values: { starter: false, practice: true, enterprise: true } },
-      { label: "Scheduled automations", values: { starter: false, practice: false, enterprise: true } },
-    ],
-  },
-  {
-    category: "Security & support",
-    rows: [
-      { label: "Role-based access control", values: { starter: true, practice: true, enterprise: true } },
-      { label: "Audit log", values: { starter: true, practice: true, enterprise: "With exports" } },
-      { label: "Support", values: { starter: "Email", practice: "Priority", enterprise: "Dedicated manager" } },
+      { label: "Departments", values: { solo: false, hospital: true, agency: false } },
+      { label: "Own administrators and Admin Panel", values: { solo: false, hospital: true, agency: false } },
+      { label: "Role-based access and audit log", values: { solo: true, hospital: true, agency: true } },
     ],
   },
 ];
@@ -316,30 +303,26 @@ export const GENERAL_FAQS: Faq[] = [
   },
   {
     q: "How do patients get access?",
-    a: "Patients can sign up through the patient portal with your practice code, or your staff can send them an invitation linked to their existing chart.",
+    a: "The hospital gives each patient an ID and can make them a private QR code. Patients sign up with that ID. With their own QR code, they don't need to wait for approval.",
   },
 ];
 
 export const PRICING_FAQS: Faq[] = [
   {
-    q: "What counts as a provider?",
-    a: "Any clinician who sees patients and has appointments or encounters in MedSync. Receptionists, billing staff and administrators don't count as providers.",
+    q: "Can I pay every month or every year?",
+    a: "Yes. Every package has a monthly price and a yearly price.",
   },
   {
-    q: "Is there a discount for paying yearly?",
-    a: `Yes. Annual billing saves ${Math.round(ANNUAL_DISCOUNT * 100)}% compared with paying monthly.`,
+    q: "What happens when I reach a limit?",
+    a: "MedSync asks you to upgrade before you add more people. Everyone you already have keeps working.",
   },
   {
-    q: "Can I change plans later?",
-    a: "Yes. You can move up or down at any time; changes apply from your next billing period.",
-  },
-  {
-    q: "Do you help move our existing data?",
-    a: "Yes. Data migration is available as a one-time service and is included with Enterprise.",
+    q: "Can a solo doctor become a hospital later?",
+    a: "Yes. Your MedSync administrator can upgrade the account. Its records stay, and a new term starts that day. Hospital accounts use billers or a billing agency instead of the doctor.",
   },
   {
     q: "Do patients pay anything?",
-    a: "No. The patient portal is free for your patients.",
+    a: "The patient portal is free, and new patients get the AI assistant free for 30 days. Patients pay their own medical bills, and any consultation fee the doctor charges.",
   },
   {
     q: "What happens if we cancel?",
@@ -408,7 +391,7 @@ export const GUIDES: Guide[] = [
     icon: UserRound,
     portal: "/portal/patient/login",
     steps: [
-      "Sign up with your practice code, or accept your clinic's invitation.",
+      "Sign up with your Patient ID, or scan the QR code from your hospital.",
       "Verify your email address to open your account.",
       "See your visits, statements and balances in one place.",
       "Ask MedBot questions about your visits and bills.",

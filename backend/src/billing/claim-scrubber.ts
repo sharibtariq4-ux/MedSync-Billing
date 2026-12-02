@@ -109,7 +109,8 @@ export function scrubClaim(claim: ScrubClaim, duplicates: number, now = new Date
   if (!diagnoses.length) error("diagnoses", "The claim has no diagnoses.");
   if (diagnoses.length > MAX_DIAGNOSES) error("diagnoses", `A claim can carry at most ${MAX_DIAGNOSES} diagnoses.`);
 
-  if (claim.serviceDate > now) error("serviceDate", "The date of service is in the future.");
+  // By day: the date of service is stored at noon UTC.
+  if (isoDate(claim.serviceDate) > isoDate(now)) error("serviceDate", "The date of service is in the future.");
 
   // Lines.
   if (!claim.lines.length) error("lines", "The claim has no service lines.");

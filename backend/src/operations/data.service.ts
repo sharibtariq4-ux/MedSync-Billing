@@ -3,6 +3,7 @@ import { PatientStatus } from "@prisma/client";
 import { AuthenticatedUser } from "../auth/auth.types";
 import { Permission } from "../auth/permissions";
 import { recordAudit } from "../common/audit";
+import { currencyOf } from "../common/currency";
 import { PrismaService } from "../prisma/prisma.service";
 import { ExportDataset } from "./dto/operations.dto";
 
@@ -60,27 +61,29 @@ export class DataService {
         break;
       }
       case "claims": {
+        const currency = await currencyOf(this.prisma, org);
         const claims = await this.prisma.claim.findMany({
           where: { organizationId: org },
           include: { patient: { select: { firstName: true, lastName: true } }, provider: { select: { fullName: true } } },
           orderBy: { createdAt: "desc" },
           take: MAX_ROWS,
         });
-        header = ["claimNumber", "status", "serviceDate", "patient", "provider", "payer", "billedAmount", "submittedAt", "submissionMethod", "payerClaimNumber", "createdAt"];
-        rows = claims.map((c) => [c.claimNumber, c.status, c.serviceDate.toISOString().slice(0, 10), `${c.patient.firstName} ${c.patient.lastName}`, c.provider.fullName, c.payerName, c.billedAmount.toFixed(2), c.submittedAt, c.submissionMethod, c.externalReference, c.createdAt]);
+        header = ["claimNumber", "status", "serviceDate", "patient", "provider", "payer", "billedAmount", "submittedAt", "submissionMethod", "payerClaimNumber", "createdAt", "currency"];
+        rows = claims.map((c) => [c.claimNumber, c.status, c.serviceDate.toISOString().slice(0, 10), `${c.patient.firstName} ${c.patient.lastName}`, c.provider.fullName, c.payerName, c.billedAmount.toFixed(2), c.submittedAt, c.submissionMethod, c.externalReference, c.createdAt, currency]);
         break;
       }
       case "payments": {
+        const currency = await currencyOf(this.prisma, org);
         const payments = await this.prisma.payment.findMany({
           where: { organizationId: org },
           include: { allocations: { select: { amount: true } } },
           orderBy: { paymentDate: "desc" },
           take: MAX_ROWS,
         });
-        header = ["reference", "source", "from", "paymentDate", "method", "status", "amount", "applied", "postedAt", "reconciledAt", "depositReference", "reversedAt"];
+        header = ["reference", "source", "from", "paymentDate", "method", "status", "amount", "applied", "postedAt", "reconciledAt", "depositReference", "reversedAt", "currency"];
         rows = payments.map((p) => {
           const applied = p.allocations.reduce((total, allocation) => total.plus(allocation.amount), p.amount.minus(p.amount));
-          return [p.reference, p.source, p.payerName, p.paymentDate.toISOString().slice(0, 10), p.method, p.status, p.amount.toFixed(2), applied.toFixed(2), p.postedAt, p.reconciledAt, p.depositReference, p.reversedAt];
+          return [p.reference, p.source, p.payerName, p.paymentDate.toISOString().slice(0, 10), p.method, p.status, p.amount.toFixed(2), applied.toFixed(2), p.postedAt, p.reconciledAt, p.depositReference, p.reversedAt, currency];
         });
         break;
       }
@@ -106,7 +109,7 @@ export class DataService {
   /** Possible duplicate charts: same name and date of birth, or a shared email or phone. */
   async duplicates(user: AuthenticatedUser) {
     const patients = await this.prisma.patient.findMany({
-      where: { organizationId: user.organizationId, status: { not: PatientStatus.ARCHIVED } },
+      where: { organizationId: user.organizationId, mergedIntoId: null, status: { not: PatientStatus.ARCHIVED } },
       select: { id: true, firstName: true, lastName: true, dateOfBirth: true, email: true, phone: true, createdAt: true, userId: true },
     });
     const groups = new Map<string, { reason: string; patients: typeof patients }>();

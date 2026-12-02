@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import ThemeSync from "../ThemeSync";
 import LandingNav from "./LandingNav";
+import MessageButton from "./MessageButton";
 import SiteFooter from "./SiteFooter";
 
 /** Header, skip link and footer shared by every public marketing page. */
@@ -17,6 +18,7 @@ export default function MarketingShell({ children }: { children: ReactNode }) {
       <LandingNav />
       <main id="main">{children}</main>
       <SiteFooter />
+      <MessageButton />
     </div>
   );
 }

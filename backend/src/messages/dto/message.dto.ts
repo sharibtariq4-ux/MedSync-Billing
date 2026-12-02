@@ -19,6 +19,7 @@ export class UpdateThreadDto {
 }
 
 export class ListThreadsDto {
+  @IsOptional() @IsString() @MaxLength(40) after?: string;
   @IsOptional() @IsIn(Object.values(ThreadStatus)) status?: ThreadStatus;
   @IsOptional() @IsString() @MaxLength(40) patientId?: string;
 }

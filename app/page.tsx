@@ -24,7 +24,8 @@ import {
   VALUES,
   type FeatureStatus,
 } from "./components/landing/content";
-import { ANNUAL_DISCOUNT, GENERAL_FAQS, GUIDES, PLANS, WHY_MEDSYNC } from "./components/landing/site";
+import PackagePrice, { RateCredit } from "./components/landing/PackagePrice";
+import { GENERAL_FAQS, GUIDES, PLANS, WHY_MEDSYNC } from "./components/landing/site";
 
 function initials(name: string) {
   return name
@@ -322,7 +323,7 @@ export default function Home() {
           <SectionHeading
             eyebrow="Pricing"
             title="Simple plans that grow with you"
-            intro={`Pay per provider. Staff and patient accounts are included, and annual billing saves ${Math.round(ANNUAL_DISCOUNT * 100)}%.`}
+            intro="One price for the whole account, paid monthly or yearly."
           />
           <ul className="mx-auto mt-12 grid max-w-5xl gap-5 md:grid-cols-3">
             {PLANS.map((plan) => (
@@ -338,23 +339,16 @@ export default function Home() {
                 </div>
                 <p className="mt-1 text-sm text-ink-muted">{plan.tagline}</p>
                 <p className="mt-5 text-ink">
-                  {plan.monthly === null ? (
-                    <span className="text-3xl font-bold">Custom</span>
-                  ) : (
-                    <>
-                      <span className="text-sm text-ink-muted">from </span>
-                      <span className="text-3xl font-bold">${plan.monthly}</span>
-                      <span className="text-sm text-ink-muted"> / provider / mo</span>
-                    </>
-                  )}
+                  <PackagePrice plan={plan} period="monthly" />
                 </p>
                 <p className="mt-2 text-xs text-ink-muted">{plan.limits}</p>
               </li>
             ))}
           </ul>
+          <RateCredit />
           <p className="mt-8 text-center">
             <Link href="/pricing" className="group inline-flex items-center gap-1.5 font-semibold text-brand-blue">
-              Compare plans and estimate your price <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+              Compare packages <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
             </Link>
           </p>
         </section>

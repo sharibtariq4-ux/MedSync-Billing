@@ -1,4 +1,4 @@
-import { UserRole } from "@prisma/client";
+import { AccountType, UserRole } from "@prisma/client";
 import { Permission } from "./permissions";
 
 export type AuthenticatedUser = {
@@ -7,6 +7,12 @@ export type AuthenticatedUser = {
   email: string;
   role: UserRole;
   sessionId: string;
+  /** The person's main profile: the same in every hospital. `id` is their profile in this one. */
+  accountId: string;
+  /** PAT-1001, DOC-2001 and so on. */
+  memberCode: string | null;
+  isSuperAdmin: boolean;
+  accountType: AccountType;
   permissions: Permission[];
 };
 

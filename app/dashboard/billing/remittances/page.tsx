@@ -20,6 +20,7 @@ import {
   type RemittanceSummary,
 } from "../../../lib/billing-edi-client";
 import { formatDate, formatDateTime, formatMoney } from "../../../lib/labels";
+import LoadOlder from "../../components/LoadOlder";
 import { PageHeader } from "../../components/WorkspacePage";
 
 const message = (error: unknown, fallback: string) => (error instanceof Error ? error.message : fallback);
@@ -246,6 +247,7 @@ export default function RemittancesPage() {
             ))}
           </ul>
         )}
+        {list && <LoadOlder rows={list} load={listRemittances} onLoaded={setList} />}
       </Card>
       <div className="mt-6">
         <Card title="Other responses imported" description="999 acknowledgments, 277 claim status and 271 eligibility files, newest first.">
@@ -265,6 +267,7 @@ export default function RemittancesPage() {
               ))}
             </ul>
           )}
+          <LoadOlder rows={responses} load={listInboundFiles} onLoaded={setResponses} />
         </Card>
       </div>
     </>

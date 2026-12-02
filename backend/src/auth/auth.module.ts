@@ -7,6 +7,7 @@ import { AuthService } from "./auth.service";
 import { TwoFactorAdminController, TwoFactorController } from "./two-factor.controller";
 import { TwoFactorService } from "./two-factor.service";
 import { VerificationService } from "./verification.service";
+import { ProfilesService } from "./profiles.service";
 import { PermissionsGuard } from "./permissions.guard";
 import { RolesGuard } from "./roles.guard";
 
@@ -23,7 +24,7 @@ import { RolesGuard } from "./roles.guard";
     }),
   ],
   controllers: [AuthController, TwoFactorController, TwoFactorAdminController],
-  providers: [AuthService, VerificationService, TwoFactorService, AccessTokenGuard, RolesGuard, PermissionsGuard],
-  exports: [JwtModule, AccessTokenGuard, RolesGuard, PermissionsGuard, TwoFactorService],
+  providers: [AuthService, ProfilesService, VerificationService, TwoFactorService, AccessTokenGuard, RolesGuard, PermissionsGuard],
+  exports: [JwtModule, AuthService, ProfilesService, VerificationService, AccessTokenGuard, RolesGuard, PermissionsGuard, TwoFactorService],
 })
 export class AuthModule {}

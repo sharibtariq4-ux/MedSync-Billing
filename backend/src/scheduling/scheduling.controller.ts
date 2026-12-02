@@ -12,8 +12,8 @@ class SettingsDto {
   @IsOptional() @IsObject() rules?: Record<string, unknown>;
   @IsOptional() @IsArray() addOns?: unknown[];
   @IsOptional() @IsInt() @Min(1) @Max(365) onlineBookingDays?: number;
-  @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) @Max(1000) noShowFee?: number | null;
-  @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) @Max(1000) lateCancelFee?: number | null;
+  @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) @Max(300_000) noShowFee?: number | null;
+  @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) @Max(300_000) lateCancelFee?: number | null;
   @IsOptional() @IsInt() @Min(5) @Max(240) idleTimeoutMinutes?: number;
 }
 

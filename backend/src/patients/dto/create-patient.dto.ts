@@ -1,5 +1,5 @@
 import { PatientStatus } from "@prisma/client";
-import { IsBoolean, IsDateString, IsEmail, IsEnum, IsOptional, IsString, MaxLength, MinLength } from "class-validator";
+import { IsBoolean, IsDateString, IsEmail, IsEnum, IsInt, IsOptional, IsString, Max, MaxLength, Min, MinLength } from "class-validator";
 
 export class CreatePatientDto {
   @IsString()
@@ -11,6 +11,24 @@ export class CreatePatientDto {
   @MinLength(1)
   @MaxLength(80)
   lastName!: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  fatherName?: string;
+
+  /** Age in years, when the date of birth isn't known. */
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(130)
+  age?: number;
+
+  /** CNIC or other ID card number. Saved encrypted and never sent back. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(30)
+  nationalId?: string;
 
   @IsOptional()
   @IsDateString()

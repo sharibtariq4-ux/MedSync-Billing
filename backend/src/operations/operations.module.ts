@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Get, HttpCode, Module, Param, Post, Req, Res, UseGuards } from "@nestjs/common";
+import { BadRequestException, Body, Controller, Get, HttpCode, Module, Param, Post, Query, Req, Res, UseGuards } from "@nestjs/common";
 import { Request, Response } from "express";
 import { AccessTokenGuard } from "../auth/access-token.guard";
 import { AuthModule } from "../auth/auth.module";
@@ -11,10 +11,16 @@ import { DataService } from "./data.service";
 import { EXPORT_DATASETS, ExportDataset, RecordEligibilityDto } from "./dto/operations.dto";
 import { EligibilityService } from "./eligibility.service";
 import { PlatformService } from "./platform.service";
+import { PatientMergeService } from "../patients/patient-merge.service";
 import { IsString, MaxLength } from "class-validator";
 
 class TestSmsDto {
   @IsString() @MaxLength(30) phone!: string;
+}
+
+class MergePatientsDto {
+  @IsString() @MaxLength(40) keepId!: string;
+  @IsString() @MaxLength(40) duplicateId!: string;
 }
 
 @Controller("eligibility")
@@ -46,6 +52,7 @@ export class PlatformController {
   constructor(
     private readonly platform: PlatformService,
     private readonly data: DataService,
+    private readonly merges: PatientMergeService,
   ) {}
 
   @Get("integrations")
@@ -80,6 +87,20 @@ export class PlatformController {
     return this.data.duplicates(user);
   }
 
+  /** What merging two charts would move, and anything that prevents it. */
+  @Get("data/merge-preview")
+  @RequirePermissions(Permission.OrganizationManage, Permission.PatientsWrite)
+  mergePreview(@Query("keep") keep: string, @Query("duplicate") duplicate: string, @CurrentUser() user: AuthenticatedUser) {
+    return this.merges.preview(String(keep ?? ""), String(duplicate ?? ""), user);
+  }
+
+  @Post("data/merge")
+  @HttpCode(200)
+  @RequirePermissions(Permission.OrganizationManage, Permission.PatientsWrite)
+  merge(@Body() dto: MergePatientsDto, @CurrentUser() user: AuthenticatedUser, @Req() request: Request) {
+    return this.merges.merge(dto.keepId, dto.duplicateId, user, request.ip);
+  }
+
   /** CSV download; no-store so exports aren't cached by the browser or proxies. */
   @Get("data/export/:dataset")
   @RequirePermissions(Permission.OrganizationManage, Permission.PatientsRead)
@@ -98,8 +119,8 @@ export class PlatformController {
 @Module({
   imports: [AuthModule],
   controllers: [EligibilityController, PlatformController],
-  providers: [EligibilityService, PlatformService, DataService],
+  providers: [EligibilityService, PlatformService, DataService, PatientMergeService],
   // Read by MedBot tools (Stage 5), which call it with the signed-in user.
-  exports: [PlatformService],
+  exports: [PlatformService, EligibilityService],
 })
 export class OperationsModule {}

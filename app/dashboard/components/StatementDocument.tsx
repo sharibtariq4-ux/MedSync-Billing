@@ -4,7 +4,8 @@ import { Printer } from "lucide-react";
 import Button from "../../components/ui/Button";
 import StatusBadge from "../../components/ui/StatusBadge";
 import type { StatementDocument as StatementData } from "../../lib/api-client";
-import { formatDate, formatMoney } from "../../lib/labels";
+import { formatDate } from "../../lib/labels";
+import { bothCurrencies, moneyIn } from "../../lib/money";
 
 /**
  * A patient statement as it was issued (the snapshot), laid out to print on one page.
@@ -13,6 +14,10 @@ import { formatDate, formatMoney } from "../../lib/labels";
 export default function StatementDocument({ statement, audience }: { statement: StatementData; audience: "staff" | "patient" }) {
   const practice = statement.practice;
   const patient = statement.patient;
+  // From the day it was issued, so a reprint never changes.
+  const rate = Number(statement.pkrPerUsd) || null;
+  const money = (value: string) => moneyIn(value, statement.currency);
+  const total = bothCurrencies(statement.amountDue, statement.currency, rate);
   const address = (parts: Array<string | null | undefined>) => parts.filter(Boolean).join(", ");
 
   return (
@@ -41,7 +46,7 @@ export default function StatementDocument({ statement, audience }: { statement: 
         </div>
         <div className="rounded-xl bg-surface-muted p-4 sm:text-right print:bg-transparent print:p-0">
           <p className="text-xs font-semibold uppercase tracking-wide text-ink-muted">Amount due</p>
-          <p className="text-3xl font-bold text-ink">{formatMoney(statement.amountDue)}</p>
+          <p className="text-2xl font-bold text-ink">{total}</p>
           <p className="text-sm text-ink-muted">Please pay by {formatDate(statement.dueDate)}</p>
         </div>
       </section>
@@ -65,31 +70,37 @@ export default function StatementDocument({ statement, audience }: { statement: 
                   <span className="font-semibold text-ink">{formatDate(item.serviceDate)} · {item.provider}</span>
                   <span className="block text-xs text-ink-muted">{item.payerName} · claim {item.claimNumber}</span>
                 </td>
-                <td className="px-3 py-3 text-right text-ink">{formatMoney(item.billed)}</td>
-                <td className="px-3 py-3 text-right text-ink">−{formatMoney(item.insurancePaid)}</td>
-                <td className="px-3 py-3 text-right text-ink">−{formatMoney(item.adjustments)}</td>
-                <td className="px-3 py-3 text-right text-ink">−{formatMoney(item.patientPaid)}</td>
-                <td className="px-6 py-3 text-right font-semibold text-ink sm:px-10 print:px-0">{formatMoney(item.balance)}</td>
+                <td className="px-3 py-3 text-right text-ink">{money(item.billed)}</td>
+                <td className="px-3 py-3 text-right text-ink">−{money(item.insurancePaid)}</td>
+                <td className="px-3 py-3 text-right text-ink">−{money(item.adjustments)}</td>
+                <td className="px-3 py-3 text-right text-ink">−{money(item.patientPaid)}</td>
+                <td className="px-6 py-3 text-right font-semibold text-ink sm:px-10 print:px-0">{money(item.balance)}</td>
               </tr>
             ))}
           </tbody>
           <tfoot className="border-t-2 border-line">
             <tr>
               <td colSpan={5} className="px-6 py-3 text-right font-semibold text-ink sm:px-10 print:px-0">Total due</td>
-              <td className="px-6 py-3 text-right text-lg font-bold text-ink sm:px-10 print:px-0">{formatMoney(statement.amountDue)}</td>
+              <td className="px-6 py-3 text-right text-lg font-bold text-ink sm:px-10 print:px-0">{total}</td>
             </tr>
           </tfoot>
         </table>
       </div>
 
       <footer className="mt-6 space-y-2 text-xs leading-5 text-ink-muted">
+        {rate && (
+          <p>
+            You pay in {statement.currency}. The ≈ amount is an estimate at 1 USD = PKR {rate.toLocaleString("en-US", { maximumFractionDigits: 4 })}
+            {statement.pkrRateAt ? ` (rate from ${formatDate(statement.pkrRateAt)})` : ""}.
+          </p>
+        )}
         <p>
           &ldquo;You owe&rdquo; is the share your insurance assigned to you (deductible, copay or coinsurance) less what you&apos;ve paid. Amounts reflect
           payments posted by {formatDate(statement.statementDate)}; anything paid after that isn&apos;t shown here.
         </p>
         <p>
           {audience === "patient"
-            ? "Online payment isn't available yet. Pay at the front desk or call the practice with any questions about this statement."
+            ? "To pay, open Statements & Payments in the patient portal, go to the front desk or call the practice. Call with any questions about this statement."
             : "Questions? Patients can contact the practice at the details above."}
         </p>
         {statement.status === "VOID" && statement.voidReason && <p className="font-semibold text-ink">Voided: {statement.voidReason}</p>}

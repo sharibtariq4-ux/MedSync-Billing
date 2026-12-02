@@ -5,6 +5,7 @@ import "./globals.css";
 import { Suspense } from "react";
 import NavigationProgress from "./components/effects/NavigationProgress";
 import SparkleLayer from "./components/effects/SparkleLayer";
+import { PageTranslator } from "./lib/page-translate";
 import { THEME_BOOT_SCRIPT } from "./lib/theme";
 
 const geistSans = Geist({
@@ -50,6 +51,7 @@ export default function RootLayout({
         </Suspense>
         {children}
         <SparkleLayer />
+        <PageTranslator />
       </body>
     </html>
   );

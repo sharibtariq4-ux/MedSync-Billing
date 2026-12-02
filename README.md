@@ -1,36 +1,53 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# MedSync Billing
 
-## Getting Started
+Practice management, medical records and medical billing, with a patient portal.
 
-First, run the development server:
+- **Website:** Next.js, in this folder.
+- **API:** NestJS, Prisma and PostgreSQL, in [backend/](backend/README.md). The browser calls `/api/v1/*` on the website, which forwards it to the API.
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+It isn't ready for real patient data until it's hosted securely, backed up and reviewed, with signed BAAs. See **Before real patients** below.
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Run it on your computer
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+You need Node.js 22.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+1. Set up the API first: follow **Setup** in [backend/README.md](backend/README.md).
+2. In this folder, run `npm install`, then **`npm run fast`**. It starts the local database, the API (port 4000) and the website. The first start takes a few minutes because it builds everything. After that, it builds again only when the code changes.
+3. Open the address it shows, usually http://localhost:3000.
 
-## Learn More
+To create the Super Admin, set `SUPER_ADMIN_EMAIL` in `backend/.env`, stop the website and API, then run `npm run admin:create` in `backend/`. For the AI assistant's health answers, run `npm run knowledge:import` there too, and again every few weeks.
 
-To learn more about Next.js, take a look at the following resources:
+**Languages:** English and Urdu use MedSync's own wording. The language menu also offers about 38 more through the browser's built-in translator, in Chrome 138+ or Edge on a computer. Chrome says it runs on the computer after a one-time download, so page text doesn't go to a translation company. Other browsers and phones show only English and Urdu. Amounts, IDs, phone numbers and typed text are never translated. To keep something in English, add `translate="no"`.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+**Changing the code?** Use `npm run dev` instead. Website changes show right away, but each page is slow the first time you open it. Run it again after changing API code. `npm run dev:web` starts only the website.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+If sign-in says the API isn't running, stop the website with Ctrl+C and start it again.
 
-## Deploy on Vercel
+If the API runs somewhere else, set `MEDSYNC_API_ORIGIN` before building the website.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Demo data (development only)
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+In `backend/`, `npm run seed:demo` adds one demo account for each role, and `npm run seed:sample` adds a sample practice. The sign-in pages show the demo accounts only when the website is built with `NEXT_PUBLIC_DEMO_LOGIN=true`. Never turn that on, or add demo accounts, for real use.
+
+## Check your changes
+
+| Command | Where | What it checks |
+|---|---|---|
+| `npm run lint` | this folder | Website and API code style |
+| `npm run build` | this folder | The website's types and production build |
+| `npm test` | `backend/` | Billing files, sign-in rules, encryption, emails, and how the assistant reads emergencies and questions |
+| `npm run test:db` | `backend/` | The assistant in all 5 roles, trials, both currencies, packages, sign-up, chat, payments, autopay, cases, custom reports and patient records, on the development database. It creates its own temporary practices and deletes them. Never run it on a production database. |
+
+Once the project is on GitHub, `.github/workflows/checks.yml` runs all of these on every push.
+
+## Before real patients
+
+- Hosting with a BAA, HTTPS and a managed PostgreSQL database
+- Automatic backups of the database **and** the `UPLOAD_DIR` folder, with a tested restore
+- `DATA_ENCRYPTION_KEY` set, with a separate safe copy
+- Error monitoring, and virus scanning for uploaded files
+- Accounts for email, card payments and texts (plus Claude, if you turn it on), tested and with BAAs where needed
+- A clinician's review of the assistant's emergency rules and health answers, and emergency numbers checked for every country you serve
+- 837P and 837I test files accepted by your clearinghouse
+- A video server covered by a BAA
+- Terms, a privacy policy and a Notice of Privacy Practices written by a lawyer, plus a HIPAA risk assessment

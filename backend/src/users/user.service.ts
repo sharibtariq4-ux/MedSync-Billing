@@ -1,15 +1,15 @@
-import { BadRequestException, Injectable, Logger, NotFoundException } from "@nestjs/common";
-import { ConfigService } from "@nestjs/config";
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import { Prisma, UserRole, UserStatus } from "@prisma/client";
 import { AuthenticatedUser } from "../auth/auth.types";
+import { ProfilesService } from "../auth/profiles.service";
 import { recordAudit } from "../common/audit";
-import { emailLayout, escapeHtml, MailService } from "../mail/mail.service";
 import { avatarUrlFor } from "../me/avatar.storage";
 import { PrismaService } from "../prisma/prisma.service";
 import { ListUsersDto, UpdateUserDto } from "./dto/update-user.dto";
 
 const userSelect = {
   id: true,
+  memberCode: true,
   email: true,
   role: true,
   status: true,
@@ -26,23 +26,11 @@ const userSelect = {
   patientProfile: { select: { id: true } },
 } satisfies Prisma.UserSelect;
 
-/** Portal path segment per role, for links in emails. */
-const PORTAL_SLUGS: Record<UserRole, string> = {
-  ADMIN: "admin",
-  DOCTOR: "doctor",
-  PATIENT: "patient",
-  RECEPTIONIST: "receptionist",
-  BILLING_SPECIALIST: "billing",
-};
-
 @Injectable()
 export class UserService {
-  private readonly logger = new Logger(UserService.name);
-
   constructor(
     private readonly prisma: PrismaService,
-    private readonly mail: MailService,
-    private readonly config: ConfigService,
+    private readonly profiles: ProfilesService,
   ) {}
 
   async list(query: ListUsersDto, user: AuthenticatedUser) {
@@ -64,7 +52,6 @@ export class UserService {
       },
       select: userSelect,
       orderBy: [{ role: "asc" }, { lastName: "asc" }, { email: "asc" }],
-      take: 500,
     });
     const now = new Date();
     return users.map(({ avatarKey, lockedUntil, emailVerifiedAt, totpEnabledAt, ...rest }) => ({
@@ -80,9 +67,28 @@ export class UserService {
   async update(id: string, dto: UpdateUserDto, user: AuthenticatedUser, ipAddress?: string) {
     const target = await this.prisma.user.findFirst({
       where: { id, organizationId: user.organizationId },
-      select: { id: true, role: true, status: true, email: true, firstName: true },
+      select: {
+        id: true, role: true, status: true, email: true, firstName: true, primaryUserId: true, isSuperAdmin: true,
+        accessOffBy: true, rejectedAt: true, viaAgencyId: true,
+        primaryUser: { select: { isSuperAdmin: true } }, _count: { select: { hospitalProfiles: true } },
+      },
     });
     if (!target) throw new NotFoundException("User not found.");
+    if ((target.isSuperAdmin || target.primaryUser?.isSuperAdmin) && !user.isSuperAdmin) {
+      throw new ForbiddenException("The Super Admin's access can't be changed here.");
+    }
+    if (target.status === UserStatus.PENDING_APPROVAL || target.rejectedAt) {
+      throw new BadRequestException("Approve or reject this sign-up in the Admin Panel, so it gets the right ID and records.");
+    }
+    if (dto.status && dto.status !== target.status && (target.accessOffBy || target.viaAgencyId)) {
+      throw new BadRequestException("Turn this person's access on or off in the Admin Panel.");
+    }
+    if (dto.role && dto.role !== target.role) {
+      if (target.primaryUserId || target._count.hospitalProfiles || target.viaAgencyId) {
+        throw new BadRequestException("This person uses more than one hospital, so their role can't be changed.");
+      }
+      if (dto.role === UserRole.DOCTOR) await this.profiles.assertCanApproveDoctor(user);
+    }
 
     if (target.id === user.id && (dto.status === UserStatus.INACTIVE || (dto.role && dto.role !== target.role))) {
       throw new BadRequestException("You can't deactivate your own account or change your own role. Ask another administrator.");
@@ -135,8 +141,9 @@ export class UserService {
       return result;
     });
 
-    if (target.status === UserStatus.PENDING_APPROVAL && updated.status === UserStatus.ACTIVE) {
-      await this.sendApprovalEmail(target.email, target.firstName, updated.role);
+    // A biller who joins or leaves an agency gets or loses its connected hospitals.
+    if (target.role === UserRole.BILLING_SPECIALIST || updated.role === UserRole.BILLING_SPECIALIST) {
+      await this.profiles.syncAgency(this.prisma, user.organizationId);
     }
 
     const { avatarKey, lockedUntil, emailVerifiedAt, totpEnabledAt, ...rest } = updated;
@@ -147,28 +154,5 @@ export class UserService {
       locked: Boolean(lockedUntil && lockedUntil > new Date()),
       isSelf: rest.id === user.id,
     };
-  }
-
-  /** Best effort: approval already succeeded, so a mail failure is only logged. */
-  private async sendApprovalEmail(email: string, firstName: string | null, role: UserRole) {
-    if (!this.mail.isConfigured()) return;
-    const origin = this.config.get<string>("FRONTEND_ORIGIN", "http://localhost:3000").replace(/\/$/, "");
-    const link = `${origin}/portal/${PORTAL_SLUGS[role]}/login`;
-    const greeting = firstName ? `Hello ${firstName},` : "Hello,";
-    try {
-      await this.mail.send({
-        to: email,
-        subject: "Your MedSync Billing access was approved",
-        text: `${greeting}\n\nAn administrator approved your MedSync Billing account. You can now log in: ${link}`,
-        html: emailLayout(
-          "Your access was approved",
-          `<p style="margin:0 0 16px;line-height:1.6">${escapeHtml(greeting)}</p>
-<p style="margin:0 0 20px;line-height:1.6">An administrator approved your MedSync Billing account. You can log in now.</p>
-<p style="margin:0"><a href="${escapeHtml(link)}" style="display:inline-block;background:#438bff;color:#ffffff;text-decoration:none;font-weight:bold;padding:12px 20px;border-radius:10px">Log in to MedSync</a></p>`,
-        ),
-      });
-    } catch (error) {
-      this.logger.warn(`Approval email to user could not be sent: ${String(error)}`);
-    }
   }
 }

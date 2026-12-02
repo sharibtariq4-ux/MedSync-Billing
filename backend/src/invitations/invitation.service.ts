@@ -5,10 +5,13 @@ import {
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
+import { ConfigService } from "@nestjs/config";
 import { UserRole } from "@prisma/client";
 import { AuthenticatedUser } from "../auth/auth.types";
+import { ProfilesService } from "../auth/profiles.service";
 import { Permission } from "../auth/permissions";
 import { createOpaqueToken, hashToken } from "../auth/tokens";
+import { emailLayout, escapeHtml, MailService } from "../mail/mail.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { CreateInvitationDto } from "./dto/create-invitation.dto";
 
@@ -31,7 +34,12 @@ const invitationSelect = {
 
 @Injectable()
 export class InvitationService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly mail: MailService,
+    private readonly config: ConfigService,
+    private readonly profiles: ProfilesService,
+  ) {}
 
   list(user: AuthenticatedUser) {
     const staffManager = user.permissions.includes(Permission.UsersManage);
@@ -46,15 +54,15 @@ export class InvitationService {
       },
       select: invitationSelect,
       orderBy: { createdAt: "desc" },
-      take: 200,
     });
   }
 
   async create(dto: CreateInvitationDto, user: AuthenticatedUser, ipAddress?: string) {
     this.assertCanInvite(dto.role, user);
+    if (dto.role === UserRole.DOCTOR) await this.profiles.assertCanApproveDoctor(user);
 
     const email = dto.email.trim().toLowerCase();
-    if (await this.prisma.user.findUnique({ where: { email }, select: { id: true } })) {
+    if (await this.prisma.user.findUnique({ where: { loginEmail: email }, select: { id: true } })) {
       throw new ConflictException("An account with this email already exists.");
     }
 
@@ -122,9 +130,32 @@ export class InvitationService {
       return created;
     });
 
-    // No email provider is configured yet, so the one-time link is returned to the
-    // inviter to deliver. It cannot be retrieved again; only its hash is stored.
-    return { invitation, acceptPath: `/invite/${token}`, delivery: "MANUAL" as const };
+    // The link is always returned too, in case the email doesn't arrive. It can't be
+    // shown again: only its hash is stored.
+    const acceptPath = `/invite/${token}`;
+    const delivery = (await this.emailLink(email, acceptPath)) ? ("EMAIL" as const) : ("MANUAL" as const);
+    return { invitation, acceptPath, delivery };
+  }
+
+  private async emailLink(email: string, acceptPath: string): Promise<boolean> {
+    if (!this.mail.isConfigured()) return false;
+    const link = `${this.config.get<string>("FRONTEND_ORIGIN", "http://localhost:3000").replace(/\/$/, "")}${acceptPath}`;
+    try {
+      await this.mail.send({
+        to: email,
+        subject: "Your MedSync invitation",
+        text: `You've been invited to create a MedSync account. This link works once and expires in ${INVITATION_TTL_DAYS} days: ${link}`,
+        html: emailLayout(
+          "You've been invited to MedSync",
+          `<p style="margin:0 0 20px;line-height:1.6">Create your account with this link. It works once and expires in ${INVITATION_TTL_DAYS} days.</p>
+<p style="margin:0"><a href="${escapeHtml(link)}" style="display:inline-block;background:#438bff;color:#ffffff;text-decoration:none;font-weight:bold;padding:12px 20px;border-radius:10px">Create my account</a></p>`,
+        ),
+      });
+      return true;
+    } catch {
+      // The mail service logs why; the inviter shares the link instead.
+      return false;
+    }
   }
 
   async revoke(id: string, user: AuthenticatedUser, ipAddress?: string) {

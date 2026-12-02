@@ -24,6 +24,7 @@ import {
 } from "../../../lib/api-client";
 import { useAuth } from "../../../lib/auth/AuthProvider";
 import { PAYER_TYPE_LABEL, formatMoney } from "../../../lib/labels";
+import { moneyUnit } from "../../../lib/money";
 import DenialReasonCodesCard from "./DenialReasonCodes";
 
 /** Payers the practice bills and its standard charges (fee schedule). */
@@ -295,7 +296,7 @@ function FeeDialog({ fee, onClose, onSaved }: { fee: FeeScheduleItem | null; onC
           <input className={`${fieldControlClass} mt-1.5`} maxLength={200} value={description} onChange={(event) => setDescription(event.target.value)} />
         </label>
         <label className="block text-sm font-semibold text-ink">
-          Charge (USD)
+          Charge ({moneyUnit()})
           <input type="number" min={0.01} step={0.01} className={`${fieldControlClass} mt-1.5`} value={amount} onChange={(event) => setAmount(event.target.value)} />
         </label>
         {fee && (

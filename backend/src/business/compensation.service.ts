@@ -4,6 +4,7 @@ import { AuthenticatedUser } from "../auth/auth.types";
 import { amount, money, ZERO } from "../billing/billing-rules";
 import { recordAudit } from "../common/audit";
 import { addDays, DATE_PATTERN, zonedDayRange } from "../common/zoned-time";
+import { currencyOf, limitIn, moneyText } from "../common/currency";
 import { PrismaService } from "../prisma/prisma.service";
 
 export type PlanInput = {
@@ -71,7 +72,10 @@ export class CompensationService {
     const basis = input.serviceBasis ?? "COLLECTED";
     if (basis !== "COLLECTED" && basis !== "BILLED") throw new BadRequestException("Pay services on what was collected or what was billed.");
     const perVisit = input.perVisitAmount ?? 0;
-    if (!Number.isFinite(perVisit) || perVisit < 0 || perVisit > 10_000) throw new BadRequestException("The amount per visit must be between $0 and $10,000.");
+    const currency = await currencyOf(this.prisma, user.organizationId);
+    if (!Number.isFinite(perVisit) || perVisit < 0 || perVisit > limitIn(currency, 10_000)) {
+      throw new BadRequestException(`The amount per visit can be up to ${moneyText(limitIn(currency, 10_000), currency)}.`);
+    }
     const data = {
       servicePercent: percent(input.servicePercent, "Service commission"),
       serviceBasis: basis,

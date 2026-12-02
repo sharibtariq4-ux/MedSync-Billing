@@ -119,7 +119,7 @@ export class DaysQueryDto {
 }
 
 export class WriteOffDto {
-  @IsNumber({ maxDecimalPlaces: 2 }) @Min(0.01) @Max(1_000_000) amount!: number;
+  @IsNumber({ maxDecimalPlaces: 2 }) @Min(0.01) @Max(99_999_999) amount!: number;
   @IsIn(Object.keys(WRITE_OFF_REASONS)) reason!: WriteOffReason;
   @IsOptional() @IsString() @MaxLength(40) claimId?: string;
   @IsOptional() @IsString() @MaxLength(500) note?: string;
@@ -134,8 +134,8 @@ export class CollectionsDto {
 
 export class PaymentPlanDto {
   @IsString() @MaxLength(40) patientId!: string;
-  @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0.01) @Max(1_000_000) totalAmount?: number;
-  @IsNumber({ maxDecimalPlaces: 2 }) @Min(1) @Max(1_000_000) installmentAmount!: number;
+  @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0.01) @Max(99_999_999) totalAmount?: number;
+  @IsNumber({ maxDecimalPlaces: 2 }) @Min(1) @Max(99_999_999) installmentAmount!: number;
   @IsIn(PLAN_FREQUENCIES) frequency!: PlanFrequency;
   @Matches(DATE, DATE_MESSAGE) startDate!: string;
   @IsOptional() @IsString() @MaxLength(1000) notes?: string;
@@ -153,7 +153,7 @@ export class ListPlansDto {
 export class ContractRateDto {
   @IsIn(["CPT", "HCPCS"]) codeSystem!: string;
   @IsString() @MaxLength(10) code!: string;
-  @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) @Max(1_000_000) allowedAmount!: number;
+  @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) @Max(99_999_999) allowedAmount!: number;
 }
 
 export class SaveRatesDto {

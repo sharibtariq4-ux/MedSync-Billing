@@ -2,6 +2,7 @@ import { Body, Controller, Get, HttpCode, Param, Post, Req, UseGuards } from "@n
 import { Throttle } from "@nestjs/throttler";
 import { Request } from "express";
 import { AccessTokenGuard } from "./access-token.guard";
+import { AllowWithoutTwoFactor } from "./allow-without-two-factor.decorator";
 import { AuthenticatedUser } from "./auth.types";
 import { CurrentUser } from "./current-user.decorator";
 import { DisableTwoFactorDto, TwoFactorCodeDto } from "./dto/two-factor.dto";
@@ -15,6 +16,7 @@ const CODE_LIMIT = { default: { limit: 10, ttl: 60_000 } };
 /** The signed-in user's own two-step sign-in settings. */
 @Controller("me/two-factor")
 @UseGuards(AccessTokenGuard)
+@AllowWithoutTwoFactor()
 export class TwoFactorController {
   constructor(private readonly twoFactor: TwoFactorService) {}
 

@@ -15,7 +15,7 @@ export function parseAiSettings(value: unknown): AiSettings {
 }
 
 /** Why MedBot can't answer right now; null when it can. */
-export type AiUnavailableReason = "NOT_CONFIGURED" | "NOT_SANDBOX" | "DISABLED" | "ROLE_DISABLED";
+export type AiUnavailableReason = "NOT_CONFIGURED" | "NOT_SANDBOX" | "DISABLED" | "ROLE_DISABLED" | "PLAN_ENDED";
 
 export const AI_UNAVAILABLE_MESSAGES: Record<AiUnavailableReason, string> = {
   NOT_CONFIGURED: "MedBot isn't connected to an AI provider yet. An administrator needs to add the server's API key.",
@@ -23,11 +23,17 @@ export const AI_UNAVAILABLE_MESSAGES: Record<AiUnavailableReason, string> = {
     "MedBot only works with demo data until the practice has a business associate agreement with the AI provider. This organization holds real records, so MedBot is off.",
   DISABLED: "An administrator has turned MedBot off for this organization.",
   ROLE_DISABLED: "An administrator has turned MedBot off for your role.",
+  PLAN_ENDED: "The free trial or plan has ended, so MedBot is off. Everything else still works.",
 };
 
 /** Server-side AI configuration. The API key never leaves the server. */
 export function aiEnvironment() {
   return {
+    /**
+     * "free" answers on this server: no cost, and nothing is sent anywhere. Claude chat runs
+     * only with AI_ENGINE=claude, so a saved key alone never sends chats outside or costs money.
+     */
+    engine: process.env.AI_ENGINE?.trim().toLowerCase() === "claude" ? ("claude" as const) : ("free" as const),
     apiKey: process.env.ANTHROPIC_API_KEY?.trim() || null,
     model: process.env.AI_MODEL?.trim() || "claude-opus-5-5",
     /** Set only once a business associate agreement with the AI provider is signed. */

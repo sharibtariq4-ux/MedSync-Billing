@@ -11,6 +11,7 @@ import StatusBadge from "../../../components/ui/StatusBadge";
 import { downloadExport, listDuplicatePatients, type DuplicateGroup, type ExportDataset } from "../../../lib/api-client";
 import { formatDate } from "../../../lib/labels";
 import AdminSectionPage from "../AdminSectionPage";
+import MergeDialog from "./MergeDialog";
 
 const EXPORTS: Array<{ key: ExportDataset; title: string; description: string }> = [
   { key: "patients", title: "Patients", description: "Demographics, contact details and primary insurance. No clinical history." },
@@ -26,6 +27,9 @@ export default function DataManagementPage() {
   const [exportError, setExportError] = useState("");
   const [groups, setGroups] = useState<DuplicateGroup[] | null>(null);
   const [error, setError] = useState("");
+  const [merging, setMerging] = useState<{ first: string; second: string } | null>(null);
+  const [merged, setMerged] = useState<number | null>(null);
+  const [reload, setReload] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -35,7 +39,7 @@ export default function DataManagementPage() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [reload]);
 
   async function download(dataset: ExportDataset) {
     setDownloading(dataset);
@@ -75,7 +79,8 @@ export default function DataManagementPage() {
           </ul>
         </Card>
 
-        <Card title="Possible duplicate patients" description="Charts that share a name and date of birth, an email or a phone number. Review them; MedSync doesn't merge charts automatically.">
+        <Card title="Possible duplicate patients" description="Charts that share a name and date of birth, an email or a phone number. Compare them before merging: family members can share an email or phone number.">
+          {merged !== null && <div className="mb-4"><Alert tone="success">Charts merged. {merged} record{merged === 1 ? "" : "s"} moved.</Alert></div>}
           {error && <Alert tone="error">{error}</Alert>}
           {!groups ? (
             <Spinner size="sm" label="Checking for duplicates" />
@@ -94,6 +99,11 @@ export default function DataManagementPage() {
                           {patient.dateOfBirth ? `DOB ${formatDate(patient.dateOfBirth, { utc: true })} · ` : ""}created {formatDate(patient.createdAt)}
                           {patient.hasPortal && <StatusBadge tone="info">Portal</StatusBadge>}
                         </span>
+                        {patient.id !== group.patients[0].id && (
+                          <Button size="sm" variant="secondary" onClick={() => setMerging({ first: group.patients[0].id, second: patient.id })}>
+                            Compare with {group.patients[0].firstName}
+                          </Button>
+                        )}
                       </li>
                     ))}
                   </ul>
@@ -101,7 +111,17 @@ export default function DataManagementPage() {
               ))}
             </ul>
           )}
-          <p className="mt-4 text-xs text-ink-muted">To resolve a duplicate, keep the chart with the portal account and history, copy any missing details into it, and set the other chart&apos;s status to inactive.</p>
+          {merging && (
+            <MergeDialog
+              {...merging}
+              onClose={() => setMerging(null)}
+              onMerged={(moved) => {
+                setMerging(null);
+                setMerged(moved);
+                setReload((value) => value + 1);
+              }}
+            />
+          )}
         </Card>
 
         <Card title="Retention">

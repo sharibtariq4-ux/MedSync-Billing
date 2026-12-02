@@ -92,6 +92,7 @@ export function InviteToPortalButton({
   const [open, setOpen] = useState(false);
   const [address, setAddress] = useState(email);
   const [url, setUrl] = useState("");
+  const [emailed, setEmailed] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
@@ -106,6 +107,7 @@ export function InviteToPortalButton({
     try {
       const [firstName, ...rest] = name.split(" ");
       const result = await createInvitation({ email: address.trim().toLowerCase(), role: "PATIENT", patientId, firstName, lastName: rest.join(" ") || undefined });
+      setEmailed(result.delivery === "EMAIL");
       setUrl(`${window.location.origin}${result.acceptPath}`);
     } catch (inviteError) {
       setError(inviteError instanceof Error ? inviteError.message : "The invitation could not be created.");
@@ -145,7 +147,7 @@ export function InviteToPortalButton({
                 {copied ? "Copied" : "Copy"}
               </Button>
             </div>
-            <div className="mt-4"><Alert tone="info">Email delivery isn&apos;t connected yet, so share the link securely, for example printed at the front desk.</Alert></div>
+            <div className="mt-4"><Alert tone="info">{emailed ? "We emailed this link to the patient. If it doesn't arrive, share it securely yourself." : "This link wasn't emailed, so share it securely, for example printed at the front desk."}</Alert></div>
           </>
         )}
       </Dialog>

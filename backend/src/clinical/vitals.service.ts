@@ -180,7 +180,6 @@ export class VitalsService {
     const rows = await this.prisma.vitalSigns.findMany({
       where: { organizationId: user.organizationId, patientId },
       orderBy: { recordedAt: "desc" },
-      take: 100,
     });
     return { readings: rows.map((row) => this.present(row)) };
   }

@@ -29,7 +29,7 @@ export class ReceivablesService {
         OR: [{ status: { in: OPEN_AR } }, { status: ClaimStatus.PAID }],
       },
       select: {
-        id: true, claimNumber: true, status: true, serviceDate: true, submittedAt: true, payerName: true, payerId: true, billedAmount: true, transferredToSecondary: true,
+        id: true, claimNumber: true, status: true, serviceDate: true, submittedAt: true, payerName: true, payerId: true, assignedToId: true, billedAmount: true, transferredToSecondary: true,
         patient: { select: { id: true, firstName: true, lastName: true } },
         allocations: { select: { amount: true, adjustment: true, patientResponsibility: true, payment: { select: { source: true, status: true } } } },
         refunds: { select: { amount: true, status: true } },
@@ -71,6 +71,7 @@ export class ReceivablesService {
           paid: amount(financials.payerPaid),
           balance: amount(financials.insuranceBalance),
           ageDays: days,
+          assignedToId: claim.assignedToId,
           bucket,
         });
       }

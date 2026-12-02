@@ -37,13 +37,17 @@ export type TreatmentPlan = {
   notes: string | null;
   sharedWithPatient: boolean;
   visitsDone: number;
+  /** The patient's own progress notes, newest first. */
+  checkIns: Array<{ id: string; progress: number; note: string | null; createdAt: string }>;
   goalsMet: number;
 };
-export type PlanInput = Partial<Omit<TreatmentPlan, "id" | "provider" | "visitsDone" | "goalsMet" | "goals">> & { goals?: Array<{ id?: string; text: string; status?: Goal["status"] }> };
+export type PlanInput = Partial<Omit<TreatmentPlan, "id" | "provider" | "visitsDone" | "checkIns" | "goalsMet" | "goals">> & { goals?: Array<{ id?: string; text: string; status?: Goal["status"] }> };
 export const listTreatmentPlans = (patientId: string) => apiRequest<TreatmentPlan[]>(`/patients/${encodeURIComponent(patientId)}/treatment-plans`);
 export const saveTreatmentPlan = (id: string | null, input: PlanInput) =>
   apiRequest<TreatmentPlan>(id ? `/treatment-plans/${encodeURIComponent(id)}` : "/treatment-plans", { method: id ? "PATCH" : "POST", body: JSON.stringify(input) });
 export const listMyPlans = () => apiRequest<TreatmentPlan[]>("/portal/treatment-plans");
+export const addPlanCheckIn = (planId: string, input: { progress: number; note?: string }) =>
+  apiRequest<TreatmentPlan[]>(`/portal/treatment-plans/${encodeURIComponent(planId)}/check-ins`, { method: "POST", body: JSON.stringify(input) });
 
 export type NoteTemplate = {
   id: string;
@@ -60,7 +64,7 @@ export const listNoteTemplates = () =>
 export const saveNoteTemplate = (id: string | null, input: Partial<Omit<NoteTemplate, "id">> & { fromLibrary?: string }) =>
   apiRequest<NoteTemplate>(id ? `/note-templates/${encodeURIComponent(id)}` : "/note-templates", { method: id ? "PATCH" : "POST", body: JSON.stringify(input) });
 
-export type MyReview = { id: string; appointmentId: string; providerName: string | null; visitAt: string | null; rating: number | null; comment: string | null; status: "REQUESTED" | "COMPLETED"; requestedAt: string };
+export type MyReview = { id: string; appointmentId: string; providerName: string | null; visitAt: string | null; rating: number | null; comment: string | null; status: "REQUESTED" | "COMPLETED"; requestedAt: string; staffReply: string | null; repliedAt: string | null };
 export const listMyReviews = () => apiRequest<MyReview[]>("/portal/reviews");
 export const submitReview = (id: string, rating: number, comment?: string) =>
   apiRequest<{ thanks: true; publicReviewUrl: string | null }>(`/portal/reviews/${encodeURIComponent(id)}`, { method: "POST", body: JSON.stringify({ rating, comment }) });
@@ -70,8 +74,15 @@ export type ReviewSummary = {
   responseRate: number | null;
   distribution: Array<{ stars: number; count: number }>;
   byProvider: Array<{ providerId: string; name: string; average: number | null; count: number }>;
-  recent: Array<{ id: string; rating: number | null; comment: string | null; completedAt: string | null; provider: string | null }>;
+  /** Ratings of 1 or 2 stars that nobody has marked as handled. */
+  needsAttention: number;
+  recent: Array<{
+    id: string; patientId: string; rating: number | null; comment: string | null; completedAt: string | null; provider: string | null;
+    staffReply: string | null; repliedAt: string | null; handledAt: string | null;
+  }>;
 };
+export const respondToReview = (id: string, input: { reply?: string; handled?: boolean }) =>
+  apiRequest<ReviewSummary>(`/reviews/${encodeURIComponent(id)}/respond`, { method: "POST", body: JSON.stringify(input) });
 export const getReviewSummary = () => apiRequest<ReviewSummary>("/reviews/summary");
 
 export type Shift = { id: string; userId: string; clockIn: string; clockOut: string | null; breakMinutes: number; note: string | null; editedById: string | null; hours: number | null };

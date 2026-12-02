@@ -12,6 +12,7 @@ import { getRevenueReport, type RevenueReport } from "../../lib/api-client";
 import { useAuth } from "../../lib/auth/AuthProvider";
 import { downloadCsv, type CsvRow } from "../../lib/csv";
 import { formatMoney } from "../../lib/labels";
+import { currencyRow } from "../../lib/money";
 import { addDays, todayIn } from "../../lib/zoned-time";
 import { Stat, StatGrid } from "./dashboards/shared";
 
@@ -25,6 +26,7 @@ function rangeFor(preset: Preset, today: string): { from: string; to: string } {
 function csvRows(report: RevenueReport): CsvRow[] {
   return [
     ["MedSync revenue report", `${report.period.from} to ${report.period.to}`],
+    currencyRow(),
     [],
     ["Measure", "Value"],
     ...Object.entries(report.totals).map(([key, value]) => [key, value]),

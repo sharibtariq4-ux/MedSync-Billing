@@ -17,8 +17,8 @@ export class RecordEligibilityDto {
   /** Payer's call reference or portal confirmation; required for active/inactive results. */
   @IsOptional() @IsString() @MaxLength(80) reference?: string;
   @IsOptional() @IsString() @MaxLength(1000) notes?: string;
-  @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) @Max(100_000) copay?: number;
-  @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) @Max(1_000_000) deductibleRemaining?: number;
+  @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) @Max(99_999_999) copay?: number;
+  @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) @Max(99_999_999) deductibleRemaining?: number;
   @IsOptional() @IsInt() @Min(0) @Max(100) coinsurancePercent?: number;
 }
 

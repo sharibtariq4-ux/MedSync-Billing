@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import Alert from "../../../components/ui/Alert";
 import Button from "../../../components/ui/Button";
 import Card from "../../../components/ui/Card";
@@ -10,6 +10,7 @@ import TextField from "../../../components/ui/TextField";
 import { VISIT_TYPE_LABEL, formatDate, formatMoney } from "../../../lib/labels";
 import { getMyWallet, listMyReceipts, myGiftCardBalance, type Wallet } from "../../../lib/sales-client";
 import { PageHeader } from "../../components/WorkspacePage";
+import PayOnline, { PaymentReturnNotice } from "../billing/PayOnline";
 
 /** Patient portal: my packages, membership, credit, gift cards, purchases and receipts for insurance. */
 export default function MyAccountPage() {
@@ -49,11 +50,12 @@ export default function MyAccountPage() {
   return (
     <>
       <PageHeader eyebrow="Billing" title="My account" description="Your packages and membership, credit, gift cards, purchases, and receipts to send to your insurance." />
+      <Suspense fallback={null}><PaymentReturnNotice /></Suspense>
       {error && <div className="mb-6"><Alert tone="error">{error}</Alert></div>}
       {!wallet ? <div className="flex justify-center py-16 text-brand-blue"><Spinner label="Loading" /></div> : (
         <div className="grid gap-6 lg:grid-cols-2">
           {wallet.owed && Number(wallet.owed) > 0 && (
-            <div className="lg:col-span-2"><Alert tone="warning">You owe {formatMoney(wallet.owed)} for purchases or membership dues. Pay at the front desk or call the practice.</Alert></div>
+            <div className="lg:col-span-2"><Alert tone="warning">You owe {formatMoney(wallet.owed)} for purchases, dues or fees. {wallet.canPayOnline ? "Pay online under Purchases, at the front desk or by phone." : "Pay at the front desk or call the practice."}</Alert></div>
           )}
           <Card title="Packages & membership">
             {!active.length ? <p className="text-sm text-ink-muted">You don&apos;t have an active package or membership.</p> : (
@@ -102,6 +104,12 @@ export default function MyAccountPage() {
               <ul className="divide-y divide-line text-sm">
                 {wallet.sales.map((sale) => (
                   <li key={sale.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                    {wallet.canPayOnline && sale.status === "OPEN" && Number(sale.owed) >= 1 && (
+                      <details className="order-last w-full rounded-xl border border-line p-3">
+                        <summary className="cursor-pointer font-semibold text-brand-blue">Pay {formatMoney(sale.owed)} online</summary>
+                        <div className="mt-3"><PayOnline balance={Number(sale.owed)} saleId={sale.id} note="You'll be taken to our payment processor's secure page." /></div>
+                      </details>
+                    )}
                     <Link href={`/dashboard/patient/sales/${sale.id}`} className="text-brand-blue hover:underline">{formatDate(sale.soldAt)} · {sale.kind === "DUES" ? "Membership dues" : sale.kind === "FEE" ? "Missed-visit fee" : `Receipt ${sale.number}`}</Link>
                     <span className="text-ink">{sale.status === "VOID" ? "Voided" : Number(sale.owed) > 0 ? `${formatMoney(sale.owed)} due` : formatMoney(sale.total)}</span>
                   </li>

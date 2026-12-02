@@ -1,0 +1,277 @@
+"use client";
+
+import { useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { Download, Printer, QrCode, Share2, UserPlus } from "lucide-react";
+import Alert from "../../components/ui/Alert";
+import Button from "../../components/ui/Button";
+import Card from "../../components/ui/Card";
+import Spinner from "../../components/ui/Spinner";
+import TextField, { fieldControlClass } from "../../components/ui/TextField";
+import { createPatientQr, type PatientQr } from "../../lib/accounts-client";
+import {
+  getProviderAvailability,
+  listAppointments,
+  listBookableProviders,
+  listPatientsFromApi,
+  type ApiPatientRecord,
+  type Appointment,
+  type Availability,
+  type BookableProvider,
+} from "../../lib/api-client";
+import { useAuth } from "../../lib/auth/AuthProvider";
+import { Localized, useT } from "../../lib/language";
+import { formatDateTimeIn, todayIn } from "../../lib/zoned-time";
+import { PageHeader } from "../components/WorkspacePage";
+
+const messageOf = (error: unknown) => (error instanceof Error ? error.message : "Something went wrong. Please try again.");
+type Visit = "existing" | "new" | "none";
+
+export default function PatientQrPage() {
+  return (
+    <Suspense fallback={<div className="flex justify-center py-16 text-brand-blue"><Spinner label="Loading" /></div>}>
+      <Localized><PatientQrMaker /></Localized>
+    </Suspense>
+  );
+}
+
+/** Makes a private QR code for a patient. It links them to the hospital, doctor and appointment. */
+function PatientQrMaker() {
+  const t = useT();
+  const { user } = useAuth();
+  const timeZone = user.organization.timezone;
+  const requested = useSearchParams().get("patient") ?? "";
+  const [patients, setPatients] = useState<ApiPatientRecord[] | null>(null);
+  const [providers, setProviders] = useState<BookableProvider[]>([]);
+  const [q, setQ] = useState("");
+  const [patientId, setPatientId] = useState(requested);
+  const [choice, setChoice] = useState<Visit>("new");
+  const [visits, setVisits] = useState<{ patientId: string; rows: Appointment[] } | null>(null);
+  const [visitId, setVisitId] = useState("");
+  const [providerId, setProviderId] = useState("");
+  const [date, setDate] = useState(todayIn(timeZone));
+  const [times, setTimes] = useState<{ key: string; result: Availability } | null>(null);
+  const [slot, setSlot] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [qr, setQr] = useState<PatientQr | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    Promise.all([listPatientsFromApi(), listBookableProviders()])
+      .then(([people, doctors]) => {
+        if (cancelled) return;
+        setPatients(people.filter((person) => person.status === "ACTIVE"));
+        setProviders(doctors);
+      })
+      .catch((loadError: unknown) => !cancelled && setError(messageOf(loadError)));
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!patientId) return;
+    let cancelled = false;
+    listAppointments({ patientId, from: new Date().toISOString(), status: ["SCHEDULED", "CONFIRMED"] })
+      .then((rows) => !cancelled && setVisits({ patientId, rows }))
+      .catch((loadError: unknown) => !cancelled && setError(messageOf(loadError)));
+    return () => {
+      cancelled = true;
+    };
+  }, [patientId]);
+
+  const timesKey = `${providerId}/${date}`;
+  useEffect(() => {
+    if (!providerId || !date) return;
+    let cancelled = false;
+    getProviderAvailability(providerId, date, { visitType: "NEW_PATIENT" })
+      .then((result) => !cancelled && setTimes({ key: `${providerId}/${date}`, result }))
+      .catch((loadError: unknown) => !cancelled && setError(messageOf(loadError)));
+    return () => {
+      cancelled = true;
+    };
+  }, [providerId, date]);
+
+  const patient = patients?.find((row) => row.id === patientId) ?? null;
+  const patientVisits = visits?.patientId === patientId ? visits.rows : [];
+  const available = times?.key === timesKey ? times.result : null;
+  const matches = useMemo(() => {
+    const term = q.trim().toLowerCase();
+    if (!term) return [];
+    return (patients ?? []).filter((row) => `${row.firstName} ${row.lastName} ${row.memberCode ?? ""} ${row.phone ?? ""}`.toLowerCase().includes(term)).slice(0, 8);
+  }, [patients, q]);
+
+  const ready = Boolean(patient) && (choice === "none" || (choice === "existing" ? visitId : providerId && slot));
+
+  async function generate() {
+    setBusy(true);
+    setError("");
+    try {
+      setQr(await createPatientQr({
+        patientId,
+        ...(choice === "existing" ? { appointmentId: visitId } : choice === "new" ? { providerId, startsAt: slot, visitType: "NEW_PATIENT" } : {}),
+      }));
+    } catch (createError) {
+      setError(messageOf(createError));
+      // The time may have just been taken, so show the current ones.
+      if (choice === "new") {
+        setSlot("");
+        getProviderAvailability(providerId, date, { visitType: "NEW_PATIENT" }).then((result) => setTimes({ key: timesKey, result })).catch(() => undefined);
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (qr) {
+    return <QrCard qr={qr} timeZone={timeZone} onAgain={() => { setQr(null); setPatientId(""); setVisitId(""); setSlot(""); setQ(""); }} />;
+  }
+
+  return (
+    <>
+      <PageHeader
+        eyebrow={user.organization.name}
+        title={t("Generate Patient QR Code")}
+        description={t("The patient scans it to join this hospital with the right doctor and appointment.")}
+        actions={
+          <Link href="/dashboard/patients?add=1" className="inline-flex h-11 items-center gap-2 rounded-xl border border-line bg-surface px-4 text-sm font-semibold text-ink hover:bg-surface-muted">
+            <UserPlus className="size-4" aria-hidden="true" /> {t("Add New Patient")}
+          </Link>
+        }
+      />
+      {error && <div className="mb-4"><Alert tone="error">{t(error)}</Alert></div>}
+      <div className="max-w-3xl space-y-5">
+        <Card title={t("1. Patient")}>
+          {patient ? (
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p className="font-semibold text-ink" dir="auto">{patient.firstName} {patient.lastName} <span className="font-mono text-sm font-normal text-ink-muted" dir="ltr">{patient.memberCode}</span></p>
+              <Button size="sm" variant="secondary" onClick={() => { setPatientId(""); setVisitId(""); }}>{t("Change")}</Button>
+            </div>
+          ) : !patients ? !error && <div className="text-brand-blue"><Spinner label={t("Patients")} /></div> : (
+            <>
+              <TextField label={t("Search by name, ID or phone")} value={q} maxLength={80} autoComplete="off" onChange={(event) => setQ(event.target.value)} />
+              {q.trim() && (
+                <ul className="mt-3 divide-y divide-line rounded-xl border border-line">
+                  {!matches.length && <li className="p-3 text-sm text-ink-muted">{t("No patients found. Add the patient first.")}</li>}
+                  {matches.map((row) => (
+                    <li key={row.id}>
+                      <button type="button" onClick={() => { setPatientId(row.id); setVisitId(""); }} className="flex w-full justify-between gap-3 p-3 text-start text-sm hover:bg-surface-muted">
+                        <span className="font-semibold text-ink" dir="auto">{row.firstName} {row.lastName}</span>
+                        <span className="font-mono text-ink-muted" dir="ltr">{row.memberCode}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </>
+          )}
+          {patient?.hasPortalAccount && <p className="mt-3 text-sm text-ink-muted">{t("This patient already has an account. They can scan the code under My Hospitals.")}</p>}
+        </Card>
+
+        <Card title={t("2. Doctor and time")} description={`${t("Hospital")}: ${user.organization.name}`}>
+          <div className="space-y-4">
+            <fieldset className="flex flex-wrap gap-2">
+              <legend className="sr-only">{t("2. Doctor and time")}</legend>
+              {([["new", "Book a new appointment"], ["existing", "Use an existing appointment"], ["none", "No appointment"]] as const).map(([key, label]) => (
+                <label key={key} className={`cursor-pointer rounded-xl border px-4 py-2.5 text-sm font-semibold has-focus-visible:ring-2 has-focus-visible:ring-brand-blue ${choice === key ? "border-brand-blue bg-brand-blue/10 text-brand-blue" : "border-line text-ink-muted"}`}>
+                  <input type="radio" name="visit" className="sr-only" checked={choice === key} onChange={() => setChoice(key)} />
+                  {t(label)}
+                </label>
+              ))}
+            </fieldset>
+            {choice === "existing" && (
+              <label className="block text-sm font-semibold text-ink">
+                {t("Appointment")}
+                <select className={`${fieldControlClass} mt-1.5`} value={visitId} disabled={!patient} onChange={(event) => setVisitId(event.target.value)}>
+                  <option value="">{patient && !patientVisits.length ? t("No upcoming appointments") : t("Choose")}</option>
+                  {patientVisits.map((visit) => <option key={visit.id} value={visit.id}>{visit.provider.fullName} · {formatDateTimeIn(visit.startsAt, timeZone)}</option>)}
+                </select>
+              </label>
+            )}
+            {choice === "new" && (
+              <>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <label className="block text-sm font-semibold text-ink">
+                    {t("Doctor")}
+                    <select className={`${fieldControlClass} mt-1.5`} value={providerId} onChange={(event) => { setProviderId(event.target.value); setSlot(""); }}>
+                      <option value="">{t("Choose")}</option>
+                      {providers.map((row) => <option key={row.id} value={row.id}>{row.fullName} · {row.specialty}</option>)}
+                    </select>
+                  </label>
+                  <TextField label={t("Date")} type="date" min={todayIn(timeZone)} value={date} onChange={(event) => { setDate(event.target.value); setSlot(""); }} />
+                </div>
+                {providerId && date && (!available ? !error && <div className="text-brand-blue"><Spinner label={t("Time")} /></div>
+                  : !available.slots.length ? <p className="text-sm text-ink-muted">{available.unavailableReason ?? t("No free times on this day.")}</p>
+                    : (
+                      <div role="group" aria-label={t("Time")} className="flex flex-wrap gap-2" dir="ltr">
+                        {available.slots.map((row) => (
+                          <button key={row.startsAt} type="button" aria-pressed={slot === row.startsAt} onClick={() => setSlot(row.startsAt)}
+                            className={`rounded-xl border px-3 py-2 text-sm font-semibold ${slot === row.startsAt ? "border-brand-blue bg-brand-blue/10 text-brand-blue" : "border-line text-ink"}`}>
+                            {row.time}
+                          </button>
+                        ))}
+                      </div>
+                    ))}
+              </>
+            )}
+          </div>
+        </Card>
+        <Button size="lg" icon={<QrCode className="size-5" aria-hidden="true" />} loading={busy} disabled={!ready} onClick={() => void generate()}>{t("Generate QR code")}</Button>
+      </div>
+    </>
+  );
+}
+
+function QrCard({ qr, timeZone, onAgain }: { qr: PatientQr; timeZone: string; onAgain: () => void }) {
+  const t = useT();
+  const [error, setError] = useState("");
+
+  async function share() {
+    setError("");
+    try {
+      const blob = await (await fetch(qr.qrDataUrl)).blob();
+      const file = new File([blob], `${qr.patient.memberCode ?? "patient"}-qr.png`, { type: "image/png" });
+      if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file], title: qr.hospital.name });
+      else if (navigator.share) await navigator.share({ title: qr.hospital.name, text: qr.code, url: qr.link });
+      else setError(t("This browser can't share. Download the picture instead."));
+    } catch (shareError) {
+      // Closing the share window isn't an error.
+      if (!(shareError instanceof DOMException && shareError.name === "AbortError")) setError(t("Sharing didn't work. Download the picture instead."));
+    }
+  }
+
+  return (
+    <div className="mx-auto max-w-md text-center">
+      <div className="rounded-3xl border border-line bg-white p-6 text-slate-900">
+        <p className="text-lg font-bold" dir="auto">{qr.hospital.name}</p>
+        {/* eslint-disable-next-line @next/next/no-img-element -- A generated picture that's already in the page. */}
+        <img src={qr.qrDataUrl} alt={t("Patient QR code")} className="mx-auto my-4 size-64" />
+        <p className="font-mono text-lg font-bold" dir="ltr">{qr.code}</p>
+        <p className="mt-3 font-semibold" dir="auto">{qr.patient.name}</p>
+        <p className="font-mono text-sm" dir="ltr">{qr.patient.memberCode}</p>
+        {qr.appointment && (
+          <div className="mt-3 border-t border-slate-200 pt-3 text-sm">
+            <p dir="auto">{qr.appointment.doctor}</p>
+            <p dir="ltr">{formatDateTimeIn(qr.appointment.startsAt, timeZone)}</p>
+            <p className="mt-1 break-all font-mono text-xs" dir="ltr">{qr.appointment.code}</p>
+          </div>
+        )}
+        <p className="mt-3 text-xs text-slate-600">{t("Works once, until")} <span dir="ltr">{formatDateTimeIn(qr.expiresAt, timeZone)}</span></p>
+      </div>
+      <div className="print:hidden">
+        <p className="mt-4 text-sm text-ink-muted">{t("Give this only to the patient. Anyone who has it can open their record. A new code replaces this one.")}</p>
+        {error && <div className="mt-3"><Alert tone="error">{error}</Alert></div>}
+        <div className="mt-5 grid gap-2 sm:grid-cols-3">
+          <a href={qr.qrDataUrl} download={`${qr.patient.memberCode ?? "patient"}-qr.png`} className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-line bg-surface px-4 text-sm font-semibold text-ink hover:bg-surface-muted">
+            <Download className="size-4" aria-hidden="true" /> {t("Download")}
+          </a>
+          <Button variant="secondary" icon={<Printer className="size-4" aria-hidden="true" />} onClick={() => window.print()}>{t("Print")}</Button>
+          <Button variant="secondary" icon={<Share2 className="size-4" aria-hidden="true" />} onClick={() => void share()}>{t("Share")}</Button>
+        </div>
+        <Button fullWidth className="mt-3" onClick={onAgain}>{t("Make another")}</Button>
+      </div>
+    </div>
+  );
+}

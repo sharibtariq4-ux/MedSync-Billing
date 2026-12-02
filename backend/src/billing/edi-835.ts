@@ -27,6 +27,8 @@ export type RemitClaim = {
   patientName: string | null;
   /** Claim-level plus service-level adjustments. */
   adjustments: Adjustment[];
+  /** Only the adjustments made to the whole claim (not to one service line). */
+  claimAdjustments: Adjustment[];
   services: RemitService[];
 };
 
@@ -136,6 +138,7 @@ export function parse835(raw: string): Remittance[] {
           payerClaimNumber: e[7] || null,
           patientName: null,
           adjustments: [],
+          claimAdjustments: [],
           services: [],
         };
         current.claims.push(claim);
@@ -184,6 +187,7 @@ export function parse835(raw: string): Remittance[] {
   for (const remittance of remittances) {
     if (!remittance.traceNumber) throw new Edi835Error("A remittance in the file has no check or EFT trace number (TRN).");
     for (const remitClaim of remittance.claims) {
+      remitClaim.claimAdjustments = remitClaim.adjustments;
       // Service-level adjustments roll up to the claim so totals are in one place.
       remitClaim.adjustments = [...remitClaim.adjustments, ...remitClaim.services.flatMap((svc) => svc.adjustments)];
     }

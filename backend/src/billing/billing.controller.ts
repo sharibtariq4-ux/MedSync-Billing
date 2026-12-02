@@ -1,6 +1,10 @@
 import { Body, Controller, Delete, ForbiddenException, Get, HttpCode, Param, Patch, Post, Put, Query, Req, UseGuards } from "@nestjs/common";
 import { Request } from "express";
 import { AccessTokenGuard } from "../auth/access-token.guard";
+import { IsBoolean, IsIn, IsString, MaxLength } from "class-validator";
+import { AfterDto } from "../common/paging";
+import { SavedCardService } from "../payments-online/saved-card.service";
+import { AutopayService, type AutopayTarget } from "./autopay.service";
 import { AuthenticatedUser } from "../auth/auth.types";
 import { CurrentUser } from "../auth/current-user.decorator";
 import { Permission } from "../auth/permissions";
@@ -323,8 +327,8 @@ export class StatementController {
 
   @Get("statements")
   @RequirePermissions(Permission.InvoicesRead)
-  list(@Query("patientId") patientId: string | undefined, @CurrentUser() user: AuthenticatedUser) {
-    return this.statements.listStatements(user, patientId || undefined);
+  list(@Query("patientId") patientId: string | undefined, @Query("after") after: string | undefined, @CurrentUser() user: AuthenticatedUser) {
+    return this.statements.listStatements(user, patientId || undefined, after || undefined);
   }
 
   @Get("statements/batch-preview")
@@ -366,8 +370,8 @@ export class StatementController {
 
   @Get("refunds")
   @RequirePermissions(Permission.PaymentsRead)
-  refunds(@CurrentUser() user: AuthenticatedUser) {
-    return this.statements.listRefunds(user);
+  refunds(@Query() query: AfterDto, @CurrentUser() user: AuthenticatedUser) {
+    return this.statements.listRefunds(user, query.after);
   }
 
   @Post("refunds")
@@ -385,6 +389,46 @@ export class StatementController {
 }
 
 /** The patient's own bills and visit notes. */
+class AutopayDto {
+  @IsIn(["PLAN", "MEMBERSHIP"]) target!: AutopayTarget;
+  @IsString() @MaxLength(40) id!: string;
+  @IsBoolean() enabled!: boolean;
+}
+
+/** A patient's saved card and what it pays automatically. */
+@Controller("portal/autopay")
+@UseGuards(AccessTokenGuard, PermissionsGuard)
+@RequirePermissions(Permission.SelfPortal)
+export class PortalAutopayController {
+  constructor(
+    private readonly autopay: AutopayService,
+    private readonly cards: SavedCardService,
+  ) {}
+
+  @Get()
+  mine(@CurrentUser() user: AuthenticatedUser) {
+    return this.autopay.mine(user);
+  }
+
+  @Post()
+  @HttpCode(200)
+  set(@Body() dto: AutopayDto, @CurrentUser() user: AuthenticatedUser, @Req() request: Request) {
+    return this.autopay.setAutopay(user, dto, request.ip);
+  }
+
+  @Post("card")
+  @HttpCode(200)
+  saveCard(@CurrentUser() user: AuthenticatedUser, @Req() request: Request) {
+    return this.cards.startSaving(user, request.ip);
+  }
+
+  @Delete("card")
+  async removeCard(@CurrentUser() user: AuthenticatedUser, @Req() request: Request) {
+    await this.cards.remove(user, request.ip);
+    return this.autopay.mine(user);
+  }
+}
+
 @Controller("portal")
 @UseGuards(AccessTokenGuard, PermissionsGuard)
 @RequirePermissions(Permission.SelfPortal)

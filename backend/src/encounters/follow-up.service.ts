@@ -49,7 +49,7 @@ export class FollowUpService {
         },
         select: followUpSelect,
         orderBy: [{ dueDate: "asc" }, { createdAt: "asc" }],
-        take: query.limit ?? 100,
+        take: query.limit,
       }),
       this.timeZone(user),
     ]);

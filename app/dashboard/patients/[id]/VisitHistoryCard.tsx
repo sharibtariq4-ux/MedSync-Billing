@@ -7,6 +7,7 @@ import Spinner from "../../../components/ui/Spinner";
 import StatusBadge from "../../../components/ui/StatusBadge";
 import { getMyVisits, listEncounters, type EncounterSummary, type MyVisit } from "../../../lib/api-client";
 import { useAuth } from "../../../lib/auth/AuthProvider";
+import LoadOlder from "../../components/LoadOlder";
 import { CODING_STATUS, ENCOUNTER_STATUS, formatDate } from "../../../lib/labels";
 import { formatDateTimeIn } from "../../../lib/zoned-time";
 
@@ -91,7 +92,7 @@ function ChartEncounters({ patientId, timeZone }: { patientId: string; timeZone:
 
   useEffect(() => {
     let cancelled = false;
-    listEncounters({ patientId, mine: false, limit: 50 })
+    listEncounters({ patientId, mine: false })
       .then((result) => !cancelled && setRows(result))
       .catch((loadError: unknown) => !cancelled && setError(loadError instanceof Error ? loadError.message : "Encounters could not be loaded."));
     return () => {
@@ -123,6 +124,7 @@ function ChartEncounters({ patientId, timeZone }: { patientId: string; timeZone:
           })}
         </ul>
       )}
+      {rows && <LoadOlder key={patientId} rows={rows} load={(after) => listEncounters({ patientId, mine: false, after })} onLoaded={setRows} />}
     </Card>
   );
 }

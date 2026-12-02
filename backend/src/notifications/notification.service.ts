@@ -1,7 +1,9 @@
 import { Injectable, Logger, NotFoundException } from "@nestjs/common";
+import { ConfigService } from "@nestjs/config";
 import { UserRole, UserStatus } from "@prisma/client";
 import { AuthenticatedUser } from "../auth/auth.types";
-import { MANDATORY_IN_APP, NOTIFICATION_TYPE_CATEGORY, resolvePreferences } from "../me/preferences";
+import { MANDATORY_IN_APP, NOTIFICATION_TYPE_CATEGORY, resolvePreferences, type NotificationCategory } from "../me/preferences";
+import { emailLayout, escapeHtml, MailService } from "../mail/mail.service";
 import { PrismaService } from "../prisma/prisma.service";
 
 export type NotificationInput = {
@@ -11,6 +13,9 @@ export type NotificationInput = {
   /** In-app path only (e.g. /dashboard/patients/abc); never an external URL. */
   link?: string;
 };
+
+/** Appointment reminders already send their own email, with the visit time. */
+const EMAILED_ELSEWHERE = ["APPOINTMENT_REMINDER"];
 
 const notificationSelect = {
   id: true,
@@ -26,7 +31,11 @@ const notificationSelect = {
 export class NotificationService {
   private readonly logger = new Logger(NotificationService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly mail: MailService,
+    private readonly config: ConfigService,
+  ) {}
 
   list(user: AuthenticatedUser, options: { unreadOnly?: boolean; limit?: number } = {}) {
     return this.prisma.notification.findMany({
@@ -113,6 +122,8 @@ export class NotificationService {
         .filter((user) => resolvePreferences(user.preferences).notifications[category].inApp)
         .map((user) => user.id);
     }
+    // Email is its own choice, so it's sent even when someone turned in-app off.
+    if (category && !EMAILED_ELSEWHERE.includes(input.type)) void this.email(organizationId, userIds, category);
     if (!recipients.length) return;
 
     await this.prisma.notification.createMany({
@@ -125,5 +136,36 @@ export class NotificationService {
         link: input.link,
       })),
     });
+  }
+
+  /**
+   * Emails people who chose email for this category. Email isn't private, so it says only
+   * that something is waiting: no names, titles or details. Never throws.
+   */
+  private async email(organizationId: string, userIds: string[], category: NotificationCategory) {
+    if (!this.mail.isConfigured()) return;
+    try {
+      const users = await this.prisma.user.findMany({
+        where: { organizationId, id: { in: userIds }, status: UserStatus.ACTIVE, emailVerifiedAt: { not: null } },
+        select: { email: true, preferences: true },
+      });
+      const origin = this.config.get<string>("FRONTEND_ORIGIN", "http://localhost:3000").replace(/\/$/, "");
+      const link = `${origin}/dashboard`;
+      for (const user of users.filter((candidate) => resolvePreferences(candidate.preferences).notifications[category].email)) {
+        await this.mail.send({
+          to: user.email,
+          subject: "You have a new MedSync notification",
+          text: `You have a new notification in MedSync. Sign in to see it: ${link}\n\nYou can turn these emails off in Settings > Notifications.`,
+          html: emailLayout(
+            "You have a new notification",
+            `<p style="margin:0 0 20px;line-height:1.6">Sign in to MedSync to see it.</p>
+<p style="margin:0 0 20px"><a href="${escapeHtml(link)}" style="display:inline-block;background:#438bff;color:#ffffff;text-decoration:none;font-weight:bold;padding:12px 20px;border-radius:10px">Open MedSync</a></p>
+<p style="margin:0;line-height:1.6">You can turn these emails off in Settings &gt; Notifications.</p>`,
+          ),
+        }).catch((error: unknown) => this.logger.warn(`Notification email failed: ${String(error)}`));
+      }
+    } catch (error) {
+      this.logger.warn(`Notification emails failed: ${String(error)}`);
+    }
   }
 }

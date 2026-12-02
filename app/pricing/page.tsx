@@ -3,11 +3,11 @@ import { Check, Minus } from "lucide-react";
 import MarketingShell from "../components/landing/MarketingShell";
 import { FaqSection, PageHero, PrimaryLink, SectionHeading } from "../components/landing/blocks";
 import { ADD_ONS, PLAN_COMPARISON, PLANS, PRICING_FAQS } from "../components/landing/site";
-import { PlanCards, PriceCalculator } from "./PricingInteractive";
+import { PlanCards } from "./PricingInteractive";
 
 export const metadata: Metadata = {
   title: "Pricing",
-  description: "Simple per-provider plans for MedSync Billing, with staff and patient accounts included.",
+  description: "MedSync Billing packages for solo doctors, hospitals and billing agencies.",
 };
 
 const CORE = [
@@ -31,16 +31,16 @@ export default function PricingPage() {
         eyebrow="Pricing"
         title="Plans that fit"
         highlight="your practice."
-        intro="Pay per provider. Receptionists, billing staff, administrators and patients are always included at no extra cost."
+        intro="One price for the whole account. Choose the package for a solo doctor, a hospital or a billing agency."
       />
 
-      <section className="mx-auto -mt-8 max-w-7xl px-5 lg:px-8">
+      <section className="relative z-10 mx-auto -mt-8 max-w-7xl px-5 lg:px-8">
         <PlanCards />
       </section>
 
       {/* Core features */}
       <section className="mx-auto max-w-7xl px-5 py-20 lg:px-8 lg:py-24">
-        <SectionHeading eyebrow="In every plan" title="Core features included" />
+        <SectionHeading eyebrow="For doctors and hospitals" title="Core features included" />
         <ul className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
           {CORE.map((group) => (
             <li key={group.title} className="medsync-reveal rounded-2xl border border-line bg-surface p-5">
@@ -61,7 +61,7 @@ export default function PricingPage() {
       {/* Add-ons */}
       <section className="border-y border-line bg-surface">
         <div className="mx-auto max-w-7xl px-5 py-20 lg:px-8 lg:py-24">
-          <SectionHeading eyebrow="Add-ons" title="Extend your plan" intro="Optional extras you can turn on when you need them." />
+          <SectionHeading eyebrow="Add-ons" title="Extend your plan" intro="Optional extras. Contact us to arrange them." />
           <ul className="mt-12 grid gap-5 md:grid-cols-3">
             {ADD_ONS.map(({ name, price, description, icon: Icon }) => (
               <li key={name} className="medsync-reveal medsync-premium-card p-6">
@@ -111,14 +111,6 @@ export default function PricingPage() {
               </tbody>
             ))}
           </table>
-        </div>
-      </section>
-
-      {/* Calculator */}
-      <section id="calculator" className="mx-auto max-w-5xl scroll-mt-24 px-5 pb-4 lg:px-8">
-        <SectionHeading eyebrow="Estimate" title="Calculate your monthly price" />
-        <div className="medsync-reveal mt-10">
-          <PriceCalculator />
         </div>
       </section>
 

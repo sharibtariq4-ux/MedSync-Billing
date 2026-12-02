@@ -12,13 +12,20 @@ import {
   type PatientPayload,
 } from "../../lib/api-client";
 import { getReferralSources } from "../../lib/business-client";
+import Alert from "../../components/ui/Alert";
+import PhoneField, { phoneError } from "../../components/ui/PhoneField";
 import { useAuth } from "../../lib/auth/AuthProvider";
 
 type Patient = {
   id: string;
   createdAt: string;
+  memberCode: string;
   firstName: string;
   lastName: string;
+  fatherName: string;
+  age: string;
+  /** A new ID card number. A saved one is never sent back to the page. */
+  nationalId: string;
   dateOfBirth: string;
   sex: string;
   phone: string;
@@ -51,8 +58,12 @@ function fromApiPatient(patient: ApiPatientRecord): Patient {
   return {
     id: patient.id,
     createdAt: patient.createdAt.slice(0, 10),
+    memberCode: patient.memberCode ?? "",
     firstName: patient.firstName,
     lastName: patient.lastName,
+    fatherName: patient.fatherName ?? "",
+    age: patient.age?.toString() ?? "",
+    nationalId: "",
     dateOfBirth: patient.dateOfBirth?.slice(0, 10) ?? "",
     sex: patient.sex ?? "",
     phone: patient.phone ?? "",
@@ -86,6 +97,9 @@ function toApiPatient(patient: Omit<Patient, "id" | "createdAt">): PatientPayloa
   return {
     firstName: patient.firstName.trim(),
     lastName: patient.lastName.trim(),
+    fatherName: patient.fatherName.trim(),
+    age: patient.age.trim() ? Number(patient.age) : undefined,
+    nationalId: optional(patient.nationalId),
     dateOfBirth: optional(patient.dateOfBirth),
     sex: optional(patient.sex),
     status: patient.status === "Active" ? "ACTIVE" : "INACTIVE",
@@ -115,8 +129,12 @@ function toApiPatient(patient: Omit<Patient, "id" | "createdAt">): PatientPayloa
 }
 
 const emptyPatient: Omit<Patient, "id" | "createdAt"> = {
+  memberCode: "",
   firstName: "",
   lastName: "",
+  fatherName: "",
+  age: "",
+  nationalId: "",
   dateOfBirth: "",
   sex: "",
   phone: "",
@@ -158,7 +176,9 @@ export default function PatientsPage() {
   const [dataSource, setDataSource] = useState<"loading" | "api" | "error">("loading");
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
-  const [showForm, setShowForm] = useState(false);
+  // "Add New Patient" buttons on other pages link here with ?add=1. This page loads only in the browser.
+  const [showForm, setShowForm] = useState(() => canManagePatients && new URLSearchParams(window.location.search).has("add"));
+  const [added, setAdded] = useState<{ id: string; name: string; memberCode: string } | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState(emptyPatient);
   const [error, setError] = useState("");
@@ -181,7 +201,11 @@ export default function PatientsPage() {
     listPatientsFromApi()
       .then((records) => {
         if (cancelled) return;
-        setPatients(records.map(fromApiPatient));
+        // Keep anyone who was added while this list was still loading.
+        setPatients((current) => {
+          const listed = new Set(records.map((record) => record.id));
+          return [...current.filter((patient) => !listed.has(patient.id)), ...records.map(fromApiPatient)];
+        });
         setDataSource("api");
       })
       .catch((loadError: unknown) => {
@@ -200,7 +224,8 @@ export default function PatientsPage() {
 
     return patients.filter((patient) => {
       const matchesSearch = [
-        patient.id,
+        patient.memberCode,
+        patient.fatherName,
         patient.firstName,
         patient.lastName,
         patient.email,
@@ -227,8 +252,12 @@ export default function PatientsPage() {
     setEditingId(patient.id);
 
     const patientFields = {
+  memberCode: patient.memberCode,
   firstName: patient.firstName,
   lastName: patient.lastName,
+  fatherName: patient.fatherName,
+  age: patient.age,
+  nationalId: "",
   dateOfBirth: patient.dateOfBirth,
   sex: patient.sex,
   phone: patient.phone,
@@ -287,6 +316,23 @@ export default function PatientsPage() {
       return;
     }
 
+    if (cleanedForm.age && (!/^\d{1,3}$/.test(cleanedForm.age) || Number(cleanedForm.age) > 130)) {
+      setError("Enter the age in years.");
+      return;
+    }
+    if (cleanedForm.nationalId.trim() && cleanedForm.nationalId.trim().length < 5) {
+      setError("Enter the full ID card number.");
+      return;
+    }
+    // Numbers saved earlier without a country code can stay as they are.
+    for (const [label, value] of [["Phone", cleanedForm.phone], ["Emergency contact phone", cleanedForm.emergencyContactPhone]]) {
+      const problem = value.startsWith("+") ? phoneError(value) : undefined;
+      if (problem) {
+        setError(`${label}: ${problem}`);
+        return;
+      }
+    }
+
     if (cleanedForm.policyStartDate && cleanedForm.policyEndDate &&
       cleanedForm.policyEndDate < cleanedForm.policyStartDate) {
       setError("Insurance end date cannot be before its start date.");
@@ -295,17 +341,17 @@ export default function PatientsPage() {
 
     setIsSaving(true);
     try {
-      if (dataSource === "api") {
-        const payload = toApiPatient(cleanedForm);
-        const saved = editingId
-          ? await updatePatientInApi(editingId, payload)
-          : await createPatientInApi(payload);
-        const mapped = fromApiPatient(saved);
-        setPatients((current) => editingId
-          ? current.map((patient) => patient.id === editingId ? mapped : patient)
-          : [mapped, ...current]
-        );
-      }
+      // Always saves, even if the patient list is still loading or couldn't load.
+      const payload = toApiPatient(cleanedForm);
+      const saved = editingId
+        ? await updatePatientInApi(editingId, payload)
+        : await createPatientInApi(payload);
+      const mapped = fromApiPatient(saved);
+      setPatients((current) => editingId
+        ? current.map((patient) => patient.id === editingId ? mapped : patient)
+        : [mapped, ...current.filter((patient) => patient.id !== mapped.id)]
+      );
+      if (!editingId) setAdded({ id: mapped.id, name: `${mapped.firstName} ${mapped.lastName}`, memberCode: mapped.memberCode });
 
       setShowForm(false);
     } catch (saveError) {
@@ -328,13 +374,11 @@ export default function PatientsPage() {
     }
 
     try {
-      if (dataSource === "api") {
-        const saved = await updatePatientInApi(patient.id, {
-          status: nextStatus === "Active" ? "ACTIVE" : "INACTIVE",
-        });
-        const mapped = fromApiPatient(saved);
-        setPatients((current) => current.map((item) => item.id === patient.id ? mapped : item));
-      }
+      const saved = await updatePatientInApi(patient.id, {
+        status: nextStatus === "Active" ? "ACTIVE" : "INACTIVE",
+      });
+      const mapped = fromApiPatient(saved);
+      setPatients((current) => current.map((item) => item.id === patient.id ? mapped : item));
     } catch (saveError) {
       setError(saveError instanceof Error ? saveError.message : "Could not update patient status.");
     }
@@ -410,6 +454,16 @@ export default function PatientsPage() {
             </select>
           </div>
 
+          {added && (
+            <div className="p-4">
+              <Alert tone="success" title={`${added.name}: ${added.memberCode}`} action={
+                <Link href={`/dashboard/patient-qr?patient=${added.id}`} className="font-semibold text-brand-blue hover:underline">Generate QR code →</Link>
+              }>
+                The patient was added. They need this ID to sign up.
+              </Alert>
+            </div>
+          )}
+
           <div className="overflow-x-auto">
             <table className="w-full min-w-212.5 text-left text-sm">
               <thead className="bg-surface-muted text-xs uppercase text-ink-muted">
@@ -431,7 +485,7 @@ export default function PatientsPage() {
                       >
                         {patient.firstName} {patient.lastName}
                       </Link>
-                      <div className="mt-1 text-xs text-ink-muted">{patient.id}</div>
+                      <div className="mt-1 font-mono text-xs text-ink-muted">{patient.memberCode}</div>
                     </td>
                     <td className="px-4 py-4">
                       <div>{patient.email || "No email"}</div>
@@ -537,6 +591,18 @@ export default function PatientsPage() {
                   <input required maxLength={80} className={fieldClass} value={form.lastName}
                     onChange={(e) => setForm({ ...form, lastName: e.target.value })} />
                 </Field>
+                <Field label="Father's name">
+                  <input maxLength={120} className={fieldClass} value={form.fatherName}
+                    onChange={(e) => setForm({ ...form, fatherName: e.target.value })} />
+                </Field>
+                <Field label="Age">
+                  <input inputMode="numeric" maxLength={3} className={fieldClass} value={form.age}
+                    onChange={(e) => setForm({ ...form, age: e.target.value })} />
+                </Field>
+                <Field label={editingId ? "New CNIC / ID card number (leave blank to keep the saved one)" : "CNIC / ID card number"}>
+                  <input maxLength={30} autoComplete="off" className={fieldClass} value={form.nationalId}
+                    onChange={(e) => setForm({ ...form, nationalId: e.target.value })} />
+                </Field>
                 <Field label="Date of birth">
                   <input type="date" max={new Date().toISOString().slice(0, 10)} className={fieldClass}
                     value={form.dateOfBirth}
@@ -548,14 +614,13 @@ export default function PatientsPage() {
                     <option value="">Not specified</option>
                     <option value="Female">Female</option>
                     <option value="Male">Male</option>
+                    <option value="Other">Other</option>
                     <option value="Intersex">Intersex</option>
                     <option value="Prefer not to say">Prefer not to say</option>
                   </select>
                 </Field>
-                <Field label="Phone">
-                  <input type="tel" maxLength={30} className={fieldClass} value={form.phone}
-                    onChange={(e) => setForm({ ...form, phone: e.target.value })} />
-                </Field>
+                <PhoneField key={`phone-${editingId ?? "new"}`} label="Phone" value={form.phone} autoComplete="off"
+                  onChange={(phone) => setForm((current) => ({ ...current, phone }))} />
                 <Field label="Email">
                   <input type="email" maxLength={254} className={fieldClass} value={form.email}
                     onChange={(e) => setForm({ ...form, email: e.target.value })} />
@@ -642,10 +707,8 @@ export default function PatientsPage() {
                   <input maxLength={80} className={fieldClass} value={form.emergencyContactRelationship}
                     onChange={(e) => setForm({ ...form, emergencyContactRelationship: e.target.value })} />
                 </Field>
-                <Field label="Contact phone">
-                  <input type="tel" maxLength={30} className={fieldClass} value={form.emergencyContactPhone}
-                    onChange={(e) => setForm({ ...form, emergencyContactPhone: e.target.value })} />
-                </Field>
+                <PhoneField key={`emergency-${editingId ?? "new"}`} label="Contact phone" value={form.emergencyContactPhone} autoComplete="off"
+                  onChange={(emergencyContactPhone) => setForm((current) => ({ ...current, emergencyContactPhone }))} />
               </FormSection>
 
               <FormSection title="Text messages">

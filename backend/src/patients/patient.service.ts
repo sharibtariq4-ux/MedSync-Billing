@@ -1,24 +1,44 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import { PatientStatus, UserRole } from "@prisma/client";
 import { AuthenticatedUser } from "../auth/auth.types";
+import { encryptNationalId } from "../common/national-id";
+import { requirePhone } from "../common/phone";
 import { PrismaService } from "../prisma/prisma.service";
 import { CreatePatientDto } from "./dto/create-patient.dto";
 import { UpdatePatientDto } from "./dto/update-patient.dto";
+
+/** The website's API client uses the same number to know when it has every page. */
+const PATIENT_PAGE_SIZE = 500;
 
 @Injectable()
 export class PatientService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async list(user: AuthenticatedUser) {
+  /**
+   * One page of patients by name. `after` is the last patient id of the previous page;
+   * a page shorter than PATIENT_PAGE_SIZE is the last one.
+   */
+  async list(user: AuthenticatedUser, after?: string) {
+    if (after) {
+      const exists = await this.prisma.patient.count({ where: { id: after, organizationId: user.organizationId } });
+      // Without this check an unknown id would look like "no more patients".
+      if (!exists) throw new BadRequestException("The patient list changed while it was loading. Reload the page.");
+    }
     const patients = await this.prisma.patient.findMany({
       where: {
         organizationId: user.organizationId,
+        mergedIntoId: null,
+        NOT: { id: after },
         ...(user.role === UserRole.PATIENT ? { userId: user.id } : {}),
       },
       select: {
         id: true,
+        memberCode: true,
         firstName: true,
         lastName: true,
+        fatherName: true,
+        age: true,
+        ageRecordedAt: true,
         dateOfBirth: true,
         sex: true,
         status: true,
@@ -61,8 +81,9 @@ export class PatientService {
         createdAt: true,
         updatedAt: true,
       },
-      orderBy: [{ lastName: "asc" }, { firstName: "asc" }],
-      take: 500,
+      orderBy: [{ lastName: "asc" }, { firstName: "asc" }, { id: "asc" }],
+      take: PATIENT_PAGE_SIZE,
+      ...(after ? { cursor: { id: after } } : {}),
     });
     return patients.map(({ userId, ...patient }) => ({ ...patient, hasPortalAccount: Boolean(userId) }));
   }
@@ -76,8 +97,12 @@ export class PatientService {
       },
       select: {
         id: true,
+        memberCode: true,
         firstName: true,
         lastName: true,
+        fatherName: true,
+        age: true,
+        ageRecordedAt: true,
         dateOfBirth: true,
         sex: true,
         status: true,
@@ -92,6 +117,7 @@ export class PatientService {
         smsOptIn: true,
         smsConsentAt: true,
         smsOptedOutAt: true,
+        mergedIntoId: true,
         userId: true,
         ...(this.canViewClinical(user.role)
           ? {
@@ -144,6 +170,7 @@ export class PatientService {
           organizationId: user.organizationId,
           firstName: dto.firstName.trim(),
           lastName: dto.lastName.trim(),
+          ...this.identity(dto),
           dateOfBirth: dto.dateOfBirth ? new Date(dto.dateOfBirth) : undefined,
           sex: dto.sex?.trim(),
           status: dto.status ?? PatientStatus.ACTIVE,
@@ -185,6 +212,7 @@ export class PatientService {
 
       return transaction.patient.findFirstOrThrow({
         where: { id: patient.id, organizationId: user.organizationId },
+        omit: { nationalIdEncrypted: true },
         include: {
           policies: {
             where: { isPrimary: true },
@@ -228,6 +256,7 @@ export class PatientService {
         data: {
           firstName: dto.firstName?.trim(),
           lastName: dto.lastName?.trim(),
+          ...this.identity(dto),
           dateOfBirth: dto.dateOfBirth ? new Date(dto.dateOfBirth) : undefined,
           sex: dto.sex?.trim(),
           status: dto.status,
@@ -303,6 +332,7 @@ export class PatientService {
 
       return transaction.patient.findFirstOrThrow({
         where: { id, organizationId: user.organizationId },
+        omit: { nationalIdEncrypted: true },
         include: {
           policies: {
             where: { isPrimary: true },
@@ -321,6 +351,16 @@ export class PatientService {
         },
       });
     });
+  }
+
+  /** Father's name, age and ID card number. Phone numbers with a country code are checked; older ones are kept. */
+  private identity(dto: CreatePatientDto | UpdatePatientDto) {
+    if (dto.phone?.trim().startsWith("+")) requirePhone(dto.phone);
+    return {
+      fatherName: dto.fatherName === undefined ? undefined : dto.fatherName.trim() || null,
+      ...(dto.age === undefined ? {} : { age: dto.age, ageRecordedAt: new Date() }),
+      ...(dto.nationalId?.trim() ? { nationalIdEncrypted: encryptNationalId(dto.nationalId, process.env.DATA_ENCRYPTION_KEY) } : {}),
+    };
   }
 
   private canViewClinical(role: UserRole): boolean {

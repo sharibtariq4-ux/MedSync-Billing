@@ -9,6 +9,7 @@ import { Prisma, UserRole } from "@prisma/client";
 import { compare, hash } from "bcryptjs";
 import { AuthenticatedUser } from "../auth/auth.types";
 import { Permission } from "../auth/permissions";
+import { ProfilesService } from "../auth/profiles.service";
 import { NotificationService } from "../notifications/notification.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { AvatarStorage, avatarUrlFor } from "./avatar.storage";
@@ -31,6 +32,7 @@ export class MeService {
     private readonly prisma: PrismaService,
     private readonly avatars: AvatarStorage,
     private readonly notifications: NotificationService,
+    private readonly profiles: ProfilesService,
   ) {}
 
   async profile(user: AuthenticatedUser) {
@@ -137,8 +139,9 @@ export class MeService {
       if (dto.phone !== undefined) userData.phone = clean(dto.phone);
       if (dto.jobTitle !== undefined) userData.jobTitle = clean(dto.jobTitle);
       if (Object.keys(userData).length) {
+        // The person's name, phone and job title are the same in every hospital.
         await transaction.user.updateMany({
-          where: { id: user.id, organizationId: user.organizationId },
+          where: { id: { in: await this.profiles.ids(user.accountId, transaction) } },
           data: userData,
         });
         changed.push(...Object.keys(userData));
@@ -210,7 +213,7 @@ export class MeService {
       select: { avatarKey: true },
     });
     await this.prisma.user.updateMany({
-      where: { id: user.id, organizationId: user.organizationId },
+      where: { id: { in: await this.profiles.ids(user.accountId) } },
       data: { avatarKey: key },
     });
     await this.avatars.remove(previous?.avatarKey ?? null);
@@ -226,7 +229,7 @@ export class MeService {
     if (!previous?.avatarKey) return { avatarUrl: null };
 
     await this.prisma.user.updateMany({
-      where: { id: user.id, organizationId: user.organizationId },
+      where: { id: { in: await this.profiles.ids(user.accountId) } },
       data: { avatarKey: null },
     });
     await this.avatars.remove(previous.avatarKey);
@@ -260,7 +263,7 @@ export class MeService {
 
   async changePassword(dto: ChangePasswordDto, user: AuthenticatedUser, ipAddress?: string) {
     const record = await this.prisma.user.findFirst({
-      where: { id: user.id, organizationId: user.organizationId },
+      where: { id: user.accountId },
       select: { passwordHash: true, email: true },
     });
     if (!record) throw new NotFoundException("Account not found.");
@@ -278,14 +281,15 @@ export class MeService {
 
     const passwordHash = await hash(dto.newPassword, BCRYPT_ROUNDS);
     const now = new Date();
+    const everyProfile = await this.profiles.ids(user.accountId);
     const revoked = await this.prisma.$transaction(async (transaction) => {
       await transaction.user.updateMany({
-        where: { id: user.id, organizationId: user.organizationId },
+        where: { id: user.accountId },
         data: { passwordHash, passwordChangedAt: now, failedLoginCount: 0, lockedUntil: null },
       });
       // Every other device must sign in again with the new password.
       const result = await transaction.session.updateMany({
-        where: { userId: user.id, organizationId: user.organizationId, revokedAt: null, id: { not: user.sessionId } },
+        where: { userId: { in: everyProfile }, revokedAt: null, id: { not: user.sessionId } },
         data: { revokedAt: now, revokedReason: "PASSWORD_CHANGED" },
       });
       await transaction.auditEvent.create({
@@ -316,8 +320,7 @@ export class MeService {
   async sessions(user: AuthenticatedUser) {
     const sessions = await this.prisma.session.findMany({
       where: {
-        userId: user.id,
-        organizationId: user.organizationId,
+        userId: { in: await this.profiles.ids(user.accountId) },
         revokedAt: null,
         expiresAt: { gt: new Date() },
       },
@@ -329,7 +332,7 @@ export class MeService {
 
   async revokeSession(id: string, user: AuthenticatedUser, ipAddress?: string) {
     const result = await this.prisma.session.updateMany({
-      where: { id, userId: user.id, organizationId: user.organizationId, revokedAt: null },
+      where: { id, userId: { in: await this.profiles.ids(user.accountId) }, revokedAt: null },
       data: { revokedAt: new Date(), revokedReason: "REVOKED_BY_USER" },
     });
     if (result.count !== 1) throw new NotFoundException("Session not found.");
@@ -339,7 +342,7 @@ export class MeService {
 
   async revokeOtherSessions(user: AuthenticatedUser, ipAddress?: string) {
     const result = await this.prisma.session.updateMany({
-      where: { userId: user.id, organizationId: user.organizationId, revokedAt: null, id: { not: user.sessionId } },
+      where: { userId: { in: await this.profiles.ids(user.accountId) }, revokedAt: null, id: { not: user.sessionId } },
       data: { revokedAt: new Date(), revokedReason: "REVOKED_BY_USER" },
     });
     await this.audit(user, "OTHER_SESSIONS_REVOKED", ipAddress, { count: result.count });

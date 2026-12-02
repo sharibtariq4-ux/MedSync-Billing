@@ -96,7 +96,20 @@ export type InstitutionalDetails = {
   occurrenceCodes: Array<{ code: string; date: string }>;
   valueCodes: Array<{ code: string; amount: string }>;
   operatingProvider: { name: string; npi: string } | null;
+  /* Inpatient details. Missing on claims saved before these were added. */
+  /** 3-digit diagnosis-related group. */
+  drg?: string | null;
+  /** ICD-10-PCS, principal procedure first. */
+  procedures?: Array<{ code: string; date: string }>;
+  occurrenceSpans?: Array<{ code: string; from: string; to: string }>;
+  /** Present on admission, by ICD-10-CM code without the dot. */
+  presentOnAdmission?: Record<string, PoaIndicator>;
 };
+
+/** Y yes, N no, U not documented, W can't be determined. Codes exempt from reporting are left out. */
+export const POA_INDICATORS = ["Y", "N", "U", "W"] as const;
+export type PoaIndicator = (typeof POA_INDICATORS)[number];
+const DRG_TYPES = ["11"];
 
 export type InstitutionalInput = Partial<Omit<InstitutionalDetails, "valueCodes">> & {
   valueCodes?: Array<{ code: string; amount: string | number }>;
@@ -115,6 +128,8 @@ export const MAX_CONDITION_CODES = 11;
 export const MAX_OCCURRENCE_CODES = 8;
 export const MAX_VALUE_CODES = 12;
 export const MAX_REASON_FOR_VISIT = 3;
+export const MAX_PROCEDURES = 6;
+export const MAX_OCCURRENCE_SPANS = 4;
 
 /** Starting details when a claim is switched to institutional: the visit date and a routine discharge. */
 export function defaultInstitutional(serviceDate: Date, facilityCode = "13"): InstitutionalDetails {
@@ -135,6 +150,10 @@ export function defaultInstitutional(serviceDate: Date, facilityCode = "13"): In
     occurrenceCodes: [],
     valueCodes: [],
     operatingProvider: null,
+    drg: null,
+    procedures: [],
+    occurrenceSpans: [],
+    presentOnAdmission: {},
   };
 }
 
@@ -204,6 +223,38 @@ export function normalizeInstitutional(input: InstitutionalInput, base: Institut
     return { code, date: row.date.trim() };
   });
 
+  const spans = (merged.occurrenceSpans ?? []).filter((row) => row.code?.trim() || row.from?.trim() || row.to?.trim());
+  if (spans.length > MAX_OCCURRENCE_SPANS) throw new BadRequestException(`A UB-04 holds ${MAX_OCCURRENCE_SPANS} occurrence spans.`);
+  out.occurrenceSpans = spans.map((row) => {
+    const code = row.code.trim().toUpperCase();
+    if (!/^[0-9A-Z]{2}$/.test(code)) throw new BadRequestException("Occurrence span codes are 2 letters or digits (for example 74).");
+    const [from, to] = [row.from?.trim() ?? "", row.to?.trim() ?? ""];
+    if (!validDate(from) || !validDate(to)) throw new BadRequestException(`Occurrence span ${code} needs from and through dates.`);
+    if (to < from) throw new BadRequestException(`Occurrence span ${code} ends before it starts.`);
+    return { code, from, to };
+  });
+
+  const drg = String(merged.drg ?? "").trim();
+  if (drg && !/^\d{3}$/.test(drg)) throw new BadRequestException("A DRG is 3 digits, for example 470.");
+  out.drg = drg || null;
+
+  const procedures = (merged.procedures ?? []).filter((row) => row.code?.trim() || row.date?.trim());
+  if (procedures.length > MAX_PROCEDURES) throw new BadRequestException(`A UB-04 holds ${MAX_PROCEDURES} procedures.`);
+  out.procedures = procedures.map((row) => {
+    const code = row.code.trim().toUpperCase();
+    // ICD-10-PCS never uses the letters I or O.
+    if (!/^[0-9A-HJ-NP-Z]{7}$/.test(code)) throw new BadRequestException(`"${row.code}" isn't an ICD-10-PCS code (7 letters and digits, never I or O).`);
+    if (!validDate(row.date?.trim() ?? "")) throw new BadRequestException(`Procedure ${code} needs a date.`);
+    return { code, date: row.date.trim() };
+  });
+
+  out.presentOnAdmission = Object.fromEntries(
+    Object.entries(merged.presentOnAdmission ?? {}).filter(([, value]) => value).map(([code, value]) => {
+      if (!POA_INDICATORS.includes(value)) throw new BadRequestException("Present on admission is Y, N, U or W.");
+      return [icd(code, "Present on admission"), value];
+    }),
+  );
+
   const values = (merged.valueCodes ?? []).filter((row) => String(row.code ?? "").trim() || String(row.amount ?? "").trim());
   if (values.length > MAX_VALUE_CODES) throw new BadRequestException(`A UB-04 holds ${MAX_VALUE_CODES} value codes.`);
   out.valueCodes = values.map((row) => {
@@ -228,7 +279,11 @@ export function normalizeInstitutional(input: InstitutionalInput, base: Institut
 /** Problems an institutional claim would be rejected for. Each is a scrubber error unless noted. */
 export function institutionalProblems(
   details: InstitutionalDetails | null,
-  claim: { serviceDate: Date; lines: Array<{ lineNumber: number; serviceCode: string; revenueCode: string | null }> },
+  claim: {
+    serviceDate: Date;
+    lines: Array<{ lineNumber: number; serviceCode: string; revenueCode: string | null }>;
+    encounter?: { diagnoses: Array<{ code: string }> } | null;
+  },
 ): Array<{ level: "error" | "warning"; message: string }> {
   const issues: Array<{ level: "error" | "warning"; message: string }> = [];
   if (!details) return [{ level: "error", message: "Enter the institutional claim details (type of bill, statement period, patient status)." }];
@@ -241,8 +296,26 @@ export function institutionalProblems(
     if (!details.admissionType || !details.admissionSource) issues.push({ level: "error", message: "Inpatient claims need the admission type and point of origin." });
     if (!details.admittingDiagnosis) issues.push({ level: "error", message: "Inpatient claims need an admitting diagnosis." });
     if (details.patientStatus !== "30" && !details.dischargeHour) issues.push({ level: "error", message: "Enter the discharge hour (the patient status isn't \"still a patient\")." });
+    if (DRG_TYPES.includes(details.facilityCode) && !details.drg) {
+      issues.push({ level: "warning", message: "No DRG is entered. Payers that pay by DRG may require it or work it out themselves." });
+    }
+    const missing = (claim.encounter?.diagnoses ?? []).filter((diagnosis) => !details.presentOnAdmission?.[diagnosis.code.replace(/\./g, "")]);
+    if (missing.length) {
+      issues.push({ level: "warning", message: `Present on admission is blank for ${missing.map((diagnosis) => diagnosis.code).join(", ")}. Leave it blank only for codes that are exempt.` });
+    }
+    if (details.procedures?.length && !details.operatingProvider) issues.push({ level: "error", message: "Add the operating physician: the claim lists procedures." });
+  } else if (details.procedures?.length) {
+    issues.push({ level: "error", message: "ICD-10-PCS procedures are for inpatient claims only. Outpatient services use CPT or HCPCS lines." });
   } else if (["1", "2", "5"].includes(details.admissionType ?? "") && !details.reasonForVisit.length) {
     issues.push({ level: "error", message: "Unscheduled outpatient visits (emergency, urgent or trauma) need a reason-for-visit diagnosis." });
+  }
+  for (const procedure of details.procedures ?? []) {
+    // Payers accept procedures up to three days before admission.
+    const earliest = new Date(`${details.admissionDate ?? details.statementFrom}T12:00:00Z`);
+    earliest.setUTCDate(earliest.getUTCDate() - 3);
+    if (procedure.date > details.statementTo || procedure.date < earliest.toISOString().slice(0, 10)) {
+      issues.push({ level: "error", message: `Procedure ${procedure.code} (${procedure.date}) is outside this stay.` });
+    }
   }
   if (!details.admissionSource) issues.push({ level: "warning", message: "Most payers expect the point of origin (UB-04 box 15), usually 1 or 2 for a clinic visit." });
   for (const line of claim.lines) {

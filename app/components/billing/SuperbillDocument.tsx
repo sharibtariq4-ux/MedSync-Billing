@@ -6,6 +6,7 @@ import Alert from "../ui/Alert";
 import Button from "../ui/Button";
 import type { Superbill } from "../../lib/billing-edi-client";
 import { formatDate, formatMoney, paymentMethodLabel } from "../../lib/labels";
+import { exactMoney } from "../../lib/money";
 import type { InsuranceReceipt } from "../../lib/sales-client";
 
 /**
@@ -105,8 +106,8 @@ export default function SuperbillDocument({ bill, receipt, backHref, backLabel }
                   <td className="py-1.5 pr-2">{procedure.description}</td>
                   <td className="py-1.5 pr-2 font-mono">{procedure.pointers.join("")}</td>
                   <td className="py-1.5 pr-2 text-right">{procedure.units}</td>
-                  <td className="py-1.5 pr-2 text-right">{procedure.fee ? formatMoney(procedure.fee) : "—"}</td>
-                  <td className="py-1.5 text-right">{formatMoney(procedure.total)}</td>
+                  <td className="py-1.5 pr-2 text-right">{procedure.fee ? exactMoney(procedure.fee) : "—"}</td>
+                  <td className="py-1.5 text-right">{exactMoney(procedure.total)}</td>
                 </tr>
               ))}
             </tbody>
@@ -123,14 +124,14 @@ export default function SuperbillDocument({ bill, receipt, backHref, backLabel }
           <section className="border-t border-slate-300 py-4 text-sm">
             <p className="mb-2 text-xs font-bold uppercase text-slate-500">Payments</p>
             <dl className="grid max-w-sm grid-cols-[1fr_auto] gap-x-6 gap-y-1">
-              <dt>Charged</dt><dd className="text-right">{formatMoney(receipt.charged)}</dd>
-              <dt>Paid by insurance</dt><dd className="text-right">{formatMoney(receipt.insurancePaid)}</dd>
+              <dt>Charged</dt><dd className="text-right">{exactMoney(receipt.charged)}</dd>
+              <dt>Paid by insurance</dt><dd className="text-right">{exactMoney(receipt.insurancePaid)}</dd>
               <dt className="font-bold">Paid by patient</dt><dd className="text-right font-bold">{formatMoney(receipt.patientPaid)}</dd>
             </dl>
             {receipt.patientPayments.length > 0 && (
               <ul className="mt-3 space-y-0.5 text-xs text-slate-600">
                 {receipt.patientPayments.map((payment) => (
-                  <li key={`${payment.reference}-${payment.date}`}>{formatDate(payment.date)} · {paymentMethodLabel(payment.method)} · receipt {payment.reference} · {formatMoney(payment.amount)}</li>
+                  <li key={`${payment.reference}-${payment.date}`}>{formatDate(payment.date)} · {paymentMethodLabel(payment.method)} · receipt {payment.reference} · {exactMoney(payment.amount)}</li>
                 ))}
               </ul>
             )}

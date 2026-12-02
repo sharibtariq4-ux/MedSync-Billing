@@ -39,7 +39,6 @@ export class EligibilityService {
           select: { id: true, startsAt: true },
         },
       },
-      take: 1000,
     });
 
     const rows = patients.map((patient) => {

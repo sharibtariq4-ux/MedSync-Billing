@@ -16,6 +16,7 @@ import { fieldControlClass } from "../../components/ui/TextField";
 import { listPatientsFromApi, listThreads, startThread, type ApiPatientRecord, type MessageCategory, type ThreadSummary } from "../../lib/api-client";
 import { useAuth } from "../../lib/auth/AuthProvider";
 import { formatDateTimeIn } from "../../lib/zoned-time";
+import LoadOlder from "../components/LoadOlder";
 import { PageHeader } from "../components/WorkspacePage";
 import { CATEGORY_LABEL, STAFF_CATEGORIES, TEAM_LABEL } from "./categories";
 
@@ -89,6 +90,7 @@ export default function MessagesPage() {
             ))}
           </ul>
         )}
+        {threads && <LoadOlder key={status} rows={threads} load={(after) => listThreads(status, after)} onLoaded={setThreads} />}
       </Card>
 
       {composing && <ComposeDialog onClose={() => setComposing(false)} />}

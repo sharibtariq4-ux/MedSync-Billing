@@ -1,8 +1,9 @@
 /**
  * MedSync's built-in automations. They are fixed rules an administrator can turn
- * on or off, never arbitrary scripts. None of them sends anything outside
- * MedSync: they re-check records, create in-app notifications and, when enabled,
- * assign denials. Statements, submissions and appeals are never sent automatically.
+ * on or off, never arbitrary scripts. They re-check records, remind people (in the app,
+ * and by email or text where set up) and, when enabled, assign denials. AUTOPAY is the
+ * only one that moves money, and only for patients who turned it on themselves.
+ * Statements, submissions and appeals are never sent automatically.
  */
 export type Cadence = { type: "daily"; hour: number } | { type: "hourly" };
 
@@ -27,6 +28,10 @@ export const AUTOMATION_KEYS = [
   "REVIEW_REQUESTS",
   "MEMBERSHIP_DUES",
   "BALANCE_REMINDERS",
+  "AUTOPAY",
+  "CASE_REMINDERS",
+  "REPORT_REMINDERS",
+  "RETURN_VISIT_REMINDERS",
 ] as const;
 export type AutomationKey = (typeof AUTOMATION_KEYS)[number];
 
@@ -99,7 +104,7 @@ export const AUTOMATIONS: AutomationDefinition[] = [
     key: "MEMBERSHIP_DUES",
     name: "Membership dues and package expiry",
     description: "Raises an invoice for each membership when its next period starts, and marks packages past their expiry date as expired.",
-    effect: "Creates an unpaid dues sale on the patient's account and notifies patients with a portal account. Nothing is charged automatically: take payment at the desk.",
+    effect: "Creates an unpaid dues sale on the patient's account and notifies patients with a portal account. Patients who turned on autopay are charged by the autopay automation; take other payments at the desk or online.",
     cadence: { type: "daily", hour: 6 },
     defaultEnabled: false,
   },
@@ -109,6 +114,38 @@ export const AUTOMATIONS: AutomationDefinition[] = [
     description: "Reminds patients who owe money after insurance or for desk sales: a week before a statement is due, on the due date, and two weeks after.",
     effect: "In-app notification for patients with a portal account, and an email when email delivery (Resend) is configured. Patients in collections or on an active payment plan are skipped.",
     cadence: { type: "daily", hour: 10 },
+    defaultEnabled: false,
+  },
+  {
+    key: "AUTOPAY",
+    name: "Autopay for plans and memberships",
+    description: "Charges the saved card of patients who turned autopay on, for plan payments and membership dues that fall due after that. Reminds them up to three days before a plan payment.",
+    effect: "Charges real money through Stripe, then records the payment. A declined card is tried up to 3 times, at least 3 days apart, and then billing is told. Turning this off stops all autopay charges.",
+    cadence: { type: "daily", hour: 9 },
+    defaultEnabled: true,
+  },
+  {
+    key: "CASE_REMINDERS",
+    name: "Late case reminders",
+    description: "Finds open cases whose due date, or a step's due date, has passed.",
+    effect: "Tells the case's owner once for each late date. If the owner has left, it tells clinicians (clinical cases) or administrators (other cases).",
+    cadence: { type: "daily", hour: 8 },
+    defaultEnabled: true,
+  },
+  {
+    key: "REPORT_REMINDERS",
+    name: "Custom report reminders",
+    description: "Reminds people to run the custom reports they set to weekly (Mondays) or monthly (the 1st).",
+    effect: "Notifies the report's owner with a link. The report itself is never emailed.",
+    cadence: { type: "daily", hour: 7 },
+    defaultEnabled: true,
+  },
+  {
+    key: "RETURN_VISIT_REMINDERS",
+    name: "Return-visit reminders for patients",
+    description: "Finds active patients whose last completed visit was 6 to 7 months ago and who have nothing booked.",
+    effect: "Invites patients with a portal account to book, once after each visit. It doesn't mention their health.",
+    cadence: { type: "daily", hour: 11 },
     defaultEnabled: false,
   },
 ];

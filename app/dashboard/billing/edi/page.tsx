@@ -9,6 +9,7 @@ import Card from "../../../components/ui/Card";
 import Dialog from "../../../components/ui/Dialog";
 import Spinner from "../../../components/ui/Spinner";
 import StatusBadge from "../../../components/ui/StatusBadge";
+import PhoneField from "../../../components/ui/PhoneField";
 import TextField from "../../../components/ui/TextField";
 import Toggle from "../../../components/ui/Toggle";
 import {
@@ -30,6 +31,7 @@ import {
   type EdiSettings,
 } from "../../../lib/billing-edi-client";
 import { formatDate, formatDateTime, formatMoney } from "../../../lib/labels";
+import LoadOlder from "../../components/LoadOlder";
 import { PageHeader } from "../../components/WorkspacePage";
 
 const message = (error: unknown, fallback: string) => (error instanceof Error ? error.message : fallback);
@@ -268,6 +270,7 @@ export default function ElectronicClaimsPage() {
                 ))}
               </ul>
             )}
+            <LoadOlder rows={batches} load={listEdiFiles} onLoaded={setBatches} />
           </Card>
         </div>
       )}
@@ -328,7 +331,8 @@ function SettingsDialog({ settings, onClose, onSaved }: { settings: EdiSettings;
         <TextField label="Submitter ID (ETIN)" hint="Assigned to you by the clearinghouse." value={form.ediSubmitterId} maxLength={15} onChange={(event) => set("ediSubmitterId", event.target.value)} />
         <div className="grid gap-4 sm:grid-cols-2">
           <TextField label="Contact name" value={form.ediSubmitterContact} maxLength={60} onChange={(event) => set("ediSubmitterContact", event.target.value)} />
-          <TextField label="Contact phone" value={form.ediSubmitterPhone} maxLength={30} onChange={(event) => set("ediSubmitterPhone", event.target.value)} />
+          {/* US claim files: a US number unless you choose another country. */}
+          <PhoneField label="Contact phone" defaultCountry="US" value={form.ediSubmitterPhone} onChange={(value) => set("ediSubmitterPhone", value)} />
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
           <TextField label="Receiver name" placeholder="OFFICE ALLY" value={form.ediReceiverName} maxLength={60} onChange={(event) => set("ediReceiverName", event.target.value)} />

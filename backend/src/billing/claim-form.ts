@@ -44,6 +44,26 @@ export type CobDetails = {
   paid: string;
   /** Claim-level adjustments the earlier payer made, by X12 group (CO, PR, OA, PI, CR). */
   adjustments: Array<{ group: string; reason: string; amount: string }>;
+  /** The earlier payer's own type (for its claim filing indicator). Missing on older claims. */
+  payerType?: string | null;
+  /**
+   * What the earlier payer paid and adjusted on each claim line, when its remittance
+   * matches the claim exactly. `claimAdjustments` are then the adjustments made to the
+   * whole claim, so nothing is reported twice.
+   */
+  lines?: CobLine[];
+  claimAdjustments?: Array<{ group: string; reason: string; amount: string }>;
+  /** Tertiary claims: what the payer before this one did. */
+  previous?: CobDetails | null;
+};
+
+export type CobLine = {
+  lineNumber: number;
+  code: string;
+  modifiers: string[];
+  units: number;
+  paid: string;
+  adjustments: Array<{ group: string; reason: string; amount: string }>;
 };
 
 /** Split "Last, First" or "First Middle Last" into parts. */

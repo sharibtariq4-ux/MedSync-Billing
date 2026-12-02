@@ -7,9 +7,10 @@ import Alert from "../../../components/ui/Alert";
 import Button from "../../../components/ui/Button";
 import { fieldControlClass } from "../../../components/ui/TextField";
 import { startOnlinePayment } from "../../../lib/api-client";
+import { bothCurrencies, exactMoney, moneyUnit } from "../../../lib/money";
 
 /** Pay the balance (or part of it) by card on the payment processor's secure page. */
-export default function PayOnline({ balance, note }: { balance: number; note: string }) {
+export default function PayOnline({ balance, note, saleId }: { balance: number; note: string; saleId?: string }) {
   const [amount, setAmount] = useState(balance.toFixed(2));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -17,11 +18,12 @@ export default function PayOnline({ balance, note }: { balance: number; note: st
   async function pay() {
     const value = Number(amount);
     setError("");
-    if (!Number.isFinite(value) || value < 1) return setError("Enter at least $1.00.");
-    if (value > balance + 0.001) return setError(`You owe $${balance.toFixed(2)}; you can't pay more than that.`);
+    // The API checks the smallest amount allowed, which depends on the currency.
+    if (!Number.isFinite(value) || value < 1) return setError("Enter the amount to pay.");
+    if (value > balance + 0.001) return setError(`You owe ${exactMoney(balance)}; you can't pay more than that.`);
     setBusy(true);
     try {
-      const { url } = await startOnlinePayment(Math.abs(value - balance) < 0.005 ? undefined : Math.round(value * 100) / 100);
+      const { url } = await startOnlinePayment(Math.abs(value - balance) < 0.005 ? undefined : Math.round(value * 100) / 100, saleId);
       window.location.assign(url);
     } catch (payError) {
       setError(payError instanceof Error ? payError.message : "The payment page couldn't be opened. Try again.");
@@ -34,10 +36,11 @@ export default function PayOnline({ balance, note }: { balance: number; note: st
       <label className="block text-sm font-semibold text-ink">
         Amount to pay
         <div className="mt-1 flex gap-2">
-          <span className="self-center text-ink-muted">$</span>
+          <span className="self-center text-ink-muted">{moneyUnit()}</span>
           <input type="number" min={1} max={balance} step={0.01} className={fieldControlClass} value={amount} onChange={(event) => setAmount(event.target.value)} />
         </div>
       </label>
+      {Number(amount) > 0 && <p className="text-xs text-ink-muted">Your card will be charged {exactMoney(amount)}. {bothCurrencies(amount) !== exactMoney(amount) && <>In both currencies: {bothCurrencies(amount)}.</>}</p>}
       <Button fullWidth loading={busy} loadingLabel="Opening secure page…" icon={<CreditCard className="size-4" aria-hidden="true" />} onClick={() => void pay()}>
         Pay by card
       </Button>
@@ -54,7 +57,7 @@ export function PaymentReturnNotice() {
   return (
     <div className="mb-6">
       {result === "success" ? (
-        <Alert tone="success" title="Thank you for your payment">It can take a minute to show here. You&apos;ll get a notification when it&apos;s applied to your balance.</Alert>
+        <Alert tone="success" title="Thank you for your payment">It can take a minute to show here. You&apos;ll get a notification when it&apos;s recorded.</Alert>
       ) : (
         <Alert tone="info">The payment was cancelled. Nothing was charged.</Alert>
       )}

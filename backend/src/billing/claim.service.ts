@@ -5,6 +5,8 @@ import { Permission } from "../auth/permissions";
 import { recordAudit } from "../common/audit";
 import { displayCode, isModifierFormat } from "../encounters/code-format";
 import { NotificationService } from "../notifications/notification.service";
+import { pageAfter } from "../common/paging";
+import { calendarDay } from "../common/zoned-time";
 import { PrismaService } from "../prisma/prisma.service";
 import {
   amount,
@@ -26,6 +28,7 @@ import { DenialInsightsService } from "./denial-insights.service";
 import { claimFinancials, ClaimIssue, scrubClaim, scrubInclude } from "./claim-scrubber";
 import { applyClaimRules } from "./claim-rules";
 import { claimFrequencyCode, type CobDetails } from "./claim-form";
+import { cobLines, type RemittanceDetail } from "./cob-lines";
 import {
   ADMISSION_SOURCES,
   ADMISSION_TYPES,
@@ -121,7 +124,6 @@ export class ClaimService {
           procedures: { select: { codeSystem: true, code: true, units: true } },
         },
         orderBy: { serviceAt: "asc" },
-        take: 200,
       }),
       this.feeMap(user.organizationId),
     ]);
@@ -165,6 +167,7 @@ export class ClaimService {
     if (!encounter) throw new NotFoundException("Encounter not found.");
     if (encounter.codingStatus !== CodingStatus.CODED) throw new BadRequestException("Only encounters with approved coding can be billed.");
     if (!encounter.procedures.length) throw new BadRequestException("The encounter has no billable services.");
+    const { timezone } = await this.prisma.organization.findUniqueOrThrow({ where: { id: user.organizationId }, select: { timezone: true } });
 
     const policy = dto.insurancePolicyId
       ? encounter.patient.policies.find((candidate) => candidate.id === dto.insurancePolicyId)
@@ -233,7 +236,8 @@ export class ClaimService {
           payerId: payer.id,
           payerName: payer.name,
           claimNumber: `${organization.claimPrefix}-${String(organization.claimSequence).padStart(6, "0")}`,
-          serviceDate: encounter.serviceAt,
+          // The date of service sent to the payer.
+          serviceDate: calendarDay(encounter.serviceAt, timezone),
           priorAuthNumber,
           billedAmount: sum(lines.map((line) => line.chargeAmount)),
           lines: { createMany: { data: lines.map(({ organizationId: _org, ...line }) => line) } },
@@ -254,6 +258,7 @@ export class ClaimService {
     const term = query.q?.trim();
     const claims = await this.prisma.claim.findMany({
       where: {
+        NOT: { id: query.after },
         organizationId: user.organizationId,
         ...(query.status?.length ? { status: { in: query.status } } : {}),
         ...(query.patientId ? { patientId: query.patientId } : {}),
@@ -281,8 +286,8 @@ export class ClaimService {
         assignedTo: { select: { id: true, firstName: true, lastName: true } },
         allocations: { select: { amount: true, adjustment: true, patientResponsibility: true, payment: { select: { source: true, status: true } } } },
       },
-      orderBy: { updatedAt: "desc" },
-      take: query.limit ?? 200,
+      orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
+      ...(await pageAfter(this.prisma.claim, user.organizationId, query.after, query.limit)),
     });
     const readiness = await this.readiness.forClaims(user.organizationId, claims);
     // Readiness-only fields (payer, policy, lines, validation timestamps) stay out of the list rows.
@@ -784,7 +789,14 @@ export class ClaimService {
         ...(financials.patientResponsibility.gt(ZERO) ? [{ group: "PR", reason: "2", amount: amount(financials.patientResponsibility) }] : []),
       ];
     }
+    const payerType = primary.payerId
+      ? (await this.prisma.payer.findFirst({ where: { id: primary.payerId, organizationId: primary.organizationId }, select: { type: true } }))?.type ?? null
+      : null;
+    const detail = eraEvent ? cobLines(eraEvent.details as RemittanceDetail, primary.lines, financials.payerPaid) : null;
     return {
+      payerType,
+      ...(detail ?? {}),
+      previous: (primary.cobDetails as CobDetails | null) ?? null,
       payerName: primary.payer?.name ?? primary.payerName,
       payerCode: primary.payer?.payerCode ?? null,
       payerSequence: primary.payerSequence,

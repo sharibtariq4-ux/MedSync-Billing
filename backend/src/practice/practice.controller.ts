@@ -126,6 +126,16 @@ function requireAny(user: AuthenticatedUser, permissions: Permission[], message:
   if (!permissions.some((permission) => user.permissions.includes(permission))) throw new ForbiddenException(message);
 }
 
+class CheckInDto {
+  @IsInt() @Min(0) @Max(10) progress!: number;
+  @IsOptional() @IsString() @MaxLength(1000) note?: string;
+}
+
+class RespondDto {
+  @IsOptional() @IsString() @MaxLength(2000) reply?: string;
+  @IsOptional() @IsBoolean() handled?: boolean;
+}
+
 /** Stage 7d: locations, rooms and equipment, note templates, treatment plans, reviews, timesheets, patient import. */
 @Controller()
 @UseGuards(AccessTokenGuard, PermissionsGuard)
@@ -283,6 +293,19 @@ export class PracticeController {
   @RequirePermissions(Permission.SelfPortal)
   submitReview(@Param("id") id: string, @Body() dto: ReviewDto, @CurrentUser() user: AuthenticatedUser) {
     return this.care.submitReview(id, dto, user);
+  }
+
+  @Post("portal/treatment-plans/:id/check-ins")
+  @RequirePermissions(Permission.SelfPortal)
+  checkIn(@Param("id") id: string, @Body() dto: CheckInDto, @CurrentUser() user: AuthenticatedUser, @Req() request: Request) {
+    return this.care.checkIn(id, dto, user, request.ip);
+  }
+
+  @Post("reviews/:id/respond")
+  @HttpCode(200)
+  respond(@Param("id") id: string, @Body() dto: RespondDto, @CurrentUser() user: AuthenticatedUser, @Req() request: Request) {
+    requireAny(user, [Permission.OrganizationManage], "Only administrators can reply to patient ratings.");
+    return this.care.respondToReview(id, dto, user, request.ip);
   }
 
   @Get("reviews/summary")

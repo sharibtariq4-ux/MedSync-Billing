@@ -3,6 +3,7 @@ import { FileInterceptor } from "@nestjs/platform-express";
 import { Request } from "express";
 import { memoryStorage } from "multer";
 import { AccessTokenGuard } from "../auth/access-token.guard";
+import { AfterDto } from "../common/paging";
 import { AuthenticatedUser } from "../auth/auth.types";
 import { CurrentUser } from "../auth/current-user.decorator";
 import { Permission } from "../auth/permissions";
@@ -66,8 +67,8 @@ export class BillingOpsController {
 
   @Get("edi/inbound")
   @RequirePermissions(Permission.ClaimsRead)
-  inboundFiles(@CurrentUser() user: AuthenticatedUser) {
-    return this.inbound.listInbound(user);
+  inboundFiles(@Query() query: AfterDto, @CurrentUser() user: AuthenticatedUser) {
+    return this.inbound.listInbound(user, query.after);
   }
 
   @Get("edi/eligibility-candidates")

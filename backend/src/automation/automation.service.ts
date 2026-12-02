@@ -6,13 +6,17 @@ import { AuthenticatedUser } from "../auth/auth.types";
 import { recordAudit } from "../common/audit";
 import { addDays as addLocalDays, zonedDayRange, zonedParts } from "../common/zoned-time";
 import { addDays, EDITABLE_CLAIM_STATUSES } from "../billing/billing-rules";
+import { AutopayService } from "../billing/autopay.service";
 import { ClaimService } from "../billing/claim.service";
+import { CasesService } from "../cases/cases.service";
+import { CustomReportsService } from "../cases/custom-reports.service";
 import { MailService } from "../mail/mail.service";
 import { SmsService } from "../sms/sms.service";
 import { CareService } from "../practice/care.service";
 import { SalesService } from "../sales/sales.service";
 import { claimFinancials } from "../billing/claim-scrubber";
 import { NotificationService } from "../notifications/notification.service";
+import { moneyFor } from "../common/currency";
 import { PrismaService } from "../prisma/prisma.service";
 import { AUTOMATIONS, AutomationDefinition, AutomationKey, automationDefinition, describeCadence } from "./automations";
 
@@ -46,6 +50,9 @@ export class AutomationService {
     private readonly care: CareService,
     private readonly sales: SalesService,
     private readonly sms: SmsService,
+    private readonly autopay: AutopayService,
+    private readonly cases: CasesService,
+    private readonly reports: CustomReportsService,
   ) {}
 
   /* ---------- Settings and history ---------- */
@@ -194,6 +201,14 @@ export class AutomationService {
         return this.sales.runMembershipDues(organization.id, now);
       case "BALANCE_REMINDERS":
         return this.balanceReminders(organization, now);
+      case "AUTOPAY":
+        return this.autopay.run(organization.id, now);
+      case "CASE_REMINDERS":
+        return this.cases.remindOverdue(organization.id);
+      case "REPORT_REMINDERS":
+        return this.reports.remind(organization.id, now);
+      case "RETURN_VISIT_REMINDERS":
+        return this.returnVisits(organization, now);
     }
   }
 
@@ -251,6 +266,41 @@ export class AutomationService {
   }
 
   /* ---------- The automations ---------- */
+
+  /** Only a month-long window, so turning this on never messages everyone from years ago. */
+  private async returnVisits(organization: Organization, now: Date): Promise<JobResult> {
+    const newest = new Date(now.getTime() - 182 * DAY);
+    const oldest = new Date(now.getTime() - 213 * DAY);
+    const visits = await this.prisma.appointment.findMany({
+      where: {
+        organizationId: organization.id,
+        status: AppointmentStatus.COMPLETED,
+        startsAt: { gte: oldest, lt: newest },
+        patient: {
+          status: "ACTIVE",
+          mergedIntoId: null,
+          userId: { not: null },
+          // No later visit, past or booked, unless it was cancelled or missed.
+          appointments: { none: { startsAt: { gte: newest }, status: { notIn: [AppointmentStatus.CANCELLED, AppointmentStatus.NO_SHOW] } } },
+        },
+      },
+      orderBy: { startsAt: "desc" },
+      distinct: ["patientId"],
+      select: { id: true, patient: { select: { userId: true } } },
+    });
+    let sent = 0;
+    for (const visit of visits) {
+      if (!(await this.mark(organization.id, "RETURN_VISIT_REMINDERS", visit.id, "sent"))) continue;
+      await this.notifications.notifyUser(organization.id, visit.patient.userId!, {
+        type: "RETURN_VISIT",
+        title: "It's been a while since your last visit",
+        body: "If you'd like to come back, you can book a time here.",
+        link: "/dashboard/appointments",
+      });
+      sent += 1;
+    }
+    return { items: sent, summary: sent ? `Invited ${sent} patient${sent === 1 ? "" : "s"} to book again.` : "No patients to remind." };
+  }
 
   private async claimRecheck(organization: Organization): Promise<JobResult> {
     const { checked, changed } = await this.claims.recheckOpenClaims(organization.id);
@@ -446,12 +496,12 @@ export class AutomationService {
       if (owed.lte(0)) continue;
       if (!patient.userId && !(emailOn && patient.email)) continue;
       if (!(await this.mark(organization.id, "BALANCE_REMINDERS", plan.entityId, plan.marker))) continue;
-      const total = `$${owed.toFixed(2)}`;
+      const total = await moneyFor(this.prisma, organization.id, owed);
       if (patient.userId) {
         await this.notifications.notifyUser(organization.id, patient.userId, {
           type: "BALANCE_REMINDER",
           title: `Your balance of ${total} ${plan.reason}`,
-          body: "See the details under Statements & Payments. Pay at the front desk or call the practice; ask us about a payment plan if that helps.",
+          body: "See the details and ways to pay under Statements & Payments, or call the practice. Ask us about a payment plan if that helps.",
           link: "/dashboard/patient/billing",
         });
       }
@@ -494,7 +544,7 @@ export class AutomationService {
       },
     });
     const emailOn = this.mail.isConfigured();
-    const smsOn = this.sms.isConfigured();
+    const smsOn = await this.sms.isConfigured(organization.id);
     let texted = 0;
     const practice = await this.prisma.organization.findUniqueOrThrow({ where: { id: organization.id }, select: { name: true, phone: true } });
     let sent = 0;
@@ -538,6 +588,7 @@ export class AutomationService {
       if (smsOn && appointment.patient.smsOptIn && SmsService.toE164(appointment.patient.phone)) {
         try {
           await this.sms.send(
+            organization.id,
             appointment.patient.phone!,
             `${practice.name}: reminder of your appointment ${when}.${practice.phone ? ` To change it, call ${practice.phone}.` : ""} Reply STOP to opt out.`,
           );

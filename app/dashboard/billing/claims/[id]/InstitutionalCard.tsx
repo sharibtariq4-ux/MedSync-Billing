@@ -11,7 +11,7 @@ import type { Claim, ClaimType, InstitutionalDetails } from "../../../../lib/api
 import { getInstitutionalCodes, setClaimType, type InstitutionalCodes } from "../../../../lib/billing-edi-client";
 import { formatDate } from "../../../../lib/labels";
 
-type Draft = Omit<InstitutionalDetails, "reasonForVisit" | "conditionCodes" | "operatingProvider"> & {
+type Draft = Omit<Required<InstitutionalDetails>, "reasonForVisit" | "conditionCodes" | "operatingProvider"> & {
   reasonForVisit: string;
   conditionCodes: string;
   operatingName: string;
@@ -38,6 +38,10 @@ function toDraft(claim: Claim): Draft {
     conditionCodes: (saved?.conditionCodes ?? []).join(", "),
     occurrenceCodes: saved?.occurrenceCodes ?? [],
     valueCodes: saved?.valueCodes ?? [],
+    drg: saved?.drg ?? "",
+    procedures: saved?.procedures ?? [],
+    occurrenceSpans: saved?.occurrenceSpans ?? [],
+    presentOnAdmission: saved?.presentOnAdmission ?? {},
     operatingName: saved?.operatingProvider?.name ?? "",
     operatingNpi: saved?.operatingProvider?.npi ?? "",
   };
@@ -96,6 +100,10 @@ export function InstitutionalCard({ claim, onChange }: { claim: Claim; onChange:
               conditionCodes: list(draft.conditionCodes.toUpperCase()),
               occurrenceCodes: draft.occurrenceCodes.filter((row) => row.code || row.date),
               valueCodes: draft.valueCodes.filter((row) => row.code || row.amount).map((row) => ({ code: row.code, amount: Number(row.amount) })),
+              drg: draft.drg || null,
+              procedures: draft.procedures.filter((row) => row.code || row.date),
+              occurrenceSpans: draft.occurrenceSpans.filter((row) => row.code || row.from || row.to),
+              presentOnAdmission: draft.presentOnAdmission,
               operatingProvider: draft.operatingName.trim() ? { name: draft.operatingName.trim(), npi: draft.operatingNpi } : null,
             };
       const updated = await setClaimType(claim.id, input);
@@ -193,6 +201,58 @@ export function InstitutionalCard({ claim, onChange }: { claim: Claim; onChange:
                   </label>
                 </div>
               )}
+              {inpatient && (
+                <>
+                  <label className="block text-xs font-semibold text-ink">
+                    DRG (box 71) <span className="font-normal text-ink-muted">· from your grouper</span>
+                    <input disabled={!editable} inputMode="numeric" maxLength={3} placeholder="470" className={`${fieldControlClass} mt-1 font-mono`} value={draft.drg ?? ""} onChange={(event) => update({ drg: event.target.value.replace(/\D/g, "") })} />
+                  </label>
+                  <fieldset>
+                    <legend className="mb-1 text-xs font-semibold text-ink">Present on admission <span className="font-normal text-ink-muted">· leave blank only for exempt codes</span></legend>
+                    {!claim.diagnoses.length && <p className="text-xs text-ink-muted">The visit has no diagnoses yet.</p>}
+                    <ul className="space-y-1.5">
+                      {claim.diagnoses.map((diagnosis) => {
+                        const key = diagnosis.code.replace(/\./g, "");
+                        return (
+                          <li key={key} className="flex items-center gap-2">
+                            <span className="w-20 font-mono text-xs text-ink">{diagnosis.display}</span>
+                            <select
+                              aria-label={`Present on admission: ${diagnosis.display}`}
+                              disabled={!editable}
+                              className={`${fieldControlClass} min-w-0 flex-1`}
+                              value={draft.presentOnAdmission[key] ?? ""}
+                              onChange={(event) => {
+                                const next = { ...draft.presentOnAdmission };
+                                if (event.target.value) next[key] = event.target.value as "Y" | "N" | "U" | "W";
+                                else delete next[key];
+                                update({ presentOnAdmission: next });
+                              }}
+                            >
+                              <option value="">Exempt or not entered</option>
+                              <option value="Y">Y · Yes</option>
+                              <option value="N">N · No</option>
+                              <option value="U">U · Not documented</option>
+                              <option value="W">W · Can&apos;t be determined</option>
+                            </select>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </fieldset>
+                </>
+              )}
+              {(inpatient || draft.procedures.length > 0) && (
+                <CodeRows
+                  title="ICD-10-PCS procedures (box 74), principal first"
+                  editable={editable}
+                  rows={draft.procedures.map((row) => ({ code: row.code, value: row.date }))}
+                  valueLabel="Date"
+                  valueType="date"
+                  codeLength={7}
+                  max={6}
+                  onChange={(rows) => update({ procedures: rows.map((row) => ({ code: row.code, date: row.value })) })}
+                />
+              )}
               <label className="block text-xs font-semibold text-ink">
                 Reason for visit diagnoses (box 70) <span className="font-normal text-ink-muted">· up to 3, needed for emergency or urgent visits</span>
                 <input disabled={!editable} className={`${fieldControlClass} mt-1 font-mono uppercase`} maxLength={40} placeholder="R50.9" value={draft.reasonForVisit} onChange={(event) => update({ reasonForVisit: event.target.value })} />
@@ -210,6 +270,16 @@ export function InstitutionalCard({ claim, onChange }: { claim: Claim; onChange:
                 valueType="date"
                 max={8}
                 onChange={(rows) => update({ occurrenceCodes: rows.map((row) => ({ code: row.code, date: row.value })) })}
+              />
+              <CodeRows
+                title="Occurrence spans (boxes 35-36)"
+                editable={editable}
+                rows={draft.occurrenceSpans.map((row) => ({ code: row.code, value: row.from, until: row.to }))}
+                valueLabel="From"
+                valueType="date"
+                untilLabel="Through"
+                max={4}
+                onChange={(rows) => update({ occurrenceSpans: rows.map((row) => ({ code: row.code, from: row.value, to: row.until ?? "" })) })}
               />
               <CodeRows
                 title="Value codes (boxes 39-41)"
@@ -244,32 +314,39 @@ export function InstitutionalCard({ claim, onChange }: { claim: Claim; onChange:
   );
 }
 
+type CodeRow = { code: string; value: string; until?: string };
+
 function CodeRows({
   title,
   editable,
   rows,
   valueLabel,
   valueType,
+  untilLabel,
+  codeLength = 2,
   max,
   onChange,
 }: {
   title: string;
   editable: boolean;
-  rows: Array<{ code: string; value: string }>;
+  rows: CodeRow[];
   valueLabel: string;
   valueType: "date" | "number";
+  /** Adds a second date to each row. */
+  untilLabel?: string;
+  codeLength?: number;
   max: number;
-  onChange: (rows: Array<{ code: string; value: string }>) => void;
+  onChange: (rows: CodeRow[]) => void;
 }) {
-  const set = (index: number, patch: Partial<{ code: string; value: string }>) => onChange(rows.map((row, at) => (at === index ? { ...row, ...patch } : row)));
+  const set = (index: number, patch: Partial<CodeRow>) => onChange(rows.map((row, at) => (at === index ? { ...row, ...patch } : row)));
   return (
     <div>
       <p className="mb-1 text-xs font-semibold text-ink">{title}</p>
       {!rows.length && !editable && <p className="text-xs text-ink-muted">None</p>}
       <ul className="space-y-1.5">
         {rows.map((row, index) => (
-          <li key={index} className="flex items-center gap-2">
-            <input aria-label={`${title}: code ${index + 1}`} disabled={!editable} maxLength={2} placeholder="Code" className={`${fieldControlClass} w-20 font-mono uppercase`} value={row.code} onChange={(event) => set(index, { code: event.target.value.toUpperCase() })} />
+          <li key={index} className="flex flex-wrap items-center gap-2">
+            <input aria-label={`${title}: code ${index + 1}`} disabled={!editable} maxLength={codeLength} placeholder="Code" className={`${fieldControlClass} font-mono uppercase ${codeLength > 2 ? "w-32" : "w-20"}`} value={row.code} onChange={(event) => set(index, { code: event.target.value.toUpperCase() })} />
             <input
               aria-label={`${title}: ${valueLabel.toLowerCase()} ${index + 1}`}
               disabled={!editable}
@@ -281,6 +358,9 @@ function CodeRows({
               value={row.value}
               onChange={(event) => set(index, { value: event.target.value })}
             />
+            {untilLabel && (
+              <input aria-label={`${title}: ${untilLabel.toLowerCase()} ${index + 1}`} disabled={!editable} type="date" className={`${fieldControlClass} min-w-0 flex-1`} value={row.until ?? ""} onChange={(event) => set(index, { until: event.target.value })} />
+            )}
             {editable && (
               <button type="button" aria-label={`Remove ${title} row ${index + 1}`} className="rounded-lg p-1.5 text-ink-muted hover:bg-surface-muted hover:text-red-600" onClick={() => onChange(rows.filter((_, at) => at !== index))}>
                 <Trash2 className="size-4" aria-hidden="true" />

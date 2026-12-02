@@ -1,10 +1,11 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
-import { UserRole } from "@prisma/client";
+import { UserRole, UserStatus } from "@prisma/client";
 import { compare } from "bcryptjs";
 import { toDataURL } from "qrcode";
 import { PrismaService } from "../prisma/prisma.service";
 import { AuthenticatedUser } from "./auth.types";
+import { ProfilesService } from "./profiles.service";
 import {
   decryptSecret,
   encryptSecret,
@@ -32,6 +33,7 @@ export class TwoFactorService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly config: ConfigService,
+    private readonly profiles: ProfilesService,
   ) {}
 
   private get serverSecret() {
@@ -40,32 +42,44 @@ export class TwoFactorService {
 
   async status(user: AuthenticatedUser) {
     const record = await this.prisma.user.findFirstOrThrow({
-      where: { id: user.id, organizationId: user.organizationId },
-      select: { role: true, totpEnabledAt: true, totpRecoveryHashes: true, organization: { select: { requireTwoFactor: true } } },
+      where: { id: user.accountId },
+      select: { totpEnabledAt: true, totpRecoveryHashes: true },
     });
     return {
       enabled: Boolean(record.totpEnabledAt),
       enabledAt: record.totpEnabledAt,
       recoveryCodesLeft: record.totpRecoveryHashes.length,
-      required: record.organization.requireTwoFactor && record.role !== UserRole.PATIENT,
+      required: await this.isRequired(user),
     };
+  }
+
+  /** Two-step sign-in is for the whole person, so it's required if any of their hospitals requires it. */
+  private async isRequired(user: AuthenticatedUser) {
+    if (user.role === UserRole.PATIENT) return false;
+    return (await this.prisma.user.count({
+      where: {
+        OR: [{ id: user.accountId }, { primaryUserId: user.accountId }],
+        status: UserStatus.ACTIVE,
+        organization: { requireTwoFactor: true },
+      },
+    })) > 0;
   }
 
   async beginSetup(user: AuthenticatedUser) {
     const record = await this.prisma.user.findFirstOrThrow({
-      where: { id: user.id, organizationId: user.organizationId },
+      where: { id: user.accountId },
       select: { email: true, totpEnabledAt: true, organization: { select: { name: true } } },
     });
     if (record.totpEnabledAt) throw new ConflictException("Two-step sign-in is already on. Turn it off first to set up a new device.");
     const secret = newSecret();
-    await this.prisma.user.update({ where: { id: user.id }, data: { totpPendingSecret: encryptSecret(secret, this.serverSecret) } });
+    await this.prisma.user.update({ where: { id: user.accountId }, data: { totpPendingSecret: encryptSecret(secret, this.serverSecret) } });
     const uri = otpauthUri(secret, record.email, `MedSync (${record.organization.name})`);
     return { secret, otpauthUri: uri, qrDataUrl: await toDataURL(uri, { margin: 1, width: 240 }) };
   }
 
   async enable(user: AuthenticatedUser, code: string, ipAddress?: string) {
     const record = await this.prisma.user.findFirstOrThrow({
-      where: { id: user.id, organizationId: user.organizationId },
+      where: { id: user.accountId },
       select: { totpPendingSecret: true, totpEnabledAt: true },
     });
     if (record.totpEnabledAt) throw new ConflictException("Two-step sign-in is already on.");
@@ -76,7 +90,7 @@ export class TwoFactorService {
     const recoveryCodes = newRecoveryCodes();
     await this.prisma.$transaction(async (tx) => {
       await tx.user.update({
-        where: { id: user.id },
+        where: { id: user.accountId },
         data: {
           totpSecret: record.totpPendingSecret,
           totpPendingSecret: null,
@@ -94,28 +108,28 @@ export class TwoFactorService {
 
   async disable(user: AuthenticatedUser, password: string, code: string, ipAddress?: string) {
     const record = await this.prisma.user.findFirstOrThrow({
-      where: { id: user.id, organizationId: user.organizationId },
-      select: { id: true, role: true, passwordHash: true, totpSecret: true, totpLastStep: true, totpRecoveryHashes: true, organization: { select: { requireTwoFactor: true } } },
+      where: { id: user.accountId },
+      select: { id: true, passwordHash: true, totpSecret: true, totpLastStep: true, totpRecoveryHashes: true },
     });
     if (!record.totpSecret) throw new BadRequestException("Two-step sign-in is already off.");
-    if (record.organization.requireTwoFactor && record.role !== UserRole.PATIENT) {
+    if (await this.isRequired(user)) {
       throw new ForbiddenException("Your organization requires two-step sign-in. To move to a new phone, set it up again from a recovery code, or ask an administrator to reset it.");
     }
     if (!(await compare(password, record.passwordHash))) throw new BadRequestException("Your password is incorrect.");
     if (!(await this.check(record, code))) throw new BadRequestException("That code didn't match.");
-    await this.clear(user.id, user.organizationId, user.id, "AUTH_2FA_DISABLED", ipAddress);
+    await this.clear(user.accountId, user.organizationId, user.id, "AUTH_2FA_DISABLED", ipAddress);
     return this.status(user);
   }
 
   async regenerateRecoveryCodes(user: AuthenticatedUser, code: string, ipAddress?: string) {
     const record = await this.prisma.user.findFirstOrThrow({
-      where: { id: user.id, organizationId: user.organizationId },
+      where: { id: user.accountId },
       select: { id: true, totpSecret: true, totpLastStep: true, totpRecoveryHashes: true },
     });
     if (!record.totpSecret) throw new BadRequestException("Turn on two-step sign-in first.");
     if (!(await this.check(record, code, { allowRecovery: false }))) throw new BadRequestException("That code didn't match.");
     const recoveryCodes = newRecoveryCodes();
-    await this.prisma.user.update({ where: { id: user.id }, data: { totpRecoveryHashes: recoveryCodes.map((value) => hashRecoveryCode(value, this.serverSecret)) } });
+    await this.prisma.user.update({ where: { id: user.accountId }, data: { totpRecoveryHashes: recoveryCodes.map((value) => hashRecoveryCode(value, this.serverSecret)) } });
     await this.prisma.auditEvent.create({
       data: { organizationId: user.organizationId, actorUserId: user.id, action: "AUTH_2FA_RECOVERY_REGENERATED", entityType: "User", entityId: user.id, ipAddress },
     });
@@ -124,11 +138,19 @@ export class TwoFactorService {
 
   /** An administrator turns it off for someone who lost their phone and codes. */
   async adminReset(targetUserId: string, admin: AuthenticatedUser, ipAddress?: string) {
-    const target = await this.prisma.user.findFirst({ where: { id: targetUserId, organizationId: admin.organizationId }, select: { id: true } });
+    const target = await this.prisma.user.findFirst({
+      where: { id: targetUserId, organizationId: admin.organizationId },
+      select: { id: true, primaryUserId: true, isSuperAdmin: true, _count: { select: { hospitalProfiles: true } } },
+    });
     if (!target) throw new NotFoundException("User not found.");
-    await this.clear(target.id, admin.organizationId, admin.id, "AUTH_2FA_RESET_BY_ADMIN", ipAddress);
-    // Their other sessions end too, so whoever had the device can't stay signed in.
-    await this.prisma.session.updateMany({ where: { userId: target.id, revokedAt: null }, data: { revokedAt: new Date() } });
+    // This changes how the person signs in to every hospital, so one hospital can't do it alone.
+    if (!admin.isSuperAdmin && (target.primaryUserId || target.isSuperAdmin || target._count.hospitalProfiles)) {
+      throw new ForbiddenException("This person uses more than one hospital, so only the Super Admin can reset their two-step sign-in.");
+    }
+    const accountId = target.primaryUserId ?? target.id;
+    await this.clear(accountId, admin.organizationId, admin.id, "AUTH_2FA_RESET_BY_ADMIN", ipAddress);
+    // Their sessions end in every hospital, so whoever had the device can't stay signed in.
+    await this.profiles.endSessions(await this.profiles.ids(accountId), "TWO_FACTOR_RESET");
     return { reset: true };
   }
 

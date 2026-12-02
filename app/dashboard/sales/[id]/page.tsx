@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { Printer } from "lucide-react";
+import CardRefunds from "../../../components/billing/CardRefunds";
 import SaleReceipt from "../../../components/billing/SaleReceipt";
 import Alert from "../../../components/ui/Alert";
 import Button from "../../../components/ui/Button";
@@ -58,6 +59,10 @@ function SaleDetail() {
       {changeDue && <div className="mb-4 print:hidden"><Alert tone="info">Payment recorded. Give {formatMoney(changeDue)} change.</Alert></div>}
       {sale.notes && <div className="mb-4 print:hidden"><Card title="Note"><p className="text-sm text-ink">{sale.notes}</p></Card></div>}
       <SaleReceipt sale={sale} />
+      <div className="mx-auto mt-6 max-w-md print:hidden">
+        <CardRefunds saleId={sale.id} onRefunded={() => void getSale(id).then(setSale).catch(() => setError("Refunded, but the sale couldn't be refreshed. Reload the page."))} />
+      </div>
+      {error && <div className="mt-4 print:hidden"><Alert tone="error">{error}</Alert></div>}
       {paying && <PayDialog sale={sale} onClose={() => setPaying(false)} onPaid={(updated) => { setSale(updated); setPaying(false); setChangeDue(updated.changeDue && Number(updated.changeDue) > 0 ? updated.changeDue : null); }} />}
       {voiding && <VoidDialog sale={sale} onClose={() => setVoiding(false)} onVoided={(updated) => { setSale(updated); setVoiding(false); }} />}
     </>

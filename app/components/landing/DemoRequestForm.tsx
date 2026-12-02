@@ -4,6 +4,7 @@ import { useId, useState, type SubmitEvent } from "react";
 import { CalendarCheck } from "lucide-react";
 import Alert from "../ui/Alert";
 import Button from "../ui/Button";
+import PhoneField, { phoneError } from "../ui/PhoneField";
 import TextField, { fieldControlClass } from "../ui/TextField";
 import { ApiError, submitContactMessage } from "../../lib/api-client";
 
@@ -32,6 +33,8 @@ function validate(form: Form): Errors {
   if (form.name.trim().length < 2) errors.name = "Enter your name.";
   if (!EMAIL_PATTERN.test(form.email.trim())) errors.email = "Enter a valid email address.";
   if (form.practice.trim().length < 2) errors.practice = "Enter your practice or organization name.";
+  const phoneProblem = phoneError(form.phone);
+  if (phoneProblem) errors.phone = phoneProblem;
   return errors;
 }
 
@@ -112,7 +115,7 @@ export default function DemoRequestForm() {
         <TextField label="Name" name="name" autoComplete="name" maxLength={120} value={form.name} onChange={(e) => update("name", e.target.value)} error={errors.name} required />
         <TextField label="Work email" type="email" name="email" autoComplete="email" maxLength={254} placeholder="you@practice.com" value={form.email} onChange={(e) => update("email", e.target.value)} error={errors.email} required />
         <TextField label="Practice or organization" name="organization" autoComplete="organization" maxLength={120} value={form.practice} onChange={(e) => update("practice", e.target.value)} error={errors.practice} required />
-        <TextField label="Phone (optional)" type="tel" name="phone" autoComplete="tel" maxLength={40} value={form.phone} onChange={(e) => update("phone", e.target.value)} />
+        <PhoneField label="Phone (optional)" value={form.phone} onChange={(value) => update("phone", value)} error={errors.phone} />
         <SelectField label="Your role" value={form.role} options={ROLES} onChange={(v) => update("role", v)} />
         <SelectField label="Practice size" value={form.size} options={SIZES} onChange={(v) => update("size", v)} />
         <SelectField label="Preferred time for a call" value={form.time} options={TIMES} onChange={(v) => update("time", v)} />

@@ -13,6 +13,7 @@ import {
   FileCode2,
   FileText,
   FolderHeart,
+  FolderKanban,
   Landmark,
   LayoutDashboard,
   ListTodo,
@@ -29,6 +30,10 @@ import {
   UserCog,
   UserRound,
   Workflow,
+  Hospital,
+  MessagesSquare,
+  PanelsTopLeft,
+  QrCode,
   Users,
   Wallet,
   type LucideIcon,
@@ -58,10 +63,10 @@ import {
   SlidersHorizontal,
   Tablet,
   SquareCheckBig,
+  TableProperties,
   TrendingUp,
 } from "lucide-react";
 import type { CurrentUser } from "./api-client";
-import { plannedPath } from "./planned-modules";
 import { workspaceForRole, type WorkspaceRole } from "./roles";
 
 /**
@@ -84,18 +89,28 @@ export type NavSection = { title: string; items: NavItem[] };
 
 const MY_WORK: NavItem = { label: "My Work", href: "/dashboard/work", icon: ListTodo, status: "ready" };
 const TASKS: NavItem = { label: "Tasks", href: "/dashboard/tasks", icon: SquareCheckBig, status: "ready" };
+const CASES: NavItem = { label: "Cases", href: "/dashboard/cases", icon: FolderKanban, status: "ready" };
+const CUSTOM_REPORTS: NavItem = { label: "Custom Reports", href: "/dashboard/custom-reports", icon: TableProperties, status: "ready" };
+const CHAT: NavItem = { label: "Chat", href: "/dashboard/chat", icon: MessagesSquare, status: "ready" };
+const DOCTORS: NavItem = { label: "Doctors", href: "/dashboard/doctors", icon: Stethoscope, status: "ready" };
+const PATIENT_QR: NavItem = { label: "Patient QR Code", href: "/dashboard/patient-qr", icon: QrCode, status: "ready" };
+const ADMIN_PANEL: NavItem = { label: "Admin Panel", href: "/dashboard/admin/panel", icon: PanelsTopLeft, status: "ready" };
 const AI_CHAT: NavItem = { label: "AI Chat", href: "/dashboard/ai-chat", icon: Sparkles, status: "ready" };
 
-function navForRole(role: WorkspaceRole, user: CurrentUser): NavSection[] {
+function navForRole(role: WorkspaceRole): NavSection[] {
   switch (role) {
     case "admin":
       return [
         {
           title: "Workspace",
           items: [
+            ADMIN_PANEL,
             { label: "Overview", href: "/dashboard/admin", icon: LayoutDashboard, status: "ready" },
+            CHAT,
+            PATIENT_QR,
             MY_WORK,
             TASKS,
+            CASES,
             { label: "Patients", href: "/dashboard/patients", icon: Users, status: "ready" },
             { label: "Appointments", href: "/dashboard/appointments", icon: CalendarDays, status: "ready" },
             { label: "Providers", href: "/dashboard/providers", icon: Stethoscope, status: "ready" },
@@ -113,6 +128,7 @@ function navForRole(role: WorkspaceRole, user: CurrentUser): NavSection[] {
           title: "Revenue Cycle",
           items: [
             { label: "Reports", href: "/dashboard/admin/reports", icon: BarChart3, status: "ready" },
+            CUSTOM_REPORTS,
             { label: "Practice Growth", href: "/dashboard/growth", icon: TrendingUp, status: "ready" },
             { label: "Point of Sale", href: "/dashboard/sales", icon: ShoppingCart, status: "ready" },
             { label: "Denial Insights", href: "/dashboard/billing/denials/insights", icon: ChartNoAxesColumn, status: "ready" },
@@ -145,10 +161,12 @@ function navForRole(role: WorkspaceRole, user: CurrentUser): NavSection[] {
           title: "Workspace",
           items: [
             { label: "Overview", href: "/dashboard/billing", icon: LayoutDashboard, status: "ready" },
+            CHAT,
             { label: "Timesheet", href: "/dashboard/timesheet", icon: Timer, status: "ready" },
             { label: "Staff Schedule", href: "/dashboard/staff-schedule", icon: CalendarCog, status: "ready" },
             MY_WORK,
             TASKS,
+            CASES,
             { label: "Patients", href: "/dashboard/patients", icon: Users, status: "ready" },
             { label: "Messages", href: "/dashboard/messages", icon: MessageSquare, status: "ready" },
           ],
@@ -172,6 +190,7 @@ function navForRole(role: WorkspaceRole, user: CurrentUser): NavSection[] {
             { label: "Accounts Receivable", href: "/dashboard/billing/receivables", icon: Landmark, status: "ready" },
             { label: "Reconciliation", href: "/dashboard/billing/reconciliation", icon: Scale, status: "ready" },
             { label: "Reports", href: "/dashboard/billing/reports", icon: BarChart3, status: "ready" },
+            CUSTOM_REPORTS,
           ],
         },
         {
@@ -192,8 +211,10 @@ function navForRole(role: WorkspaceRole, user: CurrentUser): NavSection[] {
           title: "Workspace",
           items: [
             { label: "Overview", href: "/dashboard/doctor", icon: LayoutDashboard, status: "ready" },
+            CHAT,
             MY_WORK,
             TASKS,
+            CASES,
             { label: "Appointments", href: "/dashboard/appointments", icon: CalendarDays, status: "ready" },
             { label: "My Schedule", href: "/dashboard/providers", icon: Clock, status: "ready" },
             { label: "Patients", href: "/dashboard/patients", icon: Users, status: "ready" },
@@ -224,8 +245,12 @@ function navForRole(role: WorkspaceRole, user: CurrentUser): NavSection[] {
           title: "Workspace",
           items: [
             { label: "Overview", href: "/dashboard/receptionist", icon: LayoutDashboard, status: "ready" },
+            CHAT,
+            PATIENT_QR,
+            DOCTORS,
             MY_WORK,
             TASKS,
+            CASES,
             { label: "Patients", href: "/dashboard/patients", icon: Users, status: "ready" },
             { label: "Appointments", href: "/dashboard/appointments", icon: CalendarDays, status: "ready" },
             { label: "Provider Availability", href: "/dashboard/providers", icon: Stethoscope, status: "ready" },
@@ -252,10 +277,10 @@ function navForRole(role: WorkspaceRole, user: CurrentUser): NavSection[] {
           title: "My Care",
           items: [
             { label: "Overview", href: "/dashboard/patient", icon: LayoutDashboard, status: "ready" },
+            DOCTORS,
+            CHAT,
             { label: "Appointments", href: "/dashboard/appointments", icon: CalendarDays, status: "ready" },
-            user.patientId
-              ? { label: "My Health Record", href: `/dashboard/patients/${user.patientId}`, icon: FolderHeart, status: "ready" }
-              : { label: "My Health Record", href: plannedPath("health-record"), icon: FolderHeart, status: "planned", plannedStage: 5 },
+            { label: "My Health Record", href: "/dashboard/patient/health-record", icon: FolderHeart, status: "ready" },
             { label: "Forms", href: "/dashboard/patient/forms", icon: ClipboardCheck, status: "ready" },
             { label: "Care Plan", href: "/dashboard/patient/care-plan", icon: Target, status: "ready" },
             { label: "Rate Visits", href: "/dashboard/patient/reviews", icon: Star, status: "ready" },
@@ -268,8 +293,10 @@ function navForRole(role: WorkspaceRole, user: CurrentUser): NavSection[] {
         {
           title: "Billing",
           items: [
+            { label: "My Bills", href: "/dashboard/patient/bills", icon: Receipt, status: "ready" },
             { label: "Statements & Payments", href: "/dashboard/patient/billing", icon: CreditCard, status: "ready" },
             { label: "My Account", href: "/dashboard/patient/wallet", icon: WalletCards, status: "ready" },
+            { label: "Saved Card & Autopay", href: "/dashboard/patient/autopay", icon: CalendarRange, status: "ready" },
           ],
         },
         { title: "Intelligence", items: [AI_CHAT] },
@@ -280,13 +307,30 @@ function navForRole(role: WorkspaceRole, user: CurrentUser): NavSection[] {
 const ACCOUNT_SECTION: NavSection = {
   title: "Account",
   items: [
+    { label: "My Hospitals", href: "/dashboard/hospitals", icon: Hospital, status: "ready" },
     { label: "My Profile", href: "/dashboard/profile", icon: UserRound, status: "ready" },
     { label: "Settings", href: "/dashboard/settings", icon: Settings, status: "ready" },
   ],
 };
 
+/** A solo doctor does the billing too, so they can also open the billing pages. */
+function workspacesFor(user: CurrentUser): WorkspaceRole[] {
+  const own = workspaceForRole(user.role);
+  return own === "doctor" && user.organization.accountType === "SOLO_DOCTOR" ? [own, "billing"] : [own];
+}
+
 export function navigationFor(user: CurrentUser): NavSection[] {
-  return [...navForRole(workspaceForRole(user.role), user), ACCOUNT_SECTION];
+  // The Super Admin's own workspace has no patients. They open a hospital to work inside it.
+  if (user.organization.accountType === "PLATFORM") return [{ title: "Workspace", items: [ADMIN_PANEL] }, ACCOUNT_SECTION];
+  const [own, also] = workspacesFor(user);
+  const sections = navForRole(own);
+  if (also) {
+    // The doctor menu already has Coding. The rest of the billing menu replaces that section.
+    const billing = navForRole(also).filter((section) => section.title === "Revenue Cycle" || section.title === "Billing Tools");
+    const at = sections.findIndex((section) => section.title === "Revenue Cycle");
+    sections.splice(at, 1, ...billing);
+  }
+  return [...sections, ACCOUNT_SECTION];
 }
 
 export const WORKSPACE_LABELS: Record<WorkspaceRole, string> = {
@@ -313,6 +357,8 @@ const ROUTE_RULES: Array<{ match: (pathname: string) => boolean; allow: Workspac
   { match: (p) => under(p, "/dashboard/patients/import"), allow: ["admin", "receptionist"] },
   { match: (p) => /^\/dashboard\/patients\/[^/]+\/photos(\/|$)/.test(p), allow: ["doctor"] },
   { match: (p) => /^\/dashboard\/patients\/[^/]+\/letters(\/|$)/.test(p), allow: ["doctor"] },
+  { match: (p) => /^\/dashboard\/patients\/[^/]+\/record(\/|$)/.test(p), allow: ["doctor"] },
+  { match: (p) => /^\/dashboard\/patients\/[^/]+\/disclosures(\/|$)/.test(p), allow: STAFF },
   { match: (p) => under(p, "/dashboard/letters"), allow: ["doctor"] },
   { match: (p) => p.startsWith("/dashboard/patients/"), allow: [...STAFF, "patient"] },
   { match: (p) => p === "/dashboard/patients", allow: STAFF },
@@ -321,6 +367,7 @@ const ROUTE_RULES: Array<{ match: (pathname: string) => boolean; allow: Workspac
   { match: (p) => under(p, "/dashboard/doctor"), allow: ["doctor"] },
   { match: (p) => under(p, "/dashboard/receptionist"), allow: ["receptionist"] },
   { match: (p) => under(p, "/dashboard/patient"), allow: ["patient"] },
+  { match: (p) => under(p, "/dashboard/patient-qr"), allow: ["admin", "receptionist"] },
   { match: (p) => under(p, "/dashboard/providers"), allow: ["admin", "receptionist", "doctor"] },
   { match: (p) => under(p, "/dashboard/encounters"), allow: ["doctor", "billing"] },
   { match: (p) => under(p, "/dashboard/settings/billing"), allow: ["admin", "billing"] },
@@ -343,12 +390,14 @@ const ROUTE_RULES: Array<{ match: (pathname: string) => boolean; allow: Workspac
   { match: (p) => under(p, "/dashboard/classes"), allow: ["admin", "receptionist", "doctor"] },
   { match: (p) => under(p, "/dashboard/location-report"), allow: ["admin", "doctor"] },
   { match: (p) => under(p, "/dashboard/tasks"), allow: STAFF },
+  { match: (p) => under(p, "/dashboard/cases"), allow: STAFF },
+  { match: (p) => under(p, "/dashboard/custom-reports"), allow: ["admin", "billing"] },
   { match: (p) => under(p, "/dashboard/growth"), allow: ["admin", "doctor"] },
 ];
 
 export function canAccessRoute(pathname: string, user: CurrentUser): boolean {
   const rule = ROUTE_RULES.find((candidate) => candidate.match(pathname));
-  return !rule || rule.allow.includes(workspaceForRole(user.role));
+  return !rule || workspacesFor(user).some((workspace) => rule.allow.includes(workspace));
 }
 
 /** The nav item for the current page (longest matching href), for breadcrumbs. */

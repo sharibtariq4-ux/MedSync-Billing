@@ -1,0 +1,119 @@
+"use client";
+
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { CalendarDays, ConciergeBell, KeyRound, MessagesSquare, Package, Receipt, Stethoscope, Users, type LucideIcon } from "lucide-react";
+import Alert from "../../../components/ui/Alert";
+import { getPanelHospitals, type PanelHospital } from "../../../lib/accounts-client";
+import { Localized, useT } from "../../../lib/language";
+import { PageHeader } from "../../components/WorkspacePage";
+import { AccessControlTab, AppointmentsTab, ChatsTab } from "./ActivityTabs";
+import PackagesTab from "./PackagesTab";
+import PeopleTab from "./PeopleTab";
+import { errorText, Loading, SearchBar, type PanelContext } from "./shared";
+
+const TABS = [
+  { key: "patients", label: "Patients", icon: Users },
+  { key: "doctors", label: "Doctors", icon: Stethoscope },
+  { key: "receptionists", label: "Receptionists", icon: ConciergeBell },
+  { key: "billers", label: "Billers", icon: Receipt },
+  { key: "appointments", label: "Appointments", icon: CalendarDays },
+  { key: "access", label: "Access Control", icon: KeyRound },
+  { key: "chats", label: "Chat Management", icon: MessagesSquare },
+  { key: "packages", label: "Packages / Subscriptions", icon: Package },
+] as const satisfies ReadonlyArray<{ key: string; label: string; icon: LucideIcon }>;
+type TabKey = (typeof TABS)[number]["key"];
+
+export default function AdminPanelPage() {
+  return (
+    <Suspense fallback={<Loading error="" />}>
+      <Localized><AdminPanel /></Localized>
+    </Suspense>
+  );
+}
+
+function AdminPanel() {
+  const t = useT();
+  const router = useRouter();
+  const requested = useSearchParams().get("tab");
+  const tab: TabKey = TABS.find((item) => item.key === requested)?.key ?? "patients";
+  const [data, setData] = useState<{ isSuperAdmin: boolean; hospitals: PanelHospital[] } | null>(null);
+  const [error, setError] = useState("");
+  const [search, setSearch] = useState("");
+  const [q, setQ] = useState("");
+  const [hospitalId, setHospitalId] = useState("");
+
+  const reloadHospitals = useCallback(async () => {
+    try {
+      setData(await getPanelHospitals());
+      setError("");
+    } catch (loadError) {
+      setError(errorText(loadError));
+    }
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    getPanelHospitals()
+      .then((result) => !cancelled && setData(result))
+      .catch((loadError: unknown) => !cancelled && setError(errorText(loadError)));
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Searches after a short pause in typing, not after every letter.
+  useEffect(() => {
+    const timer = window.setTimeout(() => setQ(search.trim()), 300);
+    return () => window.clearTimeout(timer);
+  }, [search]);
+
+  const context = useMemo<PanelContext | null>(
+    () => data && { ...data, query: { q: q || undefined, organizationId: hospitalId || undefined }, reloadHospitals },
+    [data, q, hospitalId, reloadHospitals],
+  );
+
+  function open(next: TabKey) {
+    setSearch("");
+    setQ("");
+    router.replace(`/dashboard/admin/panel?tab=${next}`, { scroll: false });
+  }
+
+  return (
+    <>
+      <PageHeader
+        eyebrow={t(data?.isSuperAdmin ? "Super Admin" : "Admin")}
+        title={t("Admin Panel")}
+        description={t(data?.isSuperAdmin ? "You can manage every hospital, doctor and billing agency." : "You can manage your own hospital.")}
+      />
+      <nav aria-label={t("Admin Panel")} className="mb-5 grid grid-cols-2 gap-2 md:grid-cols-4">
+        {TABS.map((item, index) => {
+          const current = item.key === tab;
+          return (
+            <button key={item.key} type="button" aria-current={current ? "page" : undefined} onClick={() => open(item.key)}
+              className={`flex min-h-16 items-center gap-3 rounded-2xl border px-4 py-3 text-start text-sm font-bold sm:text-base ${current ? "border-brand-blue bg-brand-blue text-white" : "border-line bg-surface text-ink hover:border-brand-blue/50"}`}>
+              <item.icon className="size-5 shrink-0" aria-hidden="true" />
+              <span>{index + 1}. {t(item.label)}</span>
+            </button>
+          );
+        })}
+      </nav>
+      {error && data && <div className="mb-4"><Alert tone="error">{t(error)}</Alert></div>}
+      {!context ? <Loading error={error} /> : (
+        <>
+          <div className="mb-5">
+            <SearchBar value={search} onChange={setSearch} hospitals={context.hospitals} hospitalId={hospitalId} onHospital={setHospitalId} showHospitals={context.isSuperAdmin} />
+          </div>
+          {tab === "patients" && <PeopleTab key={tab} role="PATIENT" context={context} />}
+          {tab === "doctors" && <PeopleTab key={tab} role="DOCTOR" context={context} />}
+          {tab === "receptionists" && <PeopleTab key={tab} role="RECEPTIONIST" context={context} />}
+          {tab === "billers" && <PeopleTab key={tab} role="BILLING_SPECIALIST" context={context} />}
+          {tab === "appointments" && <AppointmentsTab context={context} />}
+          {tab === "access" && <AccessControlTab context={context} />}
+          {tab === "chats" && <ChatsTab context={context} />}
+          {tab === "packages" && <PackagesTab context={context} />}
+        </>
+      )}
+    </>
+  );
+}

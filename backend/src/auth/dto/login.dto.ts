@@ -2,9 +2,16 @@ import { UserRole } from "@prisma/client";
 import { IsEmail, IsIn, IsOptional, IsString, MaxLength, MinLength } from "class-validator";
 
 export class LoginDto {
+  /** An ID such as PAT-1001, or an email address. Administrators send their ID here and their email below. */
+  @IsString()
+  @MinLength(3)
+  @MaxLength(254)
+  identifier!: string;
+
+  @IsOptional()
   @IsEmail()
   @MaxLength(254)
-  email!: string;
+  email?: string;
 
   @IsString()
   @MinLength(1)

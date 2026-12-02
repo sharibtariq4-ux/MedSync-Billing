@@ -5,6 +5,9 @@ import { Permission } from "../auth/permissions";
 import { recordAudit } from "../common/audit";
 import { zonedDayRange } from "../common/zoned-time";
 import { NotificationService } from "../notifications/notification.service";
+import { OnlinePaymentService } from "../payments-online/online-payment.service";
+import { pageAfter } from "../common/paging";
+import { currencyOf, limitIn, moneyFor, moneyText } from "../common/currency";
 import { PrismaService } from "../prisma/prisma.service";
 import { BASE_PAYMENT_METHODS, customMethods, newGiftCardCode, normalizeGiftCardCode, redeemGiftCard, restoreGiftCard } from "./gift-cards";
 
@@ -64,6 +67,7 @@ export class SalesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly notifications: NotificationService,
+    private readonly onlinePayments: OnlinePaymentService,
   ) {}
 
   /* ---------- Access ---------- */
@@ -278,6 +282,7 @@ export class SalesService {
   /* ---------- Sales ---------- */
 
   async createSale(input: SaleInput, user: AuthenticatedUser, ipAddress?: string) {
+    const currency = await currencyOf(this.prisma, user.organizationId);
     this.requireSales(user);
     if (!input.lines.length) throw new BadRequestException("Add at least one item.");
     const patient = input.patientId ? await this.patientOf(user.organizationId, input.patientId) : null;
@@ -318,7 +323,10 @@ export class SalesService {
         taxRate = D(offer.taxRate);
       } else if (line.kind === "GIFT_CARD") {
         if (line.quantity !== 1) throw new BadRequestException("Sell one gift card per line.");
-        if (!line.unitPrice || line.unitPrice < 5 || line.unitPrice > 2000) throw new BadRequestException("A gift card can be worth $5 to $2,000.");
+        const [least, most] = [limitIn(currency, 5), limitIn(currency, 2000)];
+        if (!line.unitPrice || line.unitPrice < least || line.unitPrice > most) {
+          throw new BadRequestException(`A gift card can be worth ${moneyText(least, currency)} to ${moneyText(most, currency)}.`);
+        }
         description = `Gift card${line.recipientName ? ` for ${line.recipientName.trim()}` : ""}`;
         unitPrice = cents(D(line.unitPrice));
       } else {
@@ -488,7 +496,7 @@ export class SalesService {
       const owed = total.minus(paid);
       if (owed.lte(0)) throw new BadRequestException("This sale is already paid in full.");
       if (amount.gt(owed)) {
-        if (tender.method !== "CASH") throw new BadRequestException(`That's more than the $${owed.toFixed(2)} still owed.`);
+        if (tender.method !== "CASH") throw new BadRequestException(`That's more than the ${await moneyFor(tx, user.organizationId, owed)} still owed.`);
         change = change.plus(amount.minus(owed));
         amount = owed;
       }
@@ -503,7 +511,7 @@ export class SalesService {
         const memo = await tx.creditMemo.findFirst({ where: { id: tender.creditMemoId ?? "", organizationId: user.organizationId, patientId, status: "ACTIVE" } });
         if (!memo) throw new BadRequestException("Choose one of the patient's account credits.");
         const taken = await tx.creditMemo.updateMany({ where: { id: memo.id, balance: { gte: amount } }, data: { balance: { decrement: amount } } });
-        if (taken.count !== 1) throw new BadRequestException(`That credit only has $${D(memo.balance).toFixed(2)} left.`);
+        if (taken.count !== 1) throw new BadRequestException(`That credit only has ${await moneyFor(tx, user.organizationId, memo.balance)} left.`);
         creditMemoId = memo.id;
       }
       await tx.saleTender.create({
@@ -573,16 +581,18 @@ export class SalesService {
     return this.getSale(saleId, user);
   }
 
-  async listSales(user: AuthenticatedUser, filter: { from?: string; to?: string; status?: string; patientId?: string }) {
+  async listSales(user: AuthenticatedUser, filter: { from?: string; to?: string; status?: string; patientId?: string; after?: string }) {
     this.requireSalesRead(user);
     const { start, end } = await this.period(user.organizationId, filter.from, filter.to);
     const where: Prisma.SaleWhereInput = {
+      NOT: { id: filter.after },
       organizationId: user.organizationId,
       ...(filter.status && { status: filter.status }),
       ...(filter.patientId && { patientId: filter.patientId }),
       ...((start || end) && { soldAt: { ...(start && { gte: start }), ...(end && { lt: end }) } }),
     };
-    const sales = await this.prisma.sale.findMany({ where, orderBy: { soldAt: "desc" }, take: 300, include: { lines: { select: { description: true, quantity: true } } } });
+    const page = await pageAfter(this.prisma.sale, user.organizationId, filter.after);
+    const sales = await this.prisma.sale.findMany({ where, orderBy: [{ soldAt: "desc" }, { id: "desc" }], ...page, include: { lines: { select: { description: true, quantity: true } } } });
     return sales.map((sale) => ({
       id: sale.id,
       number: sale.number,
@@ -709,16 +719,17 @@ export class SalesService {
 
   /* ---------- Gift cards ---------- */
 
-  async listGiftCards(user: AuthenticatedUser, query?: string) {
+  async listGiftCards(user: AuthenticatedUser, query?: string, after?: string) {
     this.requireSales(user);
     const code = query ? normalizeGiftCardCode(query) : null;
     const cards = await this.prisma.giftCard.findMany({
       where: {
+        NOT: { id: after },
         organizationId: user.organizationId,
         ...(query && (code ? { code } : { OR: [{ recipientName: { contains: query, mode: "insensitive" } }, { code: { contains: query.toUpperCase() } }] })),
       },
-      orderBy: { createdAt: "desc" },
-      take: 200,
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      ...(await pageAfter(this.prisma.giftCard, user.organizationId, after)),
     });
     const patientIds = cards.map((card) => card.purchaserPatientId).filter((value): value is string => Boolean(value));
     const patients = await this.prisma.patient.findMany({ where: { organizationId: user.organizationId, id: { in: patientIds } }, select: { id: true, firstName: true, lastName: true } });
@@ -775,7 +786,10 @@ export class SalesService {
     if (!this.can(user, Permission.CatalogManage) && !this.can(user, Permission.RefundsIssue)) throw new ForbiddenException("Only administrators and billing staff can issue account credit.");
     await this.patientOf(user.organizationId, input.patientId);
     const amount = cents(D(input.amount));
-    if (amount.lte(0) || amount.gt(5000)) throw new BadRequestException("Credit must be between $0.01 and $5,000.");
+    const currency = await currencyOf(this.prisma, user.organizationId);
+    if (amount.lte(0) || amount.gt(limitIn(currency, 5000))) {
+      throw new BadRequestException(`Credit must be more than zero, up to ${moneyText(limitIn(currency, 5000), currency)}.`);
+    }
     return this.prisma.$transaction(async (tx) => {
       const memo = await tx.creditMemo.create({ data: { organizationId: user.organizationId, patientId: input.patientId, amount, balance: amount, reason: input.reason.trim(), createdById: user.id } });
       await recordAudit(tx, user, "CREDIT_MEMO_ISSUED", "CreditMemo", memo.id, { details: { amount: out(amount), reason: input.reason.trim() }, ipAddress });
@@ -845,7 +859,11 @@ export class SalesService {
   async myWallet(user: AuthenticatedUser) {
     const patient = await this.prisma.patient.findFirst({ where: { userId: user.id, organizationId: user.organizationId }, select: { id: true } });
     if (!patient) throw new NotFoundException("No patient record is linked to this account.");
-    return this.walletFor(user.organizationId, patient.id, true);
+    const [wallet, canPayOnline] = await Promise.all([
+      this.walletFor(user.organizationId, patient.id, true),
+      this.onlinePayments.isAvailable(user.organizationId),
+    ]);
+    return { ...wallet, canPayOnline };
   }
 
   private async walletFor(organizationId: string, patientId: string, portal: boolean) {
@@ -853,7 +871,7 @@ export class SalesService {
       this.presentPackages(organizationId, patientId),
       this.prisma.creditMemo.findMany({ where: { organizationId, patientId }, orderBy: { createdAt: "desc" } }),
       this.prisma.giftCard.findMany({ where: { organizationId, purchaserPatientId: patientId }, orderBy: { createdAt: "desc" } }),
-      this.prisma.sale.findMany({ where: { organizationId, patientId }, orderBy: { soldAt: "desc" }, take: 50 }),
+      this.prisma.sale.findMany({ where: { organizationId, patientId }, orderBy: { soldAt: "desc" } }),
     ]);
     const open = sales.filter((sale) => sale.status === "OPEN");
     return {
@@ -941,7 +959,7 @@ export class SalesService {
       where: { organizationId, kind: "PACKAGE", status: "ACTIVE", expiresAt: { lt: now } },
       data: { status: "EXPIRED" },
     });
-    const due = await this.prisma.patientPackage.findMany({ where: { organizationId, kind: "MEMBERSHIP", status: "ACTIVE", nextDueAt: { lte: now } }, take: 500 });
+    const due = await this.prisma.patientPackage.findMany({ where: { organizationId, kind: "MEMBERSHIP", status: "ACTIVE", nextDueAt: { lte: now } } });
     let raised = 0;
     for (const membership of due) {
       const offer = await this.prisma.packageOffer.findFirst({ where: { id: membership.offerId, organizationId }, select: { price: true, taxRate: true, name: true } });
@@ -983,8 +1001,8 @@ export class SalesService {
       if (patient.userId) {
         await this.notifications.notifyUser(organizationId, patient.userId, {
           type: "MEMBERSHIP_DUES",
-          title: `Your ${membership.name} dues of $${D(created.total).toFixed(2)} are due`,
-          body: "Pay at your next visit or call the practice.",
+          title: `Your ${membership.name} dues of ${await moneyFor(this.prisma, organizationId, created.total)} are due`,
+          body: "If autopay is on for this membership, we'll charge your saved card. Otherwise, see My Account for ways to pay, or call the practice.",
           link: "/dashboard/patient/wallet",
         });
       }

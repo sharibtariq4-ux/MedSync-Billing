@@ -108,6 +108,7 @@ function PatientDetailsContent() {
   const backHref = isPatient ? "/dashboard/patient" : DIRECTORY_URL;
   const [patient, setPatient] = useState<Patient | null>(null);
   const [hasPortalAccount, setHasPortalAccount] = useState(false);
+  const [mergedIntoId, setMergedIntoId] = useState<string | null>(null);
   const [hasLoaded, setHasLoaded] = useState(false);
   const [loadError, setLoadError] = useState("");
 
@@ -119,6 +120,7 @@ function PatientDetailsContent() {
         if (cancelled) return;
         setPatient(fromApiPatient(record));
         setHasPortalAccount(record.hasPortalAccount);
+        setMergedIntoId(record.mergedIntoId ?? null);
       })
       .catch((error: unknown) => {
         if (!cancelled) {
@@ -166,6 +168,13 @@ function PatientDetailsContent() {
           ← {isPatient ? "Back to overview" : "Back to patients"}
         </Link>
 
+        {mergedIntoId && (
+          <p role="status" className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-ink">
+            This chart was merged into another one.{" "}
+            <Link href={`/dashboard/patients/${mergedIntoId}`} className="font-semibold text-brand-blue hover:text-teal">Open the current chart</Link>
+          </p>
+        )}
+
         <section className="rounded-xl border border-line bg-surface p-6">
           <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
             <div>
@@ -190,6 +199,11 @@ function PatientDetailsContent() {
                   name={`${patient.firstName} ${patient.lastName}`}
                   hasPortalAccount={hasPortalAccount}
                 />
+                {can("clinical.read") && (
+                  <Link href={`/dashboard/patients/${patient.id}/record`} className="rounded-md border border-line px-4 py-2 text-center text-sm hover:bg-surface-muted">
+                    Health record & labs
+                  </Link>
+                )}
                 {can("clinical.read") && (
                   <Link href={`/dashboard/patients/${patient.id}/care`} className="rounded-md border border-line px-4 py-2 text-center text-sm hover:bg-surface-muted">
                     Care plan
@@ -216,6 +230,12 @@ function PatientDetailsContent() {
                     Packages & account
                   </Link>
                 )}
+                <Link href={`/dashboard/cases?patient=${patient.id}`} className="rounded-md border border-line px-4 py-2 text-center text-sm hover:bg-surface-muted">
+                  Cases
+                </Link>
+                <Link href={`/dashboard/patients/${patient.id}/disclosures`} className="rounded-md border border-line px-4 py-2 text-center text-sm hover:bg-surface-muted">
+                  Disclosures
+                </Link>
                 {seesBilling && (
                   <>
                     <Link href={`/dashboard/patients/${patient.id}/ledger`} className="rounded-md border border-line px-4 py-2 text-center text-sm hover:bg-surface-muted">

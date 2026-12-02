@@ -1,4 +1,4 @@
-import { UserRole } from "@prisma/client";
+import { AccountType, UserRole } from "@prisma/client";
 
 /**
  * Fine-grained permissions. Roles map to permissions here, on the server only;
@@ -90,6 +90,10 @@ export const ROLE_PERMISSIONS: Record<UserRole, readonly Permission[]> = {
   PATIENT: [P.SelfPortal, P.AiUse],
 };
 
-export function permissionsForRole(role: UserRole): Permission[] {
+/** A solo doctor has no biller, so they do the billing themselves. */
+export function permissionsForRole(role: UserRole, accountType: AccountType = AccountType.HOSPITAL): Permission[] {
+  if (role === UserRole.DOCTOR && accountType === AccountType.SOLO_DOCTOR) {
+    return [...new Set([...ROLE_PERMISSIONS.DOCTOR, ...ROLE_PERMISSIONS.BILLING_SPECIALIST])];
+  }
   return [...ROLE_PERMISSIONS[role]];
 }

@@ -1,4 +1,5 @@
-import { Body, Controller, Get, Patch, Req, UseGuards } from "@nestjs/common";
+import { Body, Controller, Get, HttpCode, Patch, Post, Put, Req, UseGuards } from "@nestjs/common";
+import { Throttle } from "@nestjs/throttler";
 import { Request } from "express";
 import { AccessTokenGuard } from "../auth/access-token.guard";
 import { AuthenticatedUser } from "../auth/auth.types";
@@ -6,14 +7,31 @@ import { CurrentUser } from "../auth/current-user.decorator";
 import { Permission } from "../auth/permissions";
 import { RequirePermissions } from "../auth/permissions.decorator";
 import { PermissionsGuard } from "../auth/permissions.guard";
-import { UpdateOrganizationDto } from "./dto/update-organization.dto";
+import { ExchangeRateDto, UpdateOrganizationDto } from "./dto/update-organization.dto";
+import { ExchangeRateService } from "./exchange-rate.service";
 import { OrganizationService } from "./organization.service";
 
 @Controller("organization")
 @UseGuards(AccessTokenGuard, PermissionsGuard)
 @RequirePermissions(Permission.OrganizationManage)
 export class OrganizationController {
-  constructor(private readonly organizations: OrganizationService) {}
+  constructor(
+    private readonly organizations: OrganizationService,
+    private readonly rates: ExchangeRateService,
+  ) {}
+
+  @Put("exchange-rate")
+  setRate(@Body() dto: ExchangeRateDto, @CurrentUser() user: AuthenticatedUser, @Req() request: Request) {
+    return this.rates.set(dto.pkrPerUsd, user, request.ip);
+  }
+
+  /** Today's rate from a free service. */
+  @Post("exchange-rate/refresh")
+  @HttpCode(200)
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  refreshRate(@CurrentUser() user: AuthenticatedUser, @Req() request: Request) {
+    return this.rates.refresh(user, request.ip);
+  }
 
   @Get()
   get(@CurrentUser() user: AuthenticatedUser) {

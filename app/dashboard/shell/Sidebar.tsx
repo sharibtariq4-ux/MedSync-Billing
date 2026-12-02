@@ -5,7 +5,9 @@ import { useEffect } from "react";
 import { usePathname } from "next/navigation";
 import { PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
 import MedSyncMark from "../../components/MedSyncMark";
+import MoneyToggle from "./MoneyToggle";
 import { useAuth } from "../../lib/auth/AuthProvider";
+import { LanguageToggle, useT } from "../../lib/language";
 import { findActiveItem, WORKSPACE_LABELS, type NavItem, type NavSection } from "../../lib/navigation";
 import { workspaceForRole } from "../../lib/roles";
 
@@ -22,6 +24,7 @@ export default function Sidebar({
   mobileOpen: boolean;
   onCloseMobile: () => void;
 }) {
+  const t = useT();
   const pathname = usePathname();
   const { user } = useAuth();
   const active = findActiveItem(sections, pathname)?.item;
@@ -86,7 +89,7 @@ export default function Sidebar({
                 index > 0 && <div className="mx-3 mb-3 border-t border-white/10" />
               ) : (
                 <p className="mb-1.5 px-3 text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">
-                  {section.title}
+                  {t(section.title)}
                 </p>
               )}
               <ul className="space-y-0.5">
@@ -106,7 +109,9 @@ export default function Sidebar({
               <p className="truncate text-xs font-semibold text-slate-200" title={user.organization.name}>
                 {user.organization.name}
               </p>
-              <p className="mt-0.5 truncate text-[11px] text-slate-500">Practice code: {user.organization.slug}</p>
+              <p className="mt-0.5 truncate text-[11px] text-slate-500"><span className="font-mono">{user.memberCode ?? "No ID yet"}</span></p>
+              <LanguageToggle className="mt-1 -ml-2 text-slate-300 hover:bg-white/5 hover:text-white sm:hidden" />
+              <MoneyToggle className="text-slate-300 hover:bg-white/5 hover:text-white md:hidden" />
             </div>
           )}
           <button
@@ -137,6 +142,7 @@ function NavLink({
   compact: boolean;
   onNavigate: () => void;
 }) {
+  const t = useT();
   const Icon = item.icon;
   const planned = item.status === "planned";
   const base = `group relative flex items-center gap-3 rounded-lg text-sm transition ${compact ? "justify-center px-0 py-2.5" : "px-3 py-2"}`;
@@ -154,7 +160,7 @@ function NavLink({
         <span className="sr-only">{item.label}</span>
       ) : (
         <>
-          <span className="min-w-0 flex-1 truncate">{item.label}</span>
+          <span className="min-w-0 flex-1 truncate">{t(item.label)}</span>
           {planned && (
             <span className="rounded-full border border-white/10 px-1.5 py-px text-[10px] font-semibold uppercase tracking-wide text-slate-500">
               Soon

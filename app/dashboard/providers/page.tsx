@@ -8,6 +8,7 @@ import Dialog from "../../components/ui/Dialog";
 import EmptyState from "../../components/ui/EmptyState";
 import Spinner from "../../components/ui/Spinner";
 import StatusBadge from "../../components/ui/StatusBadge";
+import PhoneField, { phoneError } from "../../components/ui/PhoneField";
 import TextField, { fieldControlClass } from "../../components/ui/TextField";
 import {
   createProvider,
@@ -378,7 +379,7 @@ function ProviderForm({ provider, colleagues, onClose, onSaved }: { provider: Pr
         </div>
         <TextField label="Location" maxLength={120} placeholder="Suite 200" value={form.location} onChange={(e) => set("location", e.target.value)} />
         <TextField label="Email" type="email" maxLength={254} value={form.email} onChange={(e) => set("email", e.target.value)} />
-        <TextField label="Phone" type="tel" maxLength={40} value={form.phone} onChange={(e) => set("phone", e.target.value)} />
+        <PhoneField label="Phone" value={form.phone} autoComplete="off" onChange={(value) => set("phone", value)} error={form.phone.startsWith("+") ? phoneError(form.phone) : undefined} />
         <TextField label="License number" maxLength={40} value={form.licenseNumber} onChange={(e) => set("licenseNumber", e.target.value)} />
         <TextField label="License state" maxLength={2} placeholder="TX" value={form.licenseState} onChange={(e) => set("licenseState", e.target.value.toUpperCase().replace(/[^A-Z]/g, ""))} />
         <div className="sm:col-span-2">

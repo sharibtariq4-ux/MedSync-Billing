@@ -86,7 +86,7 @@ export class StaffingService {
   /* ---------- Time off ---------- */
 
   async myTimeOff(user: AuthenticatedUser) {
-    return this.prisma.timeOff.findMany({ where: { organizationId: user.organizationId, userId: user.id }, orderBy: { startDate: "desc" }, take: 50 });
+    return this.prisma.timeOff.findMany({ where: { organizationId: user.organizationId, userId: user.id }, orderBy: { startDate: "desc" } });
   }
 
   async requestTimeOff(input: { startDate: string; endDate: string; kind?: string; reason?: string }, user: AuthenticatedUser, ipAddress?: string) {

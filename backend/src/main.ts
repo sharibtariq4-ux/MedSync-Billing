@@ -1,9 +1,10 @@
 import { ValidationPipe } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
-import { NestFactory } from "@nestjs/core";
+import { HttpAdapterHost, NestFactory } from "@nestjs/core";
 import { NestExpressApplication } from "@nestjs/platform-express";
 import helmet from "helmet";
 import { AppModule } from "./app.module";
+import { PackageLimitFilter } from "./common/package-limit.filter";
 
 async function bootstrap() {
   // rawBody keeps the exact request bytes for webhook signature checks (Stripe).
@@ -42,6 +43,7 @@ async function bootstrap() {
       transform: true,
     }),
   );
+  app.useGlobalFilters(new PackageLimitFilter(app.get(HttpAdapterHost).httpAdapter));
   app.enableShutdownHooks();
 
   await app.listen(config.get<number>("PORT", 4000), config.get<string>("HOST", "127.0.0.1"));

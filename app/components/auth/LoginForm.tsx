@@ -11,8 +11,17 @@ import { ApiError, login, loginTwoFactor } from "../../lib/api-client";
 import { announceNavigation } from "../effects/NavigationProgress";
 import type { DemoAccount } from "../../lib/demo-accounts";
 import { forgotPasswordPath, portalForRole, portalLoginPath, verifyEmailPath } from "../../lib/portals";
+import { requestSignInCode, signInWithCode } from "../../lib/accounts-client";
+import { LanguageToggle, Localized, useT } from "../../lib/language";
 import { ROLE_LABELS, safeNextPath, workspaceHome, type ApiRole, type WorkspaceRole } from "../../lib/roles";
 
+const ID_EXAMPLES: Record<ApiRole, string> = {
+  PATIENT: "PAT-1001",
+  DOCTOR: "DOC-2001",
+  RECEPTIONIST: "REC-3001",
+  BILLING_SPECIALIST: "BILL-4001",
+  ADMIN: "ADM-0001",
+};
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 type LoginFormProps = {
@@ -32,11 +41,14 @@ type LoginFormProps = {
 
 type Notice = { tone: "error" | "info" | "warning"; text: string; action?: ReactNode };
 
-/** Email and password sign-in. The workspace opened afterwards follows the server-confirmed role. */
+/** Sign-in with an ID or email, and a password or one-time code. The workspace opened afterwards follows the server-confirmed role. */
 export default function LoginForm(props: LoginFormProps) {
   return (
     <Suspense fallback={null}>
-      <LoginFormInner {...props} />
+      <Localized>
+        <div className="mb-2 flex justify-end"><LanguageToggle /></div>
+        <LoginFormInner {...props} />
+      </Localized>
     </Suspense>
   );
 }
@@ -50,11 +62,21 @@ function LoginFormInner({
   demoAccount,
   demoAccounts,
 }: LoginFormProps) {
+  const t = useT();
   const router = useRouter();
   const searchParams = useSearchParams();
-  const [email, setEmail] = useState(searchParams.get("email") ?? "");
+  const isAdminPortal = portal?.role === "ADMIN";
+  const [identifier, setIdentifier] = useState(isAdminPortal ? "" : (searchParams.get("email") ?? ""));
+  const [email, setEmail] = useState(isAdminPortal ? (searchParams.get("email") ?? "") : "");
+  /** Password, or a one-time code that was sent by email or text. */
+  const [method, setMethod] = useState<"password" | "code">("password");
+  const [code, setCode] = useState("");
+  const [codeSent, setCodeSent] = useState(false);
+  const [sending, setSending] = useState<"EMAIL" | "SMS" | null>(null);
   const [password, setPassword] = useState("");
-  const [fieldErrors, setFieldErrors] = useState<{ email?: string; password?: string }>({});
+  const [fieldErrors, setFieldErrors] = useState<{ identifier?: string; email?: string; password?: string; code?: string }>({});
+  // On the general page, administrators type their ID, so their email is asked for too.
+  const needsEmail = isAdminPortal || /^adm-/i.test(identifier.trim());
   const [notice, setNotice] = useState<Notice | null>(null);
   const [submitting, setSubmitting] = useState(false);
   /** Which demo button was pressed, so that one shows the spinner. */
@@ -80,29 +102,61 @@ function LoginFormInner({
   function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     setDemoEmail(null);
-    void signIn(email, password);
+    void signIn({ identifier, email: needsEmail ? email : "", password, code: method === "code" ? code : undefined });
+  }
+
+  /** Checks the ID or email boxes. Returns clean values, or null after showing what's wrong. */
+  function checkIdentity(input: { identifier: string; email: string }, extra: typeof fieldErrors = {}) {
+    const id = input.identifier.trim();
+    const errors: typeof fieldErrors = { ...extra };
+    if (id.length < 3 || (id.includes("@") && !EMAIL_PATTERN.test(id))) errors.identifier = "Enter your ID.";
+    else if (isAdminPortal && id.includes("@")) errors.identifier = "Enter your Admin ID here, such as ADM-0001.";
+    if (input.email && !EMAIL_PATTERN.test(input.email.trim())) errors.email = "Enter a valid email address.";
+    else if (needsEmail && !input.email.trim() && id.toUpperCase().startsWith("ADM-")) errors.email = "Enter your email address.";
+    setFieldErrors(errors);
+    if (Object.keys(errors).length) return null;
+    return { identifier: id, email: input.email.trim().toLowerCase() || undefined };
+  }
+
+  async function sendCode(channel: "EMAIL" | "SMS") {
+    setNotice(null);
+    const who = checkIdentity({ identifier, email: needsEmail ? email : "" });
+    if (!who) return;
+    setSending(channel);
+    try {
+      const { minutes } = await requestSignInCode({ ...who, channel, purpose: "LOGIN" });
+      setCodeSent(true);
+      setNotice({ tone: "info", text: `${t("If those details match an account with that email or phone, we sent a code.")} (${minutes} min)` });
+    } catch (error) {
+      setNotice({ tone: "error", text: error instanceof Error ? error.message : "The code couldn't be sent." });
+    } finally {
+      setSending(null);
+    }
   }
 
   function signInWithDemo(account: DemoAccount) {
     setDemoEmail(account.email);
+    setMethod("password");
+    setIdentifier(account.memberCode);
     setEmail(account.email);
     setPassword(account.password);
-    void signIn(account.email, account.password);
+    void signIn({ identifier: account.memberCode, email: account.email, password: account.password });
   }
 
-  async function signIn(email: string, password: string) {
+  async function signIn(input: { identifier: string; email: string; password: string; code?: string }) {
     setNotice(null);
-
-    const errors: typeof fieldErrors = {};
-    if (!EMAIL_PATTERN.test(email.trim())) errors.email = "Enter a valid email address.";
-    if (!password) errors.password = "Enter your password.";
-    setFieldErrors(errors);
-    if (Object.keys(errors).length) return;
+    const extra: typeof fieldErrors = {};
+    if (input.code !== undefined) {
+      if (!/^\d{6}$/.test(input.code.trim())) extra.code = "Enter the 6-digit code.";
+    } else if (!input.password) extra.password = "Enter your password.";
+    const who = checkIdentity(input, extra);
+    if (!who) return;
 
     setSubmitting(true);
-    const normalizedEmail = email.trim().toLowerCase();
     try {
-      const result = await login(normalizedEmail, password, portal?.role);
+      const result = input.code !== undefined
+        ? await signInWithCode({ ...who, code: input.code.trim(), portal: portal?.role })
+        : await login(who.identifier, input.password, portal?.role, who.email);
       if ("twoFactorRequired" in result) {
         setSubmitting(false);
         setChallenge(result.challenge);
@@ -117,8 +171,8 @@ function LoginFormInner({
         setNotice({ tone: "error", text: error instanceof Error ? error.message : "Sign-in failed. Please try again." });
         return;
       }
-      if (error.code === "EMAIL_NOT_VERIFIED") {
-        router.push(verifyEmailPath(normalizedEmail, portal?.slug));
+      if (error.code === "EMAIL_NOT_VERIFIED" && typeof error.data.email === "string") {
+        router.push(verifyEmailPath(error.data.email, portal?.slug));
         return;
       }
       if (error.code === "WRONG_PORTAL" && typeof error.data.role === "string") {
@@ -142,8 +196,8 @@ function LoginFormInner({
     <>
       <div className="text-center">
         <div className="flex justify-center">{mark}</div>
-        <h2 className="mt-5 text-3xl font-bold tracking-tight text-ink">{title}</h2>
-        <p className="mt-2 text-sm leading-6 text-ink-muted">{subtitle}</p>
+        <h2 className="mt-5 text-3xl font-bold tracking-tight text-ink">{t(title)}</h2>
+        <p className="mt-2 text-sm leading-6 text-ink-muted">{t(subtitle)}</p>
       </div>
 
       <form noValidate onSubmit={handleSubmit} className="mt-8 space-y-5">
@@ -155,39 +209,86 @@ function LoginFormInner({
         )}
 
         <TextField
-          label="Email address"
-          type="email"
-          name="email"
-          autoComplete="email"
-          placeholder="you@practice.com"
-          value={email}
-          onChange={(event) => setEmail(event.target.value)}
-          error={fieldErrors.email}
+          label={t(isAdminPortal ? "Admin ID" : "Your ID")}
+          name="username"
+          dir="ltr"
+          autoComplete="username"
+          autoCapitalize="none"
+          spellCheck={false}
+          maxLength={254}
+          placeholder={ID_EXAMPLES[portal?.role ?? "PATIENT"]}
+          value={identifier}
+          onChange={(event) => setIdentifier(event.target.value)}
+          hint={isAdminPortal ? undefined : t("You can also use your email.")}
+          error={fieldErrors.identifier && t(fieldErrors.identifier)}
           required
         />
 
-        <TextField
-          label="Password"
-          type="password"
-          name="password"
-          autoComplete="current-password"
-          placeholder="Enter your password"
-          value={password}
-          onChange={(event) => setPassword(event.target.value)}
-          error={fieldErrors.password}
-          labelAside={
-            <Link href={forgotPasswordPath(portal?.slug)} className="text-xs font-semibold text-brand-blue hover:text-teal">
-              Forgot password?
-            </Link>
-          }
-          required
-        />
+        {needsEmail && (
+          <TextField
+            label={t("Email")}
+            type="email"
+            name="email"
+            dir="ltr"
+            autoComplete="email"
+            maxLength={254}
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+            error={fieldErrors.email && t(fieldErrors.email)}
+            required
+          />
+        )}
+
+        {method === "password" ? (
+          <TextField
+            label={t("Password")}
+            type="password"
+            name="password"
+            dir="ltr"
+            autoComplete="current-password"
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+            error={fieldErrors.password && t(fieldErrors.password)}
+            labelAside={
+              <Link href={forgotPasswordPath(portal?.slug)} className="text-xs font-semibold text-brand-blue hover:text-teal">
+                {t("Forgot password?")}
+              </Link>
+            }
+            required
+          />
+        ) : (
+          <div className="space-y-3">
+            <div className="grid gap-2 sm:grid-cols-2">
+              <Button variant="secondary" loading={sending === "SMS"} disabled={sending !== null} onClick={() => void sendCode("SMS")}>{t("Text me a code")}</Button>
+              <Button variant="secondary" loading={sending === "EMAIL"} disabled={sending !== null} onClick={() => void sendCode("EMAIL")}>{t("Email me a code")}</Button>
+            </div>
+            {codeSent && (
+              <TextField
+                label={t("6-digit code")}
+                name="one-time-code"
+                dir="ltr"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                maxLength={6}
+                value={code}
+                onChange={(event) => setCode(event.target.value)}
+                error={fieldErrors.code && t(fieldErrors.code)}
+                required
+              />
+            )}
+          </div>
+        )}
 
         {notice && <Alert tone={notice.tone} action={notice.action}>{notice.text}</Alert>}
 
-        <Button type="submit" size="lg" fullWidth loading={submitting && !demoEmail} disabled={submitting} loadingLabel="Signing in…">
-          Sign in securely
-        </Button>
+        {(method === "password" || codeSent) && (
+          <Button type="submit" size="lg" fullWidth loading={submitting && !demoEmail} disabled={submitting} loadingLabel={t("Signing in…")}>
+            {t("Log in")}
+          </Button>
+        )}
+        <button type="button" onClick={() => { setMethod(method === "password" ? "code" : "password"); setNotice(null); setFieldErrors({}); }} className="block w-full text-center text-sm font-semibold text-brand-blue hover:text-teal">
+          {t(method === "password" ? "Log in with a one-time code (OTP)" : "Log in with a password")}
+        </button>
       </form>
 
       {demoAccount && (
@@ -197,7 +298,7 @@ function LoginFormInner({
             For trying the app on a development database. Records you create are test data.
           </p>
           <p className="mt-2 font-mono text-xs text-ink-muted">
-            {demoAccount.email} · {demoAccount.password}
+            {demoAccount.memberCode} · {demoAccount.email} · {demoAccount.password}
           </p>
           <Button
             type="button"
@@ -231,7 +332,7 @@ function LoginFormInner({
                 loading={submitting && demoEmail === account.email}
                 loadingLabel="Signing in…"
                 onClick={() => signInWithDemo(account)}
-                title={account.email}
+                title={`${account.memberCode} · ${account.email}`}
               >
                 Demo {ROLE_LABELS[account.role]}
               </Button>
@@ -247,8 +348,8 @@ function LoginFormInner({
   );
 }
 
-/** Second step: the code from the authenticator app, or a one-time recovery code. */
-function TwoFactorStep({
+/** Also used after an email is verified. Second step: the code from the authenticator app, or a one-time recovery code. */
+export function TwoFactorStep({
   mark,
   challenge,
   onBack,

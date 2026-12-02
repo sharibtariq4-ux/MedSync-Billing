@@ -7,6 +7,7 @@ import {
   IsIn,
   IsInt,
   IsNumber,
+  IsObject,
   IsOptional,
   IsString,
   Matches,
@@ -48,13 +49,13 @@ export class FeeDto {
   @IsIn(["CPT", "HCPCS"]) codeSystem!: "CPT" | "HCPCS";
   @IsString() @MaxLength(10) code!: string;
   @IsString() @MinLength(3) @MaxLength(200) description!: string;
-  @IsNumber(MONEY) @Min(0.01) @Max(1_000_000) amount!: number;
+  @IsNumber(MONEY) @Min(0.01) @Max(99_999_999) amount!: number;
   @IsOptional() @IsBoolean() active?: boolean;
 }
 
 export class UpdateFeeDto {
   @IsOptional() @IsString() @MinLength(3) @MaxLength(200) description?: string;
-  @IsOptional() @IsNumber(MONEY) @Min(0.01) @Max(1_000_000) amount?: number;
+  @IsOptional() @IsNumber(MONEY) @Min(0.01) @Max(99_999_999) amount?: number;
   @IsOptional() @IsBoolean() active?: boolean;
 }
 
@@ -70,7 +71,7 @@ export class CreateClaimDto {
 
 export class ClaimLineUpdate {
   @IsString() @MaxLength(40) id!: string;
-  @IsNumber(MONEY) @Min(0) @Max(1_000_000) chargeAmount!: number;
+  @IsNumber(MONEY) @Min(0) @Max(99_999_999) chargeAmount!: number;
   @IsNumber(MONEY) @Min(0.01) @Max(999) units!: number;
   @IsArray() @ArrayMaxSize(4) @IsString({ each: true }) @MaxLength(2, { each: true }) modifiers!: string[];
   @IsOptional() @IsString() @Matches(/^\d{2}$/, { message: "Place of service is a 2-digit code." }) placeOfService?: string;
@@ -97,6 +98,17 @@ export class OperatingProviderDto {
   @IsString() @MaxLength(10) npi!: string;
 }
 
+export class OccurrenceSpanDto {
+  @IsString() @MaxLength(2) code!: string;
+  @IsString() @MaxLength(10) from!: string;
+  @IsString() @MaxLength(10) to!: string;
+}
+
+export class InpatientProcedureDto {
+  @IsString() @MaxLength(7) code!: string;
+  @IsString() @MaxLength(10) date!: string;
+}
+
 /** UB-04 / 837I details. Switching back to PROFESSIONAL keeps them for later. */
 export class InstitutionalClaimDto {
   @IsIn(["PROFESSIONAL", "INSTITUTIONAL"]) claimType!: "PROFESSIONAL" | "INSTITUTIONAL";
@@ -114,6 +126,11 @@ export class InstitutionalClaimDto {
   @IsOptional() @IsArray() @ArrayMaxSize(11) @IsString({ each: true }) @MaxLength(2, { each: true }) conditionCodes?: string[];
   @IsOptional() @IsArray() @ArrayMaxSize(8) @ValidateNested({ each: true }) @Type(() => OccurrenceCodeDto) occurrenceCodes?: OccurrenceCodeDto[];
   @IsOptional() @IsArray() @ArrayMaxSize(12) @ValidateNested({ each: true }) @Type(() => ValueCodeDto) valueCodes?: ValueCodeDto[];
+  @IsOptional() @IsString() @MaxLength(3) drg?: string | null;
+  @IsOptional() @IsArray() @ArrayMaxSize(6) @ValidateNested({ each: true }) @Type(() => InpatientProcedureDto) procedures?: InpatientProcedureDto[];
+  @IsOptional() @IsArray() @ArrayMaxSize(4) @ValidateNested({ each: true }) @Type(() => OccurrenceSpanDto) occurrenceSpans?: OccurrenceSpanDto[];
+  /** Checked entry by entry in normalizeInstitutional. */
+  @IsOptional() @IsObject() presentOnAdmission?: Record<string, "Y" | "N" | "U" | "W">;
   /** Null or an empty name clears it. */
   @IsOptional() @ValidateNested() @Type(() => OperatingProviderDto) operatingProvider?: OperatingProviderDto | null;
 }
@@ -157,6 +174,7 @@ export class CloseClaimDto {
 }
 
 export class ListClaimsDto {
+  @IsOptional() @IsString() @MaxLength(40) after?: string;
   @IsOptional()
   @Transform(({ value }) => (typeof value === "string" ? value.split(",").filter(Boolean) : value))
   @IsIn(Object.values(ClaimStatus), { each: true })
@@ -200,7 +218,7 @@ export class CreatePaymentDto {
   @IsString() @MinLength(2) @MaxLength(40) method!: string;
   /** Required when method is GIFT_CARD. */
   @IsOptional() @IsString() @MaxLength(20) giftCardCode?: string;
-  @IsNumber(MONEY) @Min(0.01) @Max(10_000_000) amount!: number;
+  @IsNumber(MONEY) @Min(0.01) @Max(99_999_999) amount!: number;
   @IsOptional() @IsString() @MaxLength(500) notes?: string;
   @IsOptional() @IsArray() @ArrayMaxSize(200) @ValidateNested({ each: true }) @Type(() => AllocationDto) allocations?: AllocationDto[];
 }
@@ -214,6 +232,7 @@ export class ReversePaymentDto {
 }
 
 export class ListPaymentsDto {
+  @IsOptional() @IsString() @MaxLength(40) after?: string;
   @IsOptional() @IsIn(["RECEIVED", "POSTED", "REVERSED"]) status?: "RECEIVED" | "POSTED" | "REVERSED";
   @IsOptional() @IsIn(["PAYER", "PATIENT"]) source?: "PAYER" | "PATIENT";
   @IsOptional() @Transform(({ value }) => Number(value)) @IsInt() @Min(1) @Max(500) limit?: number;
@@ -240,6 +259,7 @@ export class DenialReasonCodeDto {
 }
 
 export class ListDenialsDto {
+  @IsOptional() @IsString() @MaxLength(40) after?: string;
   @IsOptional() @IsIn(["open", "resolved", "all"]) state?: "open" | "resolved" | "all";
 }
 
@@ -250,13 +270,13 @@ export class IssueStatementDto {
 }
 
 export class StatementBatchQuery {
-  @IsOptional() @Type(() => Number) @IsNumber(MONEY) @Min(0) @Max(100_000) minBalance?: number;
+  @IsOptional() @Type(() => Number) @IsNumber(MONEY) @Min(0) @Max(99_999_999) minBalance?: number;
   @IsOptional() @Type(() => Number) @IsNumber() @Min(0) @Max(365) skipIfSentWithinDays?: number;
 }
 
 export class StatementBatchDto {
   /** Only patients who owe at least this much. */
-  @IsOptional() @IsNumber(MONEY) @Min(0) @Max(100_000) minBalance?: number;
+  @IsOptional() @IsNumber(MONEY) @Min(0) @Max(99_999_999) minBalance?: number;
   /** Skip patients sent a statement within this many days. */
   @IsOptional() @IsNumber() @Min(0) @Max(365) skipIfSentWithinDays?: number;
 }
@@ -267,7 +287,7 @@ export class VoidDto {
 
 export class CreateRefundDto {
   @IsString() @MaxLength(40) claimId!: string;
-  @IsNumber(MONEY) @Min(0.01) @Max(1_000_000) amount!: number;
+  @IsNumber(MONEY) @Min(0.01) @Max(99_999_999) amount!: number;
   @IsString() @MinLength(5) @MaxLength(300) reason!: string;
   @IsIn(["CHECK", "CARD", "CASH", "OTHER"]) method!: "CHECK" | "CARD" | "CASH" | "OTHER";
   @IsOptional() @IsString() @MaxLength(60) reference?: string;

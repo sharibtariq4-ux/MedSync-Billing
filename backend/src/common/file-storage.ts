@@ -1,7 +1,8 @@
-import { BadRequestException, NotFoundException } from "@nestjs/common";
+import { BadRequestException, NotFoundException, ServiceUnavailableException } from "@nestjs/common";
 import { randomUUID } from "node:crypto";
 import { promises as fs } from "node:fs";
 import path from "node:path";
+import { decryptBuffer, encryptBuffer, isEncrypted } from "./encryption";
 
 /** Recognised by the file's first bytes, never by its name or the browser's MIME type. */
 export function sniffDocument(buffer: Buffer): { mime: string; ext: string } | null {
@@ -24,12 +25,13 @@ export function safeFileName(name: string | undefined, fallbackExt: string) {
 
 /**
  * Private files on local disk under UPLOAD_DIR, served only through authenticated
- * routes. Production deployments should use encrypted object storage instead.
+ * routes. With DATA_ENCRYPTION_KEY set, each file is encrypted (AES-256-GCM) before it's
+ * written; files saved before that still open.
  */
 export class PrivateFileStore {
   private readonly root: string;
 
-  constructor(uploadDir: string, private readonly folder: string) {
+  constructor(uploadDir: string, private readonly folder: string, private readonly key: Buffer | null = null) {
     this.root = path.resolve(uploadDir);
   }
 
@@ -37,15 +39,23 @@ export class PrivateFileStore {
     const key = path.posix.join(this.folder, organizationId, `${randomUUID()}.${ext}`);
     const target = this.resolve(key);
     await fs.mkdir(path.dirname(target), { recursive: true });
-    await fs.writeFile(target, buffer, { flag: "wx" });
+    await fs.writeFile(target, this.key ? encryptBuffer(buffer, this.key) : buffer, { flag: "wx", mode: 0o600 });
     return key;
   }
 
   async read(key: string): Promise<Buffer> {
+    let stored: Buffer;
     try {
-      return await fs.readFile(this.resolve(key));
+      stored = await fs.readFile(this.resolve(key));
     } catch {
       throw new NotFoundException("The file is missing from storage.");
+    }
+    if (!isEncrypted(stored)) return stored;
+    if (!this.key) throw new ServiceUnavailableException("This file is encrypted, and the server's DATA_ENCRYPTION_KEY isn't set.");
+    try {
+      return decryptBuffer(stored, this.key);
+    } catch {
+      throw new ServiceUnavailableException("This file can't be opened: the encryption key changed or the file is damaged.");
     }
   }
 

@@ -10,6 +10,7 @@ import TextField from "../../../components/ui/TextField";
 import Toggle from "../../../components/ui/Toggle";
 import type { VisitType } from "../../../lib/api-client";
 import { VISIT_TYPE_LABEL } from "../../../lib/labels";
+import { moneyLimit, moneyUnit } from "../../../lib/money";
 import { getSchedulingSettings, updateSchedulingSettings, type AddOn, type StaffSchedulingSettings, type VisitTypeRule } from "../../../lib/scheduling-client";
 import { PageHeader } from "../../components/WorkspacePage";
 
@@ -132,8 +133,8 @@ export default function SchedulingRulesPage() {
             description={`Charged when staff mark a no-show, or cancel a visit less than ${settings.missedVisitFees.lateCancelHours} hours before it starts. The fee is added to the patient's account as an unpaid sale; staff can untick it when recording the visit, or void the sale later to waive it. Leave blank for no fee.`}
           >
             <div className="grid max-w-lg gap-4 sm:grid-cols-2">
-              <TextField label="No-show fee ($)" type="number" min={0} max={1000} step={0.01} value={noShowFee} placeholder="No fee" onChange={(event) => { setSaved(false); setNoShowFee(event.target.value); }} />
-              <TextField label="Late cancellation fee ($)" type="number" min={0} max={1000} step={0.01} value={lateCancelFee} placeholder="No fee" onChange={(event) => { setSaved(false); setLateCancelFee(event.target.value); }} />
+              <TextField label={`No-show fee (${moneyUnit()})`} type="number" min={0} max={moneyLimit(1000)} step={0.01} value={noShowFee} placeholder="No fee" onChange={(event) => { setSaved(false); setNoShowFee(event.target.value); }} />
+              <TextField label={`Late cancellation fee (${moneyUnit()})`} type="number" min={0} max={moneyLimit(1000)} step={0.01} value={lateCancelFee} placeholder="No fee" onChange={(event) => { setSaved(false); setLateCancelFee(event.target.value); }} />
             </div>
             <p className="mt-2 text-xs text-ink-muted">Tell patients about this policy, for example on your intake or consent forms.</p>
           </Card>

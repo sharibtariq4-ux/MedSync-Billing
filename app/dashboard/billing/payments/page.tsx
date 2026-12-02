@@ -27,6 +27,7 @@ import { useAuth } from "../../../lib/auth/AuthProvider";
 import { PAYMENT_METHOD_LABEL, paymentMethodLabel, PAYMENT_STATUS, formatDate, formatMoney } from "../../../lib/labels";
 import { todayIn } from "../../../lib/zoned-time";
 import { getCatalog } from "../../../lib/sales-client";
+import LoadOlder from "../../components/LoadOlder";
 import { PageHeader } from "../../components/WorkspacePage";
 
 type View = "RECEIVED" | "POSTED" | "REVERSED";
@@ -100,6 +101,7 @@ export default function PaymentsPage() {
             </table>
           </div>
         )}
+        {rows && <LoadOlder key={view} rows={rows} load={(after) => listPayments({ status: view, after })} onLoaded={setRows} />}
       </Card>
 
       {recording && <RecordPaymentDialog onClose={() => setRecording(false)} />}

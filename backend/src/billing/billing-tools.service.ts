@@ -346,7 +346,6 @@ export class BillingToolsService {
     const encounters = await this.prisma.encounter.findMany({
       where: { organizationId: user.organizationId, patientId: patient.id, status: { in: ["SIGNED", "AMENDED"] }, procedures: { some: {} } },
       orderBy: { serviceAt: "desc" },
-      take: 100,
       select: {
         id: true, serviceAt: true,
         provider: { select: { fullName: true } },

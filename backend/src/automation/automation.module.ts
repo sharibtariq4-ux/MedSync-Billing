@@ -12,6 +12,7 @@ import { Permission } from "../auth/permissions";
 import { RequirePermissions } from "../auth/permissions.decorator";
 import { PermissionsGuard } from "../auth/permissions.guard";
 import { BillingModule } from "../billing/billing.module";
+import { CasesModule } from "../cases/cases.controller";
 import { AutomationService } from "./automation.service";
 import { AUTOMATION_KEYS } from "./automations";
 
@@ -53,7 +54,7 @@ export class AutomationController {
 }
 
 @Module({
-  imports: [ScheduleModule.forRoot(), AuthModule, BillingModule, PracticeModule, SalesModule],
+  imports: [ScheduleModule.forRoot(), AuthModule, BillingModule, PracticeModule, SalesModule, CasesModule],
   controllers: [AutomationController],
   providers: [AutomationService],
 })

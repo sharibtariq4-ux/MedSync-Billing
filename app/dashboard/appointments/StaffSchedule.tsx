@@ -125,6 +125,13 @@ export default function StaffSchedule() {
     [colorBy, providers, rules],
   );
 
+  // Cancelling a series changes visits besides the one that's open.
+  useEffect(() => {
+    const refresh = () => setReloadKey((key) => key + 1);
+    window.addEventListener("medsync:appointments-changed", refresh);
+    return () => window.removeEventListener("medsync:appointments-changed", refresh);
+  }, []);
+
   const range = rangeFor(view, anchor);
   const rangeStart = zonedDayRange(range.start, timeZone).start.toISOString();
   const rangeEnd = zonedDayRange(addDays(range.start, range.days - 1), timeZone).end.toISOString();

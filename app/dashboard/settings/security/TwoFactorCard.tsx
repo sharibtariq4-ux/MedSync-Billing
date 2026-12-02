@@ -8,6 +8,7 @@ import Card from "../../../components/ui/Card";
 import StatusBadge from "../../../components/ui/StatusBadge";
 import TextField from "../../../components/ui/TextField";
 import { apiRequest } from "../../../lib/api-client";
+import { useAuth } from "../../../lib/auth/AuthProvider";
 
 type Status = { enabled: boolean; enabledAt: string | null; recoveryCodesLeft: number; required: boolean };
 type Setup = { secret: string; otpauthUri: string; qrDataUrl: string };
@@ -17,6 +18,7 @@ const post = <T,>(path: string, body: unknown = {}) => apiRequest<T>(`/me/two-fa
 
 /** Two-step sign-in with an authenticator app, plus recovery codes. */
 export default function TwoFactorCard() {
+  const { reload } = useAuth();
   const [status, setStatus] = useState<Status | null>(null);
   const [setup, setSetup] = useState<Setup | null>(null);
   const [code, setCode] = useState("");
@@ -49,6 +51,8 @@ export default function TwoFactorCard() {
   }
 
   const refresh = () => apiRequest<Status>("/me/two-factor").then(setStatus);
+  // Other pages stay locked until the signed-in user is read again, when it is required.
+  const refreshUser = () => void reload();
 
   if (!status) return error ? <Alert tone="error">{error}</Alert> : null;
 
@@ -103,6 +107,7 @@ export default function TwoFactorCard() {
                       setSetup(null);
                       setCode("");
                       void refresh();
+                      refreshUser();
                     })
                   }
                   loading={busy}
@@ -145,6 +150,7 @@ export default function TwoFactorCard() {
                             setMode("");
                             setCode("");
                             setPassword("");
+                            refreshUser();
                           })
                         : run(() => post<{ recoveryCodes: string[] }>("/recovery-codes", { code: code.trim() }), (result) => {
                             setCodes(result.recoveryCodes);

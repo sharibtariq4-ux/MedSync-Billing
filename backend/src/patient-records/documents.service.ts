@@ -4,6 +4,7 @@ import { UserRole } from "@prisma/client";
 import { AuthenticatedUser } from "../auth/auth.types";
 import { Permission } from "../auth/permissions";
 import { recordAudit } from "../common/audit";
+import { dataKey } from "../common/encryption";
 import { PrivateFileStore, safeFileName, sniffDocument } from "../common/file-storage";
 import { PrismaService } from "../prisma/prisma.service";
 import { NotificationService } from "../notifications/notification.service";
@@ -58,7 +59,7 @@ export class DocumentsService {
     private readonly notifications: NotificationService,
     config: ConfigService,
   ) {
-    this.store = new PrivateFileStore(config.get<string>("UPLOAD_DIR", "./storage"), "patient-documents");
+    this.store = new PrivateFileStore(config.get<string>("UPLOAD_DIR", "./storage"), "patient-documents", dataKey(config.get<string>("DATA_ENCRYPTION_KEY")));
   }
 
   categories() {

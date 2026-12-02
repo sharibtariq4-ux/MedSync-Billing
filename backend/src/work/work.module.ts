@@ -112,7 +112,6 @@ export class WorkService {
         patient: { select: { firstName: true, lastName: true } },
         assignedTo: { select: { firstName: true, lastName: true } },
       },
-      take: 400,
     });
 
     const items: WorkItem[] = [];
@@ -166,7 +165,6 @@ export class WorkService {
         assignedTo: { select: { firstName: true, lastName: true } },
         claim: { select: { id: true, claimNumber: true, payerName: true, patient: { select: { firstName: true, lastName: true } } } },
       },
-      take: 300,
     });
     return denials.map((denial) => {
       const code = denial.groupCode && denial.reasonCode ? `${denial.groupCode}-${denial.reasonCode}` : denial.reasonCode ?? "no code";
@@ -197,7 +195,6 @@ export class WorkService {
         ],
       },
       select: { id: true, reference: true, status: true, amount: true, paymentDate: true, payerName: true },
-      take: 200,
     });
     return payments.map((payment) => {
       const label = payment.reference ? `payment ${payment.reference}` : "a payment";
@@ -234,14 +231,12 @@ export class WorkService {
         },
         select: { id: true, serviceAt: true, codingStatus: true, patient: { select: { firstName: true, lastName: true } }, provider: { select: { fullName: true } } },
         orderBy: { serviceAt: "asc" },
-        take: 200,
       }),
       canCharge
         ? this.prisma.encounter.findMany({
             where: { organizationId: user.organizationId, codingStatus: CodingStatus.CODED, claims: { none: { status: { not: S.CLOSED } } } },
             select: { id: true, serviceAt: true, patient: { select: { firstName: true, lastName: true } }, provider: { select: { fullName: true } } },
             orderBy: { serviceAt: "asc" },
-            take: 200,
           })
         : [],
     ]);
@@ -345,7 +340,6 @@ export class WorkService {
           },
         },
         orderBy: { startsAt: "asc" },
-        take: 200,
       }),
       this.prisma.appointment.findMany({
         where: {
@@ -354,12 +348,10 @@ export class WorkService {
           status: { in: [AppointmentStatus.SCHEDULED, AppointmentStatus.CONFIRMED] },
         },
         select: { id: true, startsAt: true, patient: { select: { firstName: true, lastName: true } }, provider: { select: { fullName: true } } },
-        take: 100,
       }),
       this.prisma.followUp.findMany({
         where: { organizationId: user.organizationId, status: "OPEN", dueDate: { lte: new Date(`${addLocalDays(today, 14)}T00:00:00Z`) } },
         select: { id: true, dueDate: true, reason: true, patient: { select: { firstName: true, lastName: true } }, provider: { select: { fullName: true } } },
-        take: 100,
       }),
     ]);
 

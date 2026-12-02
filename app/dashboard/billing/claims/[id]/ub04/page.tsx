@@ -74,6 +74,14 @@ function Ub04({ form }: { form: ClaimForm }) {
   const [principal, ...others] = form.diagnoses;
   const conditions = Array.from({ length: 11 }, (_, index) => details.conditionCodes[index] ?? "");
   const occurrences = Array.from({ length: 8 }, (_, index) => details.occurrenceCodes[index] ?? null);
+  const spans = Array.from({ length: 4 }, (_, index) => details.occurrenceSpans?.[index] ?? null);
+  const procedures = details.inpatient ? details.procedures ?? [] : [];
+  /** The diagnosis, then its present-on-admission indicator on inpatient claims. */
+  const withPoa = (code: string | undefined) => {
+    const key = dotted(code);
+    const poa = details.inpatient && key ? details.presentOnAdmission?.[key] : undefined;
+    return poa ? `${key} ${poa}` : key;
+  };
   const values = Array.from({ length: 12 }, (_, index) => details.valueCodes[index] ?? null);
   const payers = [
     { name: form.payer.name, id: form.payer.payerCode, prior: form.payerSequence === "PRIMARY" ? "" : money(form.amountPaid), due: money(Number(form.totalCharges) - Number(form.amountPaid)) },
@@ -120,6 +128,12 @@ function Ub04({ form }: { form: ClaimForm }) {
           {[0, 1, 2, 3].map((column) => (
             <Box key={column} n={String(31 + column)} label="Occurrence code / date" className="col-span-3">
               {[occurrences[column * 2], occurrences[column * 2 + 1]].map((row, index) => <span key={index} className="block">{row ? `${row.code}  ${mdy(row.date)}` : " "}</span>)}
+            </Box>
+          ))}
+
+          {[0, 1].map((column) => (
+            <Box key={column} n={String(35 + column)} label="Occurrence span code / from / through" className="col-span-6">
+              {[spans[column], spans[column + 2]].map((row, index) => <span key={index} className="block">{row ? `${row.code}  ${mdy(row.from)} - ${mdy(row.to)}` : " "}</span>)}
             </Box>
           ))}
 
@@ -195,14 +209,17 @@ function Ub04({ form }: { form: ClaimForm }) {
 
           <Box n="66/67" label="Dx version 0 · principal and other diagnosis codes" className="col-span-12">
             <div className="grid grid-cols-6 gap-x-3 sm:grid-cols-9">
-              <span className="font-semibold">{dotted(principal?.code)}</span>
-              {Array.from({ length: 17 }, (_, index) => <span key={index}>{String.fromCharCode(65 + index)} {dotted(others[index]?.code)}</span>)}
+              <span className="font-semibold">{withPoa(principal?.code)}</span>
+              {Array.from({ length: 17 }, (_, index) => <span key={index}>{String.fromCharCode(65 + index)} {withPoa(others[index]?.code)}</span>)}
             </div>
           </Box>
           <Box n="69" label="Admit dx" className="col-span-2">{dotted(details.admittingDiagnosis)}</Box>
           <Box n="70" label="Patient reason dx" className="col-span-4">{details.reasonForVisit.map(dotted).join("  ")}</Box>
-          <Box n="72" label="ECI" className="col-span-2" />
-          <Box n="74" label="Principal procedure" className="col-span-4" />
+          <Box n="71" label="PPS code (DRG)" className="col-span-2">{details.inpatient ? details.drg : ""}</Box>
+          <Box n="72" label="ECI" className="col-span-4" />
+          <Box n="74" label="Principal procedure, then others (a-e)" className="col-span-12">
+            {procedures.length ? procedures.map((row) => <span key={`${row.code}-${row.date}`} className="mr-4">{row.code} {mdy(row.date)}</span>) : ""}
+          </Box>
 
           <Box n="76" label="Attending" className="col-span-6">NPI {form.renderingProvider.npi}  {form.renderingProvider.name}</Box>
           <Box n="77" label="Operating" className="col-span-6">{details.operatingProvider ? `NPI ${details.operatingProvider.npi}  ${details.operatingProvider.name}` : ""}</Box>

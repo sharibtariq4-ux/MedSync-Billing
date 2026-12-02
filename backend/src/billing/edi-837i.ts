@@ -1,13 +1,14 @@
+import { lineAdjudication, otherPayerLoops } from "./edi-cob";
 import type { ClaimFormView } from "./claim-form";
-import { check837, clean, digits, FILING_INDICATOR, hm, icd, money, pad, SEQUENCE_CODE, splitPerson, ymd, type Envelope } from "./edi-837";
+import { check837, clean, digits, FILING_INDICATOR, hm, icd, money, pad, SEQUENCE_CODE, splitPerson, ymd, type Envelope, claimPhone } from "./edi-837";
 
 /**
  * Builds an ANSI X12 5010 837I (institutional claim) file: the electronic UB-04, as
  * accepted by clearinghouses such as Office Ally. One interchange, one transaction
  * set, one billing provider (the facility), any number of claims.
  *
- * Situational loops we don't hold data for (DRG, ICD-10-PCS procedures, occurrence
- * spans, service facility other than the billing provider) are left out rather than guessed.
+ * Inpatient claims add the DRG, ICD-10-PCS procedures and present-on-admission
+ * indicators. A service facility other than the billing provider isn't supported.
  */
 
 /** Data an 837I can't be sent without, on top of what every claim needs. */
@@ -67,7 +68,7 @@ export function build837I(claims: ClaimFormView[], envelope: Envelope): string {
 
   // 1000A submitter, 1000B receiver.
   seg("NM1", "41", "2", clean(envelope.submitterName), "", "", "", "", "46", sender);
-  seg("PER", "IC", clean(envelope.contactName), "TE", digits(envelope.contactPhone) || "0000000000");
+  seg("PER", "IC", clean(envelope.contactName), "TE", claimPhone(envelope.contactPhone) || "0000000000");
   seg("NM1", "40", "2", clean(envelope.receiverName), "", "", "", "", "46", receiver);
 
   // 2000A / 2010AA billing provider: the facility.
@@ -132,10 +133,23 @@ export function build837I(claims: ClaimFormView[], envelope: Envelope): string {
 
     // Diagnoses: principal, admitting, reasons for visit, then the others (up to 24).
     const [principal, ...others] = claim.diagnoses;
-    if (principal) seg("HI", `ABK:${icd(principal.code)}`);
+    // Present on admission is the ninth part of a diagnosis code, on inpatient claims only.
+    const withPoa = (qualifier: string, code: string) => {
+      const poa = details.inpatient ? details.presentOnAdmission?.[icd(code)] : undefined;
+      return `${qualifier}:${icd(code)}${poa ? `:::::::${poa}` : ""}`;
+    };
+    if (principal) seg("HI", withPoa("ABK", principal.code));
     if (details.admittingDiagnosis) seg("HI", `ABJ:${icd(details.admittingDiagnosis)}`);
     if (details.reasonForVisit.length) seg("HI", ...details.reasonForVisit.slice(0, 3).map((code) => `APR:${icd(code)}`));
-    hi(others.slice(0, 24).map((diagnosis) => `ABF:${icd(diagnosis.code)}`));
+    if (details.inpatient && details.drg) seg("HI", `DR:${clean(details.drg, 3)}`);
+    hi(others.slice(0, 24).map((diagnosis) => withPoa("ABF", diagnosis.code)));
+    // Inpatient procedures: principal, then the others.
+    if (details.inpatient) {
+      const [first, ...more] = (details.procedures ?? []).map((row) => `${clean(row.code, 7)}:D8:${row.date.replace(/-/g, "")}`);
+      if (first) seg("HI", `BBR:${first}`);
+      hi(more.map((procedure) => `BBQ:${procedure}`));
+    }
+    hi((details.occurrenceSpans ?? []).map((row) => `BI:${clean(row.code, 2)}:RD8:${row.from.replace(/-/g, "")}-${row.to.replace(/-/g, "")}`));
     // Occurrence (UB-04 31-34), value (39-41) and condition (18-28) codes.
     hi(details.occurrenceCodes.map((row) => `BH:${clean(row.code, 2)}:D8:${row.date.replace(/-/g, "")}`));
     hi(details.valueCodes.map((row) => `BE:${clean(row.code, 2)}:::${money(row.amount)}`));
@@ -157,25 +171,7 @@ export function build837I(claims: ClaimFormView[], envelope: Envelope): string {
     }
 
     // 2320 / 2330 other payer (coordination of benefits) for secondary and tertiary claims.
-    const cob = claim.otherInsurance;
-    if (cob) {
-      const otherSelf = (cob.relationship ?? "18") === "18";
-      seg("SBR", SEQUENCE_CODE[cob.payerSequence] ?? "P", otherSelf ? "18" : "G8", clean(cob.groupNumber, 50), "", "", "", "", "", filing);
-      const byGroup = new Map<string, Array<{ reason: string; amount: string }>>();
-      for (const adjustment of cob.adjustments) {
-        if (Number(adjustment.amount) === 0) continue;
-        byGroup.set(adjustment.group, [...(byGroup.get(adjustment.group) ?? []), adjustment]);
-      }
-      for (const [groupCode, rows] of byGroup) {
-        seg("CAS", groupCode, ...rows.slice(0, 6).flatMap((row) => [clean(row.reason, 5), money(row.amount), ""]));
-      }
-      seg("AMT", "D", money(cob.paid));
-      seg("OI", "", "", "Y", "", "", "Y");
-      const otherHolder = otherSelf ? { first: claim.patient.firstName, last: claim.patient.lastName } : splitPerson(cob.policyHolder ?? "");
-      seg("NM1", "IL", "1", clean(otherHolder.last || claim.patient.lastName), clean(otherHolder.first || claim.patient.firstName, 35), "", "", "", "MI", clean(cob.memberId ?? "UNKNOWN", 80));
-      seg("NM1", "PR", "2", clean(cob.payerName), "", "", "", "", "PI", clean(cob.payerCode ?? "UNKNOWN", 80));
-      if (cob.paidDate) seg("DTP", "573", "D8", cob.paidDate.replace(/-/g, ""));
-    }
+    otherPayerLoops(seg, claim, { institutional: true });
 
     // 2400 service lines: revenue code, CPT/HCPCS with modifiers, charge, unit basis, quantity.
     claim.lines.forEach((line, index) => {
@@ -191,6 +187,8 @@ export function build837I(claims: ClaimFormView[], envelope: Envelope): string {
         seg("LIN", "", "N4", clean(line.ndc.code, 11));
         seg("CTP", "", "", "", Number(line.ndc.quantity.toFixed(3)), clean(line.ndc.unit, 2));
       }
+      // 2430 line payments by the earlier payers.
+      lineAdjudication(seg, claim, line.lineNumber, revenue);
     });
   }
 

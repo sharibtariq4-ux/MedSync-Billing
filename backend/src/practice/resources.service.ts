@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import { Prisma } from "@prisma/client";
 import { AuthenticatedUser } from "../auth/auth.types";
 import { recordAudit } from "../common/audit";
+import { requirePhone } from "../common/phone";
 import { PrismaService } from "../prisma/prisma.service";
 
 const NOTE_LIBRARY = [
@@ -54,7 +55,7 @@ export class ResourcesService {
         const data = {
           name: name || undefined,
           address: input.address === undefined ? undefined : input.address?.trim() || null,
-          phone: input.phone === undefined ? undefined : input.phone?.trim() || null,
+          phone: input.phone === undefined ? undefined : input.phone?.trim() ? requirePhone(input.phone) : null,
           active: input.active,
         };
         const location = id

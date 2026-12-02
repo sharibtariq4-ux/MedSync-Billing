@@ -23,6 +23,7 @@ import { InstitutionalClaimDto, ReferringProviderDto } from "./dto/billing.dto";
 import { ADMISSION_SOURCES, ADMISSION_TYPES, FACILITY_TYPES, PATIENT_STATUSES } from "./institutional";
 import { memoryStorage } from "multer";
 import { AccessTokenGuard } from "../auth/access-token.guard";
+import { AfterDto } from "../common/paging";
 import { AuthenticatedUser } from "../auth/auth.types";
 import { CurrentUser } from "../auth/current-user.decorator";
 import { Permission } from "../auth/permissions";
@@ -101,8 +102,8 @@ export class BillingEdiController {
 
   @Get("edi/batches")
   @RequirePermissions(Permission.ClaimsRead)
-  batches(@CurrentUser() user: AuthenticatedUser) {
-    return this.edi.listBatches(user);
+  batches(@Query() query: AfterDto, @CurrentUser() user: AuthenticatedUser) {
+    return this.edi.listBatches(user, query.after);
   }
 
   @Post("edi/batches")
@@ -127,8 +128,8 @@ export class BillingEdiController {
 
   @Get("edi/remittances")
   @RequirePermissions(Permission.PaymentsRead)
-  remittances(@CurrentUser() user: AuthenticatedUser) {
-    return this.edi.listRemittances(user);
+  remittances(@Query() query: AfterDto, @CurrentUser() user: AuthenticatedUser) {
+    return this.edi.listRemittances(user, query.after);
   }
 
   @Get("edi/remittances/:id")

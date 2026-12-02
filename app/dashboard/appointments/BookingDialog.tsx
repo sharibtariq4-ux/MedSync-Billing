@@ -79,6 +79,8 @@ export default function BookingDialog({
   const [reason, setReason] = useState(reschedule?.reason ?? defaultReason ?? "");
   const [availability, setAvailability] = useState<Availability | null>(null);
   const [availabilityError, setAvailabilityError] = useState("");
+  /** Goes up after a failed save, to load the free times again. */
+  const [availabilityVersion, setAvailabilityVersion] = useState(0);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [repeat, setRepeat] = useState<"" | "WEEKLY" | "BIWEEKLY" | "MONTHLY">("");
@@ -122,8 +124,11 @@ export default function BookingDialog({
     };
   }, [mode, patientId]);
 
-  const addOnChoices = settings?.addOns ?? [];
-  const extraMinutes = addOnChoices.filter((addOn) => addOnIds.includes(addOn.id)).reduce((total, addOn) => total + addOn.minutes, 0);
+  // A patient can change only the time, so the visit keeps its add-ons and their length.
+  const timeOnly = mode === "patient" && Boolean(reschedule);
+  const addOnChoices = timeOnly ? [] : (settings?.addOns ?? []);
+  const extraMinutes = (timeOnly ? (reschedule?.addOns ?? []) : addOnChoices.filter((addOn) => addOnIds.includes(addOn.id)))
+    .reduce((total, addOn) => total + addOn.minutes, 0);
   const visitTypeChoices: VisitType[] = mode === "patient"
     ? settings && "visitTypes" in settings ? settings.visitTypes.map((entry) => entry.type) : PATIENT_VISIT_TYPES
     : VISIT_TYPES;
@@ -170,7 +175,7 @@ export default function BookingDialog({
     return () => {
       cancelled = true;
     };
-  }, [open, providerId, date, visitType, extraMinutes]);
+  }, [open, providerId, date, visitType, extraMinutes, availabilityVersion]);
 
   const loadingSlots = Boolean(providerId && date) && !availability && !availabilityError;
   const slotsForDate = availability?.date === date ? availability.slots : [];
@@ -197,7 +202,7 @@ export default function BookingDialog({
     try {
       const saved = reschedule
         ? await updateAppointment(reschedule.id, {
-            providerId,
+            ...(timeOnly ? {} : { providerId }),
             startsAt,
             endsAt,
             visitType,
@@ -225,6 +230,8 @@ export default function BookingDialog({
       setError(saveError instanceof Error ? saveError.message : "The appointment could not be saved.");
       // A conflict usually means the slot was just taken: refresh availability.
       setAvailability(null);
+      setSlot(null);
+      setAvailabilityVersion((version) => version + 1);
     } finally {
       setSaving(false);
     }
@@ -266,7 +273,7 @@ export default function BookingDialog({
       title={reschedule ? "Reschedule appointment" : mode === "patient" ? "Book an appointment" : "New appointment"}
       description={
         reschedule
-          ? `${reschedule.patient.firstName} ${reschedule.patient.lastName} · changing the time asks the patient to confirm again.`
+          ? `${reschedule.patient.firstName} ${reschedule.patient.lastName} · ${timeOnly ? "the hospital needs to confirm the new time." : "changing the time asks the patient to confirm again."}`
           : `Times are shown in the practice's time zone (${timeZone.replaceAll("_", " ")}).`
       }
       footer={
@@ -342,6 +349,7 @@ export default function BookingDialog({
             id="booking-type"
             className={fieldControlClass}
             value={visitType}
+            disabled={timeOnly}
             onChange={(event) => {
               setVisitType(event.target.value as VisitType);
               setSlot(null);
@@ -475,6 +483,7 @@ export default function BookingDialog({
             className={fieldControlClass}
             placeholder={mode === "patient" ? "e.g. Follow-up on blood pressure" : "Chief complaint or purpose"}
             value={reason}
+            disabled={timeOnly}
             onChange={(event) => setReason(event.target.value)}
           />
           {mode === "patient" && (

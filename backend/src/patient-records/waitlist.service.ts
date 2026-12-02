@@ -37,7 +37,6 @@ export class WaitlistService {
       where: { organizationId: user.organizationId, ...(status ? { status } : { status: { in: ["WAITING", "OFFERED"] } }) },
       include: { patient: { select: { id: true, firstName: true, lastName: true, phone: true, email: true } } },
       orderBy: { createdAt: "asc" },
-      take: 500,
     });
     const providerIds = [...new Set(entries.map((entry) => entry.providerId).filter((id): id is string => Boolean(id)))];
     const providers = await this.prisma.provider.findMany({ where: { id: { in: providerIds }, organizationId: user.organizationId }, select: { id: true, fullName: true } });

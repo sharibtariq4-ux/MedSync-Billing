@@ -116,6 +116,18 @@ function Care() {
                     </div>
                   ) : null}
                   <div><dt className="text-xs text-ink-muted">Goals met</dt><dd className="font-semibold text-ink">{plan.goalsMet} of {plan.goals.filter((goal) => goal.status !== "DROPPED").length}</dd></div>
+                  {plan.checkIns.length > 0 && (
+                    <div>
+                      <dt className="text-xs text-ink-muted">Patient check-ins</dt>
+                      <dd>
+                        <ul className="mt-1 space-y-1.5">
+                          {plan.checkIns.slice(0, 5).map((row) => (
+                            <li key={row.id} className="text-ink"><strong>{row.progress}/10</strong> <span className="text-xs text-ink-muted">{formatDate(row.createdAt)}</span>{row.note && <span className="block text-xs">{row.note}</span>}</li>
+                          ))}
+                        </ul>
+                      </dd>
+                    </div>
+                  )}
                   {plan.notes && <div><dt className="text-xs text-ink-muted">Notes</dt><dd className="whitespace-pre-wrap text-ink">{plan.notes}</dd></div>}
                 </dl>
               </div>

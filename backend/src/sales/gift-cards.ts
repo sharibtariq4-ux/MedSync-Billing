@@ -1,6 +1,7 @@
 import { BadRequestException, NotFoundException } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import { randomInt } from "node:crypto";
+import { moneyFor } from "../common/currency";
 
 type Tx = Prisma.TransactionClient;
 
@@ -40,7 +41,7 @@ export async function redeemGiftCard(
     where: { id: card.id, status: "ACTIVE", balance: { gte: input.amount } },
     data: { balance: { decrement: input.amount } },
   });
-  if (updated.count !== 1) throw new BadRequestException(`That gift card only has $${new Prisma.Decimal(card.balance).toFixed(2)} left.`);
+  if (updated.count !== 1) throw new BadRequestException(`That gift card only has ${await moneyFor(tx, input.organizationId, card.balance)} left.`);
   await tx.giftCardTransaction.create({
     data: {
       organizationId: input.organizationId,

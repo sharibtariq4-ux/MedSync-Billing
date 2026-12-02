@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Patch, Post, UseGuards } from "@nestjs/common";
+import { Body, Controller, Get, Param, Patch, Post, Query, UseGuards } from "@nestjs/common";
 import { UserRole } from "@prisma/client";
 import { AccessTokenGuard } from "../auth/access-token.guard";
 import { AuthenticatedUser } from "../auth/auth.types";
@@ -22,8 +22,8 @@ export class PatientController {
   constructor(private readonly patients: PatientService) {}
 
   @Get()
-  list(@CurrentUser() user: AuthenticatedUser) {
-    return this.patients.list(user);
+  list(@CurrentUser() user: AuthenticatedUser, @Query("after") after?: string) {
+    return this.patients.list(user, typeof after === "string" && after ? after : undefined);
   }
 
   @Get(":id")

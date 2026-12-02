@@ -7,6 +7,7 @@ import { createOpaqueToken, hashToken } from "../auth/tokens";
 import { recordAudit } from "../common/audit";
 import { zonedDayRange, zonedParts } from "../common/zoned-time";
 import { NotificationService } from "../notifications/notification.service";
+import { currencyOf, limitIn, moneyText } from "../common/currency";
 import { PrismaService } from "../prisma/prisma.service";
 import { parseAddOns, parseVisitTypeSettings, VISIT_TYPE_KEYS } from "../appointments/visit-types";
 
@@ -75,7 +76,10 @@ export class SchedulingService {
     for (const key of ["noShowFee", "lateCancelFee"] as const) {
       const value = input[key];
       if (value === undefined) continue;
-      if (value !== null && (!Number.isFinite(value) || value < 0 || value > 1000)) throw new BadRequestException("Missed-visit fees must be between $0 and $1,000.");
+      const currency = await currencyOf(this.prisma, user.organizationId);
+      if (value !== null && (!Number.isFinite(value) || value < 0 || value > limitIn(currency, 1000))) {
+        throw new BadRequestException(`Missed-visit fees can be up to ${moneyText(limitIn(currency, 1000), currency)}.`);
+      }
       data[key] = value ? new Prisma.Decimal(value).toDecimalPlaces(2) : null;
     }
     await this.prisma.$transaction(async (tx) => {
@@ -256,7 +260,6 @@ export class SchedulingService {
       where,
       select: { id: true, startsAt: true, endsAt: true, visitType: true, updatedAt: true, location: true, provider: { select: { fullName: true } } },
       orderBy: { startsAt: "asc" },
-      take: 2000,
     });
     const stamp = (date: Date) => date.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
     const escape = (value: string) => value.replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\n/g, "\\n");

@@ -14,6 +14,7 @@ import { WaitlistService } from "../patient-records/waitlist.service";
 import { recordAudit } from "../common/audit";
 import { toMinutes, zonedDayRange, zonedParts } from "../common/zoned-time";
 import { NotificationService } from "../notifications/notification.service";
+import { moneyFor } from "../common/currency";
 import { PrismaService } from "../prisma/prisma.service";
 import { ACTIVE_APPOINTMENT_STATUSES } from "../providers/provider.service";
 import { parseDateOverrides, parseWeeklySchedule, windowAllows, windowsForDate } from "../providers/schedule";
@@ -48,6 +49,8 @@ const TRANSITIONS: Record<AppointmentStatus, Partial<Record<AppointmentStatus, A
 
 const appointmentSelect = {
   id: true,
+  code: true,
+  consultationSaleId: true,
   startsAt: true,
   endsAt: true,
   visitType: true,
@@ -71,6 +74,7 @@ const appointmentSelect = {
   equipmentIds: true,
   telehealthRoom: true,
   groupSessionId: true,
+  seriesId: true,
   addOns: true,
 } satisfies Prisma.AppointmentSelect;
 
@@ -135,15 +139,33 @@ export class AppointmentService {
       },
       select: appointmentSelect,
       orderBy: { startsAt: "asc" },
-      take: query.limit ?? 300,
+      // A period or one patient is already a short list; only a request for everything is limited.
+      take: query.limit ?? (query.from || query.to || query.patientId || user.role === UserRole.PATIENT ? undefined : 1000),
     });
-    return appointments.map((appointment) => this.present(appointment, user));
+    return this.withFees(appointments.map((appointment) => this.present(appointment, user)));
+  }
+
+  /** Adds the consultation fee and whether it's been paid. */
+  private async withFees<T extends { consultationSaleId: string | null }>(rows: T[]) {
+    const ids = rows.flatMap((row) => row.consultationSaleId ?? []);
+    const sales = ids.length
+      ? await this.prisma.sale.findMany({ where: { id: { in: ids } }, select: { id: true, total: true, paidAmount: true, status: true } })
+      : [];
+    return rows.map((row) => {
+      const sale = sales.find((candidate) => candidate.id === row.consultationSaleId);
+      return {
+        ...row,
+        consultationFee: sale
+          ? { saleId: sale.id, total: sale.total.toFixed(2), owed: Prisma.Decimal.max(sale.total.minus(sale.paidAmount), 0).toFixed(2), status: sale.status }
+          : null,
+      };
+    });
   }
 
   async get(id: string, user: AuthenticatedUser) {
     const appointment = await this.prisma.appointment.findFirst({ where: { id, ...this.scope(user) }, select: appointmentSelect });
     if (!appointment) throw new NotFoundException("Appointment not found.");
-    return this.present(appointment, user);
+    return (await this.withFees([this.present(appointment, user)]))[0];
   }
 
   async create(dto: CreateAppointmentDto, user: AuthenticatedUser, ipAddress?: string, seriesId?: string) {
@@ -213,8 +235,17 @@ export class AppointmentService {
         details: { overrideWorkingHours: Boolean(dto.overrideWorkingHours && actor !== "patient"), bookedVia: actor === "patient" ? "PORTAL" : "STAFF" },
         ipAddress,
       });
-      return appointment;
+      const saleId = await this.raiseConsultationFee(transaction, user, appointment, provider);
+      return { ...appointment, consultationSaleId: saleId };
     });
+    if (created.consultationSaleId && patient.userId) {
+      await this.notifications.notifyUser(user.organizationId, patient.userId, {
+        type: "CONSULTATION_FEE",
+        title: "Consultation fee due",
+        body: "Chat with your doctor opens after the fee is paid and the hospital confirms your appointment.",
+        link: "/dashboard/patient/wallet",
+      });
+    }
 
     const when = this.describe(created.startsAt, await this.timeZone(user));
     if (patient.userId && patient.userId !== user.id) {
@@ -286,7 +317,7 @@ export class AppointmentService {
     });
     let cancelled = 0;
     for (const visit of upcoming) {
-      await this.changeStatus(visit.id, { status: S.CANCELLED, reason }, user, ipAddress);
+      await this.changeStatus(visit.id, { status: S.CANCELLED, reason, waiveFee: true }, user, ipAddress);
       cancelled += 1;
     }
     return { cancelled };
@@ -296,7 +327,9 @@ export class AppointmentService {
   async update(id: string, dto: UpdateAppointmentDto, user: AuthenticatedUser, ipAddress?: string) {
     const actor = this.actor(user);
     if (actor === "patient") {
-      throw new ForbiddenException("To change a visit, cancel it and book a new time, or contact the practice.");
+      // Patients change only the time. The doctor, length and kind of visit stay the same.
+      if (!dto.startsAt) throw new BadRequestException("Choose a new time.");
+      dto = { startsAt: dto.startsAt };
     }
 
     const existing = await this.prisma.appointment.findFirst({ where: { id, ...this.scope(user) }, select: appointmentSelect });
@@ -304,6 +337,7 @@ export class AppointmentService {
     if (existing.status !== S.SCHEDULED && existing.status !== S.CONFIRMED) {
       throw new BadRequestException("Only upcoming appointments that haven't started can be changed.");
     }
+    if (actor === "patient") await this.assertPatientCanMove(existing, new Date(dto.startsAt!), user);
 
     const provider = await this.loadProvider(dto.providerId ?? existing.provider.id, user);
     if (actor === "doctor" && provider.userId !== user.id) {
@@ -381,7 +415,17 @@ export class AppointmentService {
       return result;
     });
 
-    if (timeChanged && updated.patient.userId) {
+    if (timeChanged && actor === "patient") {
+      const when = this.describe(updated.startsAt, await this.timeZone(user));
+      const notice = {
+        type: "APPOINTMENT_RESCHEDULED",
+        title: "Patient changed their appointment",
+        body: `${updated.patient.firstName} ${updated.patient.lastName} moved to ${when} with ${updated.provider.fullName}. Please confirm it.`,
+        link: "/dashboard/appointments",
+      };
+      await this.notifications.notifyRoles(user.organizationId, [UserRole.RECEPTIONIST, UserRole.ADMIN], notice);
+      if (updated.provider.userId) await this.notifications.notifyUser(user.organizationId, updated.provider.userId, notice);
+    } else if (timeChanged && updated.patient.userId) {
       await this.notifications.notifyUser(user.organizationId, updated.patient.userId, {
         type: "APPOINTMENT_RESCHEDULED",
         title: "Appointment rescheduled",
@@ -439,8 +483,28 @@ export class AppointmentService {
         details: { from: existing.status, to: dto.status },
         ipAddress,
       });
+      // An unpaid fee is cancelled with its visit. A paid one is left for staff to decide about a refund.
+      if (dto.status === S.CANCELLED && existing.consultationSaleId) {
+        await transaction.sale.updateMany({
+          where: { id: existing.consultationSaleId, organizationId: user.organizationId, status: "OPEN", paidAmount: 0 },
+          data: { status: "VOID", voidedAt: now, voidReason: "Appointment cancelled" },
+        });
+      }
       return transaction.appointment.findUniqueOrThrow({ where: { id }, select: appointmentSelect });
     });
+    if (dto.status === S.CANCELLED && existing.consultationSaleId) {
+      const paid = await this.prisma.sale.count({
+        where: { id: existing.consultationSaleId, organizationId: user.organizationId, paidAmount: { gt: 0 } },
+      });
+      if (paid) {
+        await this.notifications.notifyRoles(user.organizationId, [UserRole.BILLING_SPECIALIST, UserRole.RECEPTIONIST, UserRole.ADMIN], {
+          type: "CONSULTATION_FEE",
+          title: "Cancelled visit has a paid fee",
+          body: `${existing.code ?? "An appointment"} was cancelled after its consultation fee was paid. Check whether to refund it.`,
+          link: `/dashboard/sales/${existing.consultationSaleId}`,
+        });
+      }
+    }
 
     const when = this.describe(updated.startsAt, timeZone);
     let feeRaised = false;
@@ -489,6 +553,62 @@ export class AppointmentService {
   }
 
   /**
+   * Raises the doctor's consultation fee for this visit as a desk sale, so the patient can
+   * pay it online or at the desk with everything else they owe.
+   */
+  private async raiseConsultationFee(
+    tx: Prisma.TransactionClient,
+    user: AuthenticatedUser,
+    appointment: { id: string; startsAt: Date; patient: { id: string; firstName: string; lastName: string } },
+    provider: { fullName: string; consultationFee: Prisma.Decimal | null },
+  ) {
+    if (!provider.consultationFee?.gt(0)) return null;
+    const amount = provider.consultationFee.toDecimalPlaces(2);
+    const { organizationId } = user;
+    const { saleSequence, timezone } = await tx.organization.update({
+      where: { id: organizationId },
+      data: { saleSequence: { increment: 1 } },
+      select: { saleSequence: true, timezone: true },
+    });
+    const description = `Consultation fee · ${provider.fullName} · ${this.describe(appointment.startsAt, timezone)}`;
+    const sale = await tx.sale.create({
+      data: {
+        organizationId,
+        number: `S-${String(saleSequence).padStart(6, "0")}`,
+        patientId: appointment.patient.id,
+        customerName: `${appointment.patient.firstName} ${appointment.patient.lastName}`,
+        kind: "FEE",
+        subtotal: amount,
+        total: amount,
+        createdById: user.id,
+      },
+    });
+    await tx.saleLine.create({
+      data: { organizationId, saleId: sale.id, kind: "FEE", refId: appointment.id, description, quantity: 1, unitPrice: amount, total: amount },
+    });
+    await tx.appointment.update({ where: { id: appointment.id }, data: { consultationSaleId: sale.id } });
+    return sale.id;
+  }
+
+  /** The same online rules as booking, plus the usual notice for changing a visit. */
+  private async assertPatientCanMove(existing: AppointmentRecord, startsAt: Date, user: AuthenticatedUser) {
+    const now = Date.now();
+    if (existing.groupSessionId) throw new BadRequestException("To change a class, cancel it and join another one.");
+    if (existing.startsAt.getTime() - now < PATIENT_CANCELLATION_NOTICE_HOURS * 3_600_000) {
+      throw new BadRequestException(`Online changes close ${PATIENT_CANCELLATION_NOTICE_HOURS} hours before your visit. Please call the practice.`);
+    }
+    const booking = await this.bookingSettings(user);
+    const rule = booking.rules[existing.visitType as VisitTypeKey];
+    if (!rule.onlineBookable) throw new BadRequestException("This kind of visit is changed by phone. Please call the practice.");
+    if (startsAt.getTime() < now + rule.minNoticeHours * 3_600_000) {
+      throw new BadRequestException(`Online bookings need at least ${rule.minNoticeHours} hour${rule.minNoticeHours === 1 ? "" : "s"} notice.`);
+    }
+    if (startsAt.getTime() > now + booking.onlineBookingDays * 86_400_000) {
+      throw new BadRequestException(`You can book up to ${booking.onlineBookingDays} days ahead online.`);
+    }
+  }
+
+  /**
    * Raises the practice's no-show or late-cancellation fee as a desk sale the patient
    * owes (paid at the desk or from their wallet; void the sale to waive it). Once per visit.
    */
@@ -533,7 +653,7 @@ export class AppointmentService {
     if (sale && appointment.patient.userId) {
       await this.notifications.notifyUser(user.organizationId, appointment.patient.userId, {
         type: "MISSED_VISIT_FEE",
-        title: `${label} of $${amount.toFixed(2)}`,
+        title: `${label} of ${await moneyFor(this.prisma, user.organizationId, amount)}`,
         body: `For your visit ${when}, under the practice's cancellation policy. Contact the practice with any questions.`,
         link: "/dashboard/patient/wallet",
       });
@@ -555,7 +675,6 @@ export class AppointmentService {
         ...(actor === "patient" ? { status: "SCHEDULED", openForPortal: true, startsAt: { gte: new Date(), lt: to } } : {}),
       },
       orderBy: { startsAt: "asc" },
-      take: 300,
     });
     const ids = sessions.map((session) => session.id);
     const attendees = await this.prisma.appointment.findMany({
@@ -694,9 +813,14 @@ export class AppointmentService {
         location: true,
         weeklySchedule: true,
         dateOverrides: true,
+        consultationFee: true,
+        user: { select: { status: true } },
       },
     });
     if (!provider) throw new NotFoundException("Provider not found.");
+    if (provider.user && provider.user.status !== "ACTIVE") {
+      throw new BadRequestException(`${provider.fullName}'s access to this hospital is off.`);
+    }
     if (provider.availability !== "AVAILABLE") {
       throw new BadRequestException(`${provider.fullName} isn't accepting appointments right now.`);
     }
@@ -908,7 +1032,6 @@ export class AppointmentService {
       where: { organizationId: user.organizationId, patientId, status: { in: [S.NO_SHOW, S.CANCELLED, S.COMPLETED] } },
       select: { status: true, startsAt: true, cancelledAt: true },
       orderBy: { startsAt: "desc" },
-      take: 500,
     });
     const yearAgo = Date.now() - 365 * 86_400_000;
     const late = (row: (typeof rows)[number]) => row.status === S.CANCELLED && row.cancelledAt !== null && row.startsAt.getTime() - row.cancelledAt.getTime() < PATIENT_CANCELLATION_NOTICE_HOURS * 3_600_000;
@@ -961,7 +1084,10 @@ export class AppointmentService {
       },
       provider: { id: provider.id, fullName: provider.fullName, specialty: provider.specialty },
       allowedTransitions,
-      canReschedule: actor !== "patient" && (appointment.status === S.SCHEDULED || appointment.status === S.CONFIRMED),
+      canReschedule:
+        (appointment.status === S.SCHEDULED || appointment.status === S.CONFIRMED) &&
+        (actor !== "patient" ||
+          (!appointment.groupSessionId && appointment.startsAt.getTime() - Date.now() >= PATIENT_CANCELLATION_NOTICE_HOURS * 3_600_000)),
       isVideoVisit: appointment.visitType === "TELEHEALTH",
       addOns: parseAddOns(addOns),
     };

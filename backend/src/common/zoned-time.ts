@@ -63,6 +63,14 @@ export function addDays(date: string, days: number): string {
   return next.toISOString().slice(0, 10);
 }
 
+/**
+ * The local calendar day of an instant, stored at noon UTC. Reading it as a UTC date then
+ * always gives that day. (An evening visit's own time can already be the next day in UTC.)
+ */
+export function calendarDay(instant: Date, timeZone: string): Date {
+  return new Date(`${zonedParts(instant, timeZone).date}T12:00:00Z`);
+}
+
 /** [start, end) UTC instants covering a local calendar day. */
 export function zonedDayRange(date: string, timeZone: string): { start: Date; end: Date } {
   return { start: zonedTimeToUtc(date, "00:00", timeZone), end: zonedTimeToUtc(addDays(date, 1), "00:00", timeZone) };

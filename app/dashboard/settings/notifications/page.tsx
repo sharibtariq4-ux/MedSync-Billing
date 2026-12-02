@@ -1,9 +1,10 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Alert from "../../../components/ui/Alert";
 import Card from "../../../components/ui/Card";
 import Toggle from "../../../components/ui/Toggle";
-import type { NotificationCategory } from "../../../lib/api-client";
+import { getRegistrationOptions, type NotificationCategory } from "../../../lib/api-client";
 import { useAuth } from "../../../lib/auth/AuthProvider";
 import { usePreferences } from "../../../lib/hooks/usePreferences";
 import { useSaveState } from "../../../lib/hooks/useSaveState";
@@ -23,6 +24,17 @@ export default function NotificationSettingsPage() {
   const { preferences, update } = usePreferences();
   const save = useSaveState("Notification preferences saved.");
   const isPatient = user.role === "PATIENT";
+  // Null until known, so the page never claims the wrong thing.
+  const [emailReady, setEmailReady] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    getRegistrationOptions().then((options) => !cancelled && setEmailReady(options.emailDeliveryConfigured)).catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const categories = CATEGORIES.filter((category) => !(isPatient && category.staffOnly));
 
   return (
@@ -79,10 +91,15 @@ export default function NotificationSettingsPage() {
         </p>
       </Card>
 
-      <Alert tone="info" title="Email delivery isn't connected yet">
-        Your email choices are saved now and will apply once {user.organization.name} connects an email provider.
-        Until then, notifications appear only in the bell menu.
-      </Alert>
+      {emailReady === true && (
+        <Alert tone="info">To protect privacy, most notification emails only ask you to sign in. Appointment reminders include your visit time.</Alert>
+      )}
+      {emailReady === false && (
+        <Alert tone="info" title="Email delivery isn't connected yet">
+          Your email choices are saved and will start working once {user.organization.name} connects an email provider.
+          Until then, notifications appear only in the bell menu.
+        </Alert>
+      )}
     </>
   );
 }

@@ -25,6 +25,7 @@ import {
 import { useAuth } from "../../lib/auth/AuthProvider";
 import { VISIT_TYPE_LABEL } from "../../lib/labels";
 import { formatDateTimeIn } from "../../lib/zoned-time";
+import LoadOlder from "../components/LoadOlder";
 import { PageHeader } from "../components/WorkspacePage";
 import EncounterTable from "./EncounterTable";
 
@@ -168,6 +169,14 @@ export default function EncountersPage() {
           />
         ) : (
           <EncounterTable rows={encounters} timeZone={timeZone} />
+        )}
+        {encounters && (
+          <LoadOlder
+            key={filter}
+            rows={encounters}
+            load={(after) => listEncounters({ ...(filter === "cosign" ? { awaitingMyCosign: true } : { mine: true, status: FILTERS.find((item) => item.key === filter)?.status }), after })}
+            onLoaded={setEncounters}
+          />
         )}
       </Card>
 

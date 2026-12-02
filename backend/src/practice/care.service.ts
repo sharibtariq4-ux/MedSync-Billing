@@ -57,7 +57,7 @@ export class CareService {
     return this.withProgress(plans, user.organizationId);
   }
 
-  private async withProgress<T extends { patientId: string; providerId: string | null; startDate: Date; endDate: Date | null; plannedVisits: number | null; goals: Prisma.JsonValue }>(plans: T[], organizationId: string) {
+  private async withProgress<T extends { id: string; patientId: string; providerId: string | null; startDate: Date; endDate: Date | null; plannedVisits: number | null; goals: Prisma.JsonValue }>(plans: T[], organizationId: string) {
     return Promise.all(
       plans.map(async (plan) => {
         const visitsDone = await this.prisma.appointment.count({
@@ -74,6 +74,12 @@ export class CareService {
           ...plan,
           goals,
           visitsDone,
+          checkIns: await this.prisma.planCheckIn.findMany({
+            where: { organizationId, planId: plan.id },
+            orderBy: { createdAt: "desc" },
+            take: 20,
+            select: { id: true, progress: true, note: true, createdAt: true },
+          }),
           goalsMet: goals.filter((goal) => goal.status === "MET").length,
           provider: plan.providerId ? await this.prisma.provider.findFirst({ where: { id: plan.providerId }, select: { id: true, fullName: true } }) : null,
         };
@@ -139,6 +145,32 @@ export class CareService {
     return this.withProgress(plans, user.organizationId);
   }
 
+  /** The patient says how a shared plan is going. */
+  async checkIn(planId: string, input: { progress: number; note?: string }, user: AuthenticatedUser, ipAddress?: string) {
+    const patient = await this.ownPatient(user);
+    const plan = await this.prisma.treatmentPlan.findFirst({
+      where: { id: planId, organizationId: user.organizationId, patientId: patient.id, sharedWithPatient: true },
+      select: { id: true, status: true, title: true, providerId: true },
+    });
+    if (!plan) throw new NotFoundException("Care plan not found.");
+    if (plan.status !== "ACTIVE") throw new BadRequestException("This plan has ended.");
+    await this.prisma.$transaction(async (tx) => {
+      const row = await tx.planCheckIn.create({
+        data: { organizationId: user.organizationId, patientId: patient.id, planId: plan.id, progress: input.progress, note: input.note?.trim().slice(0, 1000) || null },
+      });
+      await recordAudit(tx, user, "CARE_PLAN_CHECK_IN", "TreatmentPlan", plan.id, { details: { checkInId: row.id }, ipAddress });
+    });
+    const provider = plan.providerId ? await this.prisma.provider.findFirst({ where: { id: plan.providerId, organizationId: user.organizationId }, select: { userId: true } }) : null;
+    if (provider?.userId) {
+      await this.notifications.notifyUser(user.organizationId, provider.userId, {
+        type: "CARE_PLAN_CHECK_IN",
+        title: "A patient updated their care plan progress",
+        link: `/dashboard/patients/${patient.id}/care`,
+      });
+    }
+    return this.myPlans(user);
+  }
+
   /* ---------- Reviews ---------- */
 
   /** Automation: ask patients to rate visits completed in the last two days (once per visit). */
@@ -149,7 +181,6 @@ export class CareService {
     const visits = await this.prisma.appointment.findMany({
       where: { organizationId, status: AppointmentStatus.COMPLETED, completedAt: { gte: since }, patient: { userId: { not: null } } },
       select: { id: true, patientId: true, providerId: true, patient: { select: { userId: true } }, provider: { select: { fullName: true } } },
-      take: 500,
     });
     let sent = 0;
     for (const visit of visits) {
@@ -169,12 +200,12 @@ export class CareService {
 
   async myReviews(user: AuthenticatedUser) {
     const patient = await this.ownPatient(user);
-    const reviews = await this.prisma.review.findMany({ where: { organizationId: user.organizationId, patientId: patient.id }, orderBy: { requestedAt: "desc" }, take: 50 });
+    const reviews = await this.prisma.review.findMany({ where: { organizationId: user.organizationId, patientId: patient.id }, orderBy: { requestedAt: "desc" } });
     const providers = await this.prisma.provider.findMany({ where: { id: { in: reviews.map((row) => row.providerId) } }, select: { id: true, fullName: true } });
     const appointments = await this.prisma.appointment.findMany({ where: { id: { in: reviews.map((row) => row.appointmentId) } }, select: { id: true, startsAt: true } });
     const name = new Map(providers.map((row) => [row.id, row.fullName]));
     const when = new Map(appointments.map((row) => [row.id, row.startsAt]));
-    return reviews.map((row) => ({ ...row, providerName: name.get(row.providerId) ?? null, visitAt: when.get(row.appointmentId) ?? null }));
+    return reviews.map(({ repliedById: _repliedBy, handledAt: _handledAt, ...row }) => ({ ...row, providerName: name.get(row.providerId) ?? null, visitAt: when.get(row.appointmentId) ?? null }));
   }
 
   async submitReview(id: string, input: { rating: number; comment?: string }, user: AuthenticatedUser) {
@@ -199,7 +230,7 @@ export class CareService {
 
   async reviewSummary(user: AuthenticatedUser) {
     const [completed, requested] = await Promise.all([
-      this.prisma.review.findMany({ where: { organizationId: user.organizationId, status: "COMPLETED" }, orderBy: { completedAt: "desc" }, take: 1000 }),
+      this.prisma.review.findMany({ where: { organizationId: user.organizationId, status: "COMPLETED" }, orderBy: { completedAt: "desc" } }),
       this.prisma.review.count({ where: { organizationId: user.organizationId } }),
     ]);
     const providers = await this.prisma.provider.findMany({ where: { organizationId: user.organizationId }, select: { id: true, fullName: true } });
@@ -216,14 +247,49 @@ export class CareService {
         })
         .filter((row) => row.count > 0)
         .sort((a, b) => (b.average ?? 0) - (a.average ?? 0)),
-      recent: completed.filter((row) => row.comment).slice(0, 30).map((row) => ({
+      needsAttention: completed.filter((row) => (row.rating ?? 5) <= 2 && !row.handledAt).length,
+      recent: completed.filter((row) => row.comment || (row.rating ?? 5) <= 2).slice(0, 100).map((row) => ({
         id: row.id,
+        patientId: row.patientId,
+        staffReply: row.staffReply,
+        repliedAt: row.repliedAt,
+        handledAt: row.handledAt,
         rating: row.rating,
         comment: row.comment,
         completedAt: row.completedAt,
         provider: providers.find((provider) => provider.id === row.providerId)?.fullName ?? null,
       })),
     };
+  }
+
+  /** Replies to the patient and/or marks the rating as handled (or not). */
+  async respondToReview(id: string, input: { reply?: string; handled?: boolean }, user: AuthenticatedUser, ipAddress?: string) {
+    const review = await this.prisma.review.findFirst({ where: { id, organizationId: user.organizationId, status: "COMPLETED" } });
+    if (!review) throw new NotFoundException("Rating not found.");
+    const reply = input.reply?.trim();
+    if (reply && review.staffReply) throw new BadRequestException("A reply was already sent, so it can't be changed.");
+    if (!reply && input.handled === undefined) throw new BadRequestException("Write a reply, or mark the rating as handled.");
+    const handled = input.handled ?? Boolean(reply);
+    await this.prisma.$transaction(async (tx) => {
+      const changed = await tx.review.updateMany({
+        where: { id, organizationId: user.organizationId, ...(reply ? { staffReply: null } : {}) },
+        data: {
+          ...(reply ? { staffReply: reply.slice(0, 2000), repliedAt: new Date(), repliedById: user.id } : {}),
+          handledAt: handled ? (review.handledAt ?? new Date()) : null,
+        },
+      });
+      if (changed.count !== 1) throw new BadRequestException("Someone just replied to this rating.");
+      await recordAudit(tx, user, reply ? "REVIEW_REPLIED" : handled ? "REVIEW_HANDLED" : "REVIEW_REOPENED", "Review", id, { ipAddress });
+    });
+    if (reply) {
+      const patient = await this.prisma.patient.findFirst({ where: { id: review.patientId, organizationId: user.organizationId }, select: { userId: true } });
+      if (patient?.userId) {
+        await this.notifications.notifyUser(user.organizationId, patient.userId, {
+          type: "REVIEW_REPLY", title: "The practice replied to your visit rating", link: "/dashboard/patient/reviews",
+        });
+      }
+    }
+    return this.reviewSummary(user);
   }
 
   private async ownPatient(user: AuthenticatedUser) {

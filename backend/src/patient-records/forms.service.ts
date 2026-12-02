@@ -471,7 +471,6 @@ export class FormsService {
       where: { organizationId: user.organizationId, status: "SENT" },
       select: { id: true, sentAt: true, dueAt: true, template: { select: { name: true } }, patient: { select: { id: true, firstName: true, lastName: true, userId: true } } },
       orderBy: [{ dueAt: "asc" }, { sentAt: "asc" }],
-      take: 500,
     });
     const now = new Date();
     return rows.map((row) => ({

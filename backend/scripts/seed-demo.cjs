@@ -14,11 +14,11 @@ const DEMO_PASSWORD = "Demo-Password-123";
 const WEEKDAY_HOURS = [{ start: "09:00", end: "17:00" }];
 
 const ACCOUNTS = [
-  { role: UserRole.ADMIN, email: "demo.admin@medsync.test", firstName: "Avery", lastName: "Admin", jobTitle: "Practice Administrator" },
-  { role: UserRole.DOCTOR, email: "demo.doctor@medsync.test", firstName: "Dana", lastName: "Doctor", jobTitle: "Family Physician" },
-  { role: UserRole.BILLING_SPECIALIST, email: "demo.billing@medsync.test", firstName: "Blake", lastName: "Biller", jobTitle: "Billing Specialist" },
-  { role: UserRole.RECEPTIONIST, email: "demo.reception@medsync.test", firstName: "Riley", lastName: "Reception", jobTitle: "Front Desk" },
-  { role: UserRole.PATIENT, email: "demo.patient@medsync.test", firstName: "Pat", lastName: "Patient", jobTitle: null },
+  { role: UserRole.ADMIN, code: "ADM-9001", email: "demo.admin@medsync.test", firstName: "Avery", lastName: "Admin", jobTitle: "Practice Administrator" },
+  { role: UserRole.DOCTOR, code: "DOC-9001", email: "demo.doctor@medsync.test", firstName: "Dana", lastName: "Doctor", jobTitle: "Family Physician" },
+  { role: UserRole.BILLING_SPECIALIST, code: "BILL-9001", email: "demo.billing@medsync.test", firstName: "Blake", lastName: "Biller", jobTitle: "Billing Specialist" },
+  { role: UserRole.RECEPTIONIST, code: "REC-9001", email: "demo.reception@medsync.test", firstName: "Riley", lastName: "Reception", jobTitle: "Front Desk" },
+  { role: UserRole.PATIENT, code: "PAT-9001", email: "demo.patient@medsync.test", firstName: "Pat", lastName: "Patient", jobTitle: null },
 ];
 
 async function main() {
@@ -41,7 +41,7 @@ async function main() {
 
     for (const account of ACCOUNTS) {
       await prisma.$transaction(async (tx) => {
-        const existing = await tx.user.findUnique({ where: { email: account.email } });
+        const existing = await tx.user.findUnique({ where: { loginEmail: account.email } });
         if (existing && existing.organizationId !== organization.id) {
           throw new Error(`${account.email} belongs to another organization; remove it first.`);
         }
@@ -57,6 +57,11 @@ async function main() {
           passwordChangedAt: now,
           failedLoginCount: 0,
           lockedUntil: null,
+          blockedAt: null,
+          accessOffBy: null,
+          rejectedAt: null,
+          chatEnabled: true,
+          memberCode: account.code,
         };
         const user = existing
           ? await tx.user.update({ where: { id: existing.id }, data: state })
@@ -96,7 +101,9 @@ async function main() {
 
         if (account.role === UserRole.PATIENT) {
           const linked = await tx.patient.findFirst({ where: { userId: user.id } });
-          if (!linked) {
+          // The chart takes its ID from the portal account.
+          if (linked) await tx.patient.update({ where: { id: linked.id }, data: { memberCode: account.code } });
+          else {
             await tx.patient.create({
               data: {
                 organizationId: organization.id,
@@ -120,7 +127,7 @@ async function main() {
           },
         });
       });
-      console.log(`  ${account.role.padEnd(18)} ${account.email}`);
+      console.log(`  ${account.role.padEnd(18)} ${account.code.padEnd(10)} ${account.email}`);
     }
 
     console.log(`\nDemo accounts ready in "${organization.name}". Password for all: ${DEMO_PASSWORD}`);

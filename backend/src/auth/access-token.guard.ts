@@ -1,14 +1,17 @@
 import {
   CanActivate,
   ExecutionContext,
+  ForbiddenException,
   Injectable,
   ServiceUnavailableException,
   UnauthorizedException,
 } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
+import { Reflector } from "@nestjs/core";
 import { JwtService } from "@nestjs/jwt";
-import { OrganizationStatus, UserStatus } from "@prisma/client";
+import { OrganizationStatus, UserRole, UserStatus } from "@prisma/client";
 import { Request } from "express";
+import { ALLOW_WITHOUT_TWO_FACTOR_KEY } from "./allow-without-two-factor.decorator";
 import { ACCESS_COOKIE, readCookie } from "./auth-cookies";
 import { AccessTokenPayload, AuthenticatedUser } from "./auth.types";
 import { permissionsForRole } from "./permissions";
@@ -22,6 +25,7 @@ export class AccessTokenGuard implements CanActivate {
     private readonly jwt: JwtService,
     private readonly config: ConfigService,
     private readonly prisma: PrismaService,
+    private readonly reflector: Reflector,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -50,9 +54,9 @@ export class AccessTokenGuard implements CanActivate {
 
     // The session check means a revoked session ("sign out everywhere",
     // deactivation, refresh-token theft) stops working immediately.
-    let user: Omit<AuthenticatedUser, "sessionId" | "permissions"> | null;
+    let record;
     try {
-      user = await this.prisma.user.findFirst({
+      record = await this.prisma.user.findFirst({
         where: {
           id: payload.sub,
           organizationId: payload.organizationId,
@@ -67,17 +71,40 @@ export class AccessTokenGuard implements CanActivate {
           organizationId: true,
           email: true,
           role: true,
+          memberCode: true,
+          isSuperAdmin: true,
+          totpEnabledAt: true,
+          primaryUserId: true,
+          primaryUser: { select: { totpEnabledAt: true, isSuperAdmin: true } },
+          organization: { select: { requireTwoFactor: true, accountType: true } },
         },
       });
     } catch {
       throw new ServiceUnavailableException("Session validation is temporarily unavailable.");
     }
 
-    if (!user) throw new UnauthorizedException("The session has ended. Please sign in again.");
+    if (!record) throw new UnauthorizedException("The session has ended. Please sign in again.");
+    const { organization, primaryUser, primaryUserId, ...own } = record;
+    // Two-step sign-in and Super Admin rights belong to the person, so they're read from the main profile.
+    const { totpEnabledAt, isSuperAdmin } = primaryUser ?? own;
+    const user = { id: own.id, organizationId: own.organizationId, email: own.email, role: own.role, memberCode: own.memberCode };
+
+    if (organization.requireTwoFactor && user.role !== UserRole.PATIENT && !totpEnabledAt) {
+      const allowed = this.reflector.getAllAndOverride<boolean>(ALLOW_WITHOUT_TWO_FACTOR_KEY, [
+        context.getHandler(),
+        context.getClass(),
+      ]);
+      if (!allowed) {
+        throw new ForbiddenException("Your organization requires two-step sign-in. Turn it on in Settings > Security to continue.");
+      }
+    }
     request.user = {
       ...user,
       sessionId: payload.sid,
-      permissions: permissionsForRole(user.role),
+      accountId: primaryUserId ?? user.id,
+      isSuperAdmin: Boolean(isSuperAdmin),
+      accountType: organization.accountType,
+      permissions: permissionsForRole(user.role, organization.accountType),
     };
     return true;
   }

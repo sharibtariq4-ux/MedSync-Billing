@@ -3,6 +3,7 @@ import { ConfigService } from "@nestjs/config";
 import { AuthenticatedUser } from "../auth/auth.types";
 import { recordAudit } from "../common/audit";
 import { MailService } from "../mail/mail.service";
+import { PracticeCredentials } from "../integrations/practice-credentials.service";
 import { StripeService } from "../payments-online/stripe.service";
 import { SmsService } from "../sms/sms.service";
 import { PrismaService } from "../prisma/prisma.service";
@@ -18,6 +19,8 @@ type Integration = {
   detail: string;
   /** What it takes to connect it: credentials, agreements, vendor choice. */
   requirements: string[];
+  /** For Stripe and Twilio: whose keys are used, and the webhook address to set there. */
+  keys?: { source: "PRACTICE" | "SERVER" | null; webhookUrl: string; unreadable: boolean };
 };
 
 const STARTED_AT = new Date();
@@ -33,7 +36,7 @@ export class PlatformService {
     private readonly prisma: PrismaService,
     private readonly config: ConfigService,
     private readonly mail: MailService,
-    private readonly stripe: StripeService,
+    private readonly credentials: PracticeCredentials,
     private readonly sms: SmsService,
   ) {}
 
@@ -45,6 +48,18 @@ export class PlatformService {
     const storedByType = new Map(stored.map((row) => [row.type, row]));
     const production = this.config.get<string>("NODE_ENV") === "production";
     const env = production ? "PRODUCTION" : "TEST";
+    const org = user.organizationId;
+    const unreadable = Symbol("unreadable");
+    const [stripe, twilio] = await Promise.all([
+      this.credentials.stripe(org).catch(() => unreadable),
+      this.credentials.twilio(org).catch(() => unreadable),
+    ]);
+    const stripeAccount = typeof stripe === "symbol" ? null : stripe;
+    const twilioAccount = typeof twilio === "symbol" ? null : twilio;
+    const stripeMode = stripeAccount ? StripeService.mode(stripeAccount.keys.secretKey) : null;
+    const origin = (this.config.get<string>("FRONTEND_ORIGIN") ?? "http://localhost:3000").replace(/\/$/, "");
+    const source = (account: { account: string } | null) => (!account ? null : account.account === org ? ("PRACTICE" as const) : ("SERVER" as const));
+    const UNREADABLE = "This practice's saved keys can't be read. Ask the server administrator to check DATA_ENCRYPTION_KEY, or enter the keys again.";
 
     const vendor = (key: string, name: string, purpose: string, requirements: string[]): Integration => {
       const row = storedByType.get(key);
@@ -62,14 +77,23 @@ export class PlatformService {
     return [
       {
         key: "email",
-        name: "Email delivery (Resend)",
-        purpose: "Sign-up verification codes, password resets, approval notices and contact-form forwarding.",
+        name: "Email delivery",
+        purpose: "Sign-up codes, password resets, reminders, notifications and questions from the public website.",
         state: this.mail.isConfigured() ? "CONFIGURED" : "NOT_CONFIGURED",
         environment: this.mail.isConfigured() ? env : null,
-        detail: this.mail.isConfigured()
-          ? "API key and sender address are set. Send a test email to confirm delivery."
-          : "Not configured, so new self sign-ups can't verify their email.",
-        requirements: ["RESEND_API_KEY and MAIL_FROM in the server environment", "A sending domain verified in Resend"],
+        detail: [
+          this.mail.isConfigured()
+            ? "The app's own emails are set up. Send a test email to confirm delivery."
+            : "The app's own emails aren't set up, so new self sign-ups can't verify their email.",
+          this.mail.canSendContact() && this.config.get<string>("CONTACT_INBOX")?.trim()
+            ? "Emailing website questions is set up."
+            : "Website questions are saved but not emailed.",
+        ].join(" "),
+        requirements: [
+          "For the app's own emails: RESEND_API_KEY and MAIL_FROM in the server environment, with a sending domain verified in Resend",
+          "For website questions: CONTACT_INBOX, plus SMTP_USER and SMTP_PASS (such as a Gmail app password) or Resend",
+          "SMTP_USE_FOR=all also sends the app's own emails through SMTP. Use it only with a mail provider that has signed a BAA.",
+        ],
       },
       {
         key: "ai",
@@ -78,7 +102,7 @@ export class PlatformService {
         state: this.config.get<string>("ANTHROPIC_API_KEY") ? "CONFIGURED" : "NOT_CONFIGURED",
         environment: this.config.get<string>("ANTHROPIC_API_KEY") ? env : null,
         detail: this.config.get<string>("ANTHROPIC_API_KEY")
-          ? "An API key is present. The assistant isn't enabled yet; it arrives with the AI stage. Use demo data only until a BAA is signed."
+          ? "An API key is set, so MedBot can be used. Choose who can use it in Settings > AI Assistant. Use demo data only until a BAA is signed."
           : "No API key set.",
         requirements: ["ANTHROPIC_API_KEY in the server environment", "A Business Associate Agreement before real patient data is sent"],
       },
@@ -106,14 +130,17 @@ export class PlatformService {
         key: "payments",
         name: "Online card payments (Stripe)",
         purpose: "Patients pay their balance by card in the portal (Stripe Checkout); payments are recorded and applied automatically.",
-        state: this.stripe.isConfigured() ? "CONFIGURED" : "NOT_CONFIGURED",
-        environment: this.stripe.mode() === "live" ? "PRODUCTION" : this.stripe.isConfigured() ? "TEST" : null,
-        detail: this.stripe.isConfigured()
-          ? `Keys are set (${this.stripe.mode()} mode). Payments are recorded when Stripe calls the webhook.`
-          : "Not configured, so patients pay at the desk.",
+        state: typeof stripe === "symbol" ? "ERROR" : stripeAccount ? "CONFIGURED" : "NOT_CONFIGURED",
+        environment: stripeMode === "live" ? "PRODUCTION" : stripeMode === "test" ? "TEST" : null,
+        detail: typeof stripe === "symbol"
+          ? UNREADABLE
+          : stripeAccount
+            ? `Keys are set (${stripeMode} mode). Payments, refunds and chargebacks are recorded when Stripe calls the webhook.`
+            : "Not configured, so patients pay at the desk.",
+        keys: { source: source(stripeAccount), webhookUrl: `${origin}/api/v1/webhooks/stripe/${org}`, unreadable: typeof stripe === "symbol" },
         requirements: [
-          "STRIPE_SECRET_KEY and STRIPE_WEBHOOK_SECRET in the server environment",
-          "A webhook in Stripe to https://<your site>/api/v1/webhooks/stripe for checkout.session.completed and checkout.session.async_payment_succeeded",
+          "The practice's own Stripe keys, entered below (or the server's STRIPE_ keys when there's one practice)",
+          "A webhook in Stripe to the address below for: checkout.session.completed, checkout.session.async_payment_succeeded, checkout.session.expired, payment_intent.succeeded, refund.created, refund.updated, refund.failed, and all charge.dispute events",
           "A Stripe account approved for healthcare payments",
         ],
       },
@@ -121,15 +148,18 @@ export class PlatformService {
         key: "sms",
         name: "Text messaging (Twilio)",
         purpose: "Appointment reminders by text for patients who agreed to texts; STOP and START replies are honored.",
-        state: this.sms.isConfigured() ? "CONFIGURED" : "NOT_CONFIGURED",
-        environment: this.sms.isConfigured() ? env : null,
-        detail: this.sms.isConfigured()
-          ? `Sender is set.${this.config.get<string>("TWILIO_WEBHOOK_URL") ? "" : " Set TWILIO_WEBHOOK_URL so STOP replies update patient records."} Send a test text to confirm.`
-          : "Not configured, so reminders go by email and in-app only.",
+        state: typeof twilio === "symbol" ? "ERROR" : twilioAccount ? "CONFIGURED" : "NOT_CONFIGURED",
+        environment: twilioAccount ? env : null,
+        detail: typeof twilio === "symbol"
+          ? UNREADABLE
+          : twilioAccount
+            ? `Sender is set.${twilioAccount.account === org || this.config.get<string>("TWILIO_WEBHOOK_URL") ? "" : " Set TWILIO_WEBHOOK_URL so STOP replies update patient records."} Send a test text to confirm.`
+            : "Not configured, so reminders go by email and in-app only.",
+        keys: { source: source(twilioAccount), webhookUrl: `${origin}/api/v1/webhooks/twilio/sms/${org}`, unreadable: typeof twilio === "symbol" },
         requirements: [
-          "TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN and TWILIO_MESSAGING_SERVICE_SID (or TWILIO_FROM_NUMBER)",
+          "The practice's own Twilio keys, entered below (or the server's TWILIO_ keys when there's one practice)",
           "A2P 10DLC brand and campaign registration (or a verified toll-free number)",
-          "TWILIO_WEBHOOK_URL = https://<your site>/api/v1/webhooks/twilio/sms, also set as the number's incoming-message webhook",
+          "The address below set as the number's incoming-message webhook, so STOP replies are recorded",
           "A Business Associate Agreement with Twilio, and each patient's consent to texts",
         ],
       },
@@ -152,7 +182,7 @@ export class PlatformService {
   async sendTestSms(user: AuthenticatedUser, phone: string, ipAddress?: string) {
     const number = SmsService.toE164(phone);
     if (!number) throw new BadRequestException("Enter a mobile number, for example (217) 555-0142.");
-    await this.sms.send(number, "This is a test text from MedSync. Text messaging is working.");
+    await this.sms.send(user.organizationId, number, "This is a test text from MedSync. Text messaging is working.");
     await recordAudit(this.prisma, user, "INTEGRATION_TEST_SMS_SENT", "Integration", "sms", { ipAddress });
     return { sentTo: `***-***-${number.slice(-4)}` };
   }

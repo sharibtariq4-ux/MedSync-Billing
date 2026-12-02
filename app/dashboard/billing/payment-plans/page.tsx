@@ -81,6 +81,7 @@ export default function PaymentPlansPage() {
                   {plan.overdue && <p className="text-xs font-semibold text-amber-700 dark:text-amber-300">{formatMoney(plan.behind)} behind</p>}
                 </div>
                 <div className="flex items-center gap-2">
+                  {plan.status === "ACTIVE" && plan.autopayCardId && <StatusBadge tone="info">Autopay on</StatusBadge>}
                   <StatusBadge tone={PLAN_STATUS[plan.status].tone}>{PLAN_STATUS[plan.status].label}</StatusBadge>
                   {plan.status === "ACTIVE" && (
                     <>

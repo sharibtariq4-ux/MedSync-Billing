@@ -11,8 +11,10 @@ import { fieldControlClass } from "../../components/ui/TextField";
 import { changeAppointmentStatus, startEncounter, type Appointment, type AppointmentStatus } from "../../lib/api-client";
 import { useAuth } from "../../lib/auth/AuthProvider";
 import { APPOINTMENT_STATUS, TRANSITION_ACTION, VISIT_TYPE_LABEL } from "../../lib/labels";
+import { exactMoney, formatMoney } from "../../lib/money";
 import { formatDateTimeIn, formatTime } from "../../lib/zoned-time";
 import { getVideoLink } from "../../lib/practice-client";
+import { cancelAppointmentSeries } from "../../lib/records-client";
 import { Video } from "lucide-react";
 import PackagePanel from "./PackagePanel";
 import { getAttendance, getMissedVisitFees, type Attendance } from "../../lib/scheduling-client";
@@ -55,11 +57,20 @@ export function StatusActions({
   const primary = appointment.allowedTransitions.filter((status) => !DESTRUCTIVE.includes(status));
   const destructive = appointment.allowedTransitions.filter((status) => DESTRUCTIVE.includes(status));
 
-  async function change(status: AppointmentStatus, reason?: string, waiveFee?: boolean) {
+  async function change(status: AppointmentStatus, reason?: string, waiveFee?: boolean, series?: boolean) {
     setPending(status);
     setError("");
     try {
       onChanged(await changeAppointmentStatus(appointment.id, status, reason, waiveFee));
+      if (series) {
+        try {
+          await cancelAppointmentSeries(appointment.id, reason ?? "Series cancelled");
+        } catch {
+          throw new Error("This visit was cancelled, but not all the later ones. Cancel any that remain on the calendar.");
+        } finally {
+          window.dispatchEvent(new Event("medsync:appointments-changed"));
+        }
+      }
       setCancelling(false);
       setNoShowing(false);
     } catch (changeError) {
@@ -103,7 +114,8 @@ export function StatusActions({
         loading={pending === "CANCELLED"}
         onClose={() => setCancelling(false)}
         lateFee={lateFee}
-        onConfirm={(reason, waiveFee) => void change("CANCELLED", reason, waiveFee)}
+        canCancelSeries={Boolean(appointment.seriesId) && user.permissions.includes("appointments.write")}
+        onConfirm={(reason, waiveFee, series) => void change("CANCELLED", reason, waiveFee, series)}
       />
       {noShowFee && (
         <NoShowDialog
@@ -135,7 +147,7 @@ function NoShowDialog({ open, fee, loading, onClose, onConfirm }: { open: boolea
     >
       <label className="flex items-start gap-2 text-sm text-ink">
         <input type="checkbox" className="mt-1" checked={charge} onChange={(event) => setCharge(event.target.checked)} />
-        <span>Charge the ${fee} no-show fee to the patient&apos;s account. Untick if there was a good reason (an emergency, bad weather).</span>
+        <span>Charge the {exactMoney(fee)} no-show fee to the patient&apos;s account. Untick if there was a good reason (an emergency, bad weather).</span>
       </label>
     </Dialog>
   );
@@ -146,6 +158,7 @@ function CancelDialog({
   appointment,
   loading,
   lateFee,
+  canCancelSeries,
   onClose,
   onConfirm,
 }: {
@@ -153,11 +166,13 @@ function CancelDialog({
   appointment: Appointment;
   loading: boolean;
   lateFee: string | null;
+  canCancelSeries: boolean;
   onClose: () => void;
-  onConfirm: (reason: string, waiveFee: boolean) => void;
+  onConfirm: (reason: string, waiveFee: boolean, series: boolean) => void;
 }) {
   const [reason, setReason] = useState("");
   const [charge, setCharge] = useState(true);
+  const [series, setSeries] = useState(false);
   const [error, setError] = useState("");
   return (
     <Dialog
@@ -174,10 +189,10 @@ function CancelDialog({
             loading={loading}
             onClick={() => {
               if (!reason.trim()) return setError("Add a short reason.");
-              onConfirm(reason.trim(), !lateFee || !charge);
+              onConfirm(reason.trim(), !lateFee || !charge, canCancelSeries && series);
             }}
           >
-            Cancel appointment
+            {canCancelSeries && series ? "Cancel visits" : "Cancel appointment"}
           </Button>
         </>
       }
@@ -188,7 +203,13 @@ function CancelDialog({
       {lateFee && (
         <label className="mt-3 flex items-start gap-2 text-sm text-ink">
           <input type="checkbox" className="mt-1" checked={charge} onChange={(event) => setCharge(event.target.checked)} />
-          <span>This is a late cancellation by the patient: charge the ${lateFee} fee. Untick if the practice is cancelling.</span>
+          <span>This is a late cancellation by the patient: charge the {exactMoney(lateFee)} fee. Untick if the practice is cancelling.</span>
+        </label>
+      )}
+      {canCancelSeries && (
+        <label className="mt-3 flex items-start gap-2 text-sm text-ink">
+          <input type="checkbox" className="mt-1" checked={series} onChange={(event) => setSeries(event.target.checked)} />
+          <span>Also cancel all later visits in this series. No late fees are charged for those.</span>
         </label>
       )}
       <p className="mt-3 text-xs text-ink-muted">The patient and provider are notified in MedSync. The time becomes available to book again.</p>
@@ -231,6 +252,14 @@ export function AppointmentDetailsDialog({
       </div>
       <dl className="mt-5 grid gap-4 text-sm sm:grid-cols-2">
         <Detail term="Time">{formatTime(appointment.startsAt, timeZone)} – {formatTime(appointment.endsAt, timeZone)}</Detail>
+        <Detail term="Appointment ID"><span className="break-all font-mono text-xs">{appointment.code ?? "—"}</span></Detail>
+        {appointment.consultationFee && (
+          <Detail term="Consultation fee">
+            <Link href={`/dashboard/sales/${appointment.consultationFee.saleId}`} className="font-semibold text-brand-blue hover:underline">
+              {formatMoney(appointment.consultationFee.total)} · {appointment.consultationFee.status === "PAID" ? "Paid" : appointment.consultationFee.status === "VOID" ? "Cancelled" : "Not paid"}
+            </Link>
+          </Detail>
+        )}
         <Detail term="Provider">{appointment.provider.fullName} · {appointment.provider.specialty}</Detail>
         <Detail term="Visit type">{VISIT_TYPE_LABEL[appointment.visitType]}</Detail>
         <Detail term="Location">{appointment.location ?? "—"}</Detail>

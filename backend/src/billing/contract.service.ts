@@ -105,7 +105,6 @@ export class ContractService {
         refunds: { select: { amount: true, status: true } },
       },
       orderBy: { serviceDate: "desc" },
-      take: 1000,
     });
     const rows = [];
     let total = ZERO;

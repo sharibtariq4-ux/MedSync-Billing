@@ -2,6 +2,9 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import { ClaimStatus, Prisma } from "@prisma/client";
 import { AuthenticatedUser } from "../auth/auth.types";
 import { recordAudit } from "../common/audit";
+import { currencyOf } from "../common/currency";
+import { pageAfter } from "../common/paging";
+import { requirePhone } from "../common/phone";
 import { PrismaService } from "../prisma/prisma.service";
 import { amount, money, SUBMITTED_CLAIM_STATUSES, sum } from "./billing-rules";
 import { ClaimFormView, loadClaimForm, presentClaimForm } from "./claim-form";
@@ -15,6 +18,8 @@ import { PaymentService } from "./payment.service";
 
 const S = ClaimStatus;
 const MAX_FILE_CHARS = 5_000_000;
+/** These forms and files have no currency: US payers read every amount as dollars. */
+const US_ONLY = "US claim forms (CMS-1500, UB-04) and files (837) are only for hospitals that use US dollars. This hospital uses rupees.";
 
 export type EdiSettingsInput = {
   ediSubmitterId?: string | null;
@@ -38,6 +43,9 @@ type EraLine = {
   patientResponsibility: number;
   payerClaimNumber: string | null;
   adjustments: RemitClaim["adjustments"];
+  /** Missing on remittances imported before line detail was kept. */
+  claimAdjustments?: RemitClaim["claimAdjustments"];
+  services?: RemitClaim["services"];
   claimId: string | null;
   payerId: string | null;
   /** POST a payment, record a DENIAL, or SKIP with a reason staff must handle by hand. */
@@ -95,7 +103,7 @@ export class EdiService {
         data: {
           ediSubmitterId: clean(input.ediSubmitterId),
           ediSubmitterContact: clean(input.ediSubmitterContact),
-          ediSubmitterPhone: clean(input.ediSubmitterPhone),
+          ediSubmitterPhone: input.ediSubmitterPhone?.trim() ? requirePhone(input.ediSubmitterPhone, "contact phone") : clean(input.ediSubmitterPhone),
           ediReceiverId: clean(input.ediReceiverId),
           ediReceiverName: clean(input.ediReceiverName),
           ediProductionMode: input.ediProductionMode,
@@ -109,6 +117,7 @@ export class EdiService {
   /* ---------- Claim forms ---------- */
 
   async claimForm(claimId: string, user: AuthenticatedUser) {
+    if ((await currencyOf(this.prisma, user.organizationId)) !== "USD") throw new BadRequestException(US_ONLY);
     return presentClaimForm(await loadClaimForm(this.prisma, user.organizationId, claimId));
   }
 
@@ -120,7 +129,6 @@ export class EdiService {
       where: { organizationId: user.organizationId, status: S.APPROVED },
       select: { id: true },
       orderBy: { approvedAt: "asc" },
-      take: 500,
     });
     const out = [];
     for (const { id } of claims) {
@@ -153,7 +161,8 @@ export class EdiService {
     if (!settings.configured) {
       throw new BadRequestException("Set the submitter ID, receiver ID and receiver name in Electronic claims settings first.");
     }
-    const org = await this.prisma.organization.findUniqueOrThrow({ where: { id: user.organizationId }, select: { name: true, phone: true } });
+    const org = await this.prisma.organization.findUniqueOrThrow({ where: { id: user.organizationId }, select: { name: true, phone: true, currency: true } });
+    if (org.currency !== "USD") throw new BadRequestException(US_ONLY);
 
     const forms: ClaimFormView[] = [];
     for (const id of ids) {
@@ -212,11 +221,11 @@ export class EdiService {
     return this.presentBatch(batch);
   }
 
-  async listBatches(user: AuthenticatedUser) {
+  async listBatches(user: AuthenticatedUser, after?: string) {
     const batches = await this.prisma.claimSubmissionBatch.findMany({
-      where: { organizationId: user.organizationId },
-      orderBy: { createdAt: "desc" },
-      take: 100,
+      where: { NOT: { id: after }, organizationId: user.organizationId },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      ...(await pageAfter(this.prisma.claimSubmissionBatch, user.organizationId, after)),
     });
     return batches.map((batch) => this.presentBatch(batch));
   }
@@ -317,6 +326,8 @@ export class EdiService {
       patientResponsibility: totals.patientResponsibility,
       payerClaimNumber: remitClaim.payerClaimNumber,
       adjustments: remitClaim.adjustments,
+      claimAdjustments: remitClaim.claimAdjustments,
+      services: remitClaim.services,
       claimId: null,
       payerId: null,
       action: "SKIP",
@@ -368,11 +379,11 @@ export class EdiService {
     return { ...base, action: "POST" };
   }
 
-  async listRemittances(user: AuthenticatedUser) {
+  async listRemittances(user: AuthenticatedUser, after?: string) {
     const files = await this.prisma.remittanceFile.findMany({
-      where: { organizationId: user.organizationId },
-      orderBy: { createdAt: "desc" },
-      take: 200,
+      where: { NOT: { id: after }, organizationId: user.organizationId },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      ...(await pageAfter(this.prisma.remittanceFile, user.organizationId, after)),
       select: {
         id: true, fileName: true, payerName: true, traceNumber: true, paymentMethod: true, paymentDate: true,
         totalPaid: true, claimCount: true, status: true, paymentId: true, createdAt: true, postedAt: true,
@@ -471,6 +482,8 @@ export class EdiService {
             status: line.statusCode,
             paid: line.paid,
             adjustments: line.adjustments,
+            claimAdjustments: line.claimAdjustments ?? null,
+            services: line.services ?? null,
           }, line.payerClaimNumber ?? undefined);
           if (line.payerClaimNumber) {
             await tx.claim.updateMany({ where: { id: line.claimId!, organizationId: user.organizationId, externalReference: null }, data: { externalReference: line.payerClaimNumber } });

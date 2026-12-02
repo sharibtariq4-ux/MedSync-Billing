@@ -104,7 +104,8 @@ export class TasksService {
         where,
         include: taskInclude,
         orderBy: status === "DONE" ? [{ completedAt: "desc" }] : [{ dueDate: { sort: "asc", nulls: "last" } }, { createdAt: "asc" }],
-        take: 300,
+        // Every open task; finished ones stay out of the way after the latest 1,000.
+        take: status === "OPEN" ? undefined : 1000,
       }),
       this.today(user),
       this.prisma.staffTask.groupBy({
@@ -259,7 +260,7 @@ export class TasksService {
   async openForWork(user: AuthenticatedUser) {
     if (user.role === UserRole.PATIENT) return [];
     const [tasks, today] = await Promise.all([
-      this.prisma.staffTask.findMany({ where: { organizationId: user.organizationId, assigneeId: user.id, status: "OPEN" }, include: taskInclude, take: 200 }),
+      this.prisma.staffTask.findMany({ where: { organizationId: user.organizationId, assigneeId: user.id, status: "OPEN" }, include: taskInclude }),
       this.today(user),
     ]);
     return tasks.map((task) => this.present(task, user, today));

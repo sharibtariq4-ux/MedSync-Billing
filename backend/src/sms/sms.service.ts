@@ -1,11 +1,12 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { BadGatewayException, Injectable, Logger, ServiceUnavailableException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
+import { PracticeCredentials, type TwilioKeys } from "../integrations/practice-credentials.service";
 
 /**
  * Text messages through Twilio's REST API (https://www.twilio.com/docs/messaging/api).
- * Needs TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN and either TWILIO_MESSAGING_SERVICE_SID
- * (recommended: an A2P 10DLC-registered messaging service) or TWILIO_FROM_NUMBER.
+ * Uses the practice's own Twilio keys, or the server's (see PracticeCredentials), with a
+ * messaging service (recommended: A2P 10DLC-registered) or a from number.
  *
  * Messages carry the minimum needed (practice name and visit time, never diagnoses
  * or visit reasons) and are sent only to patients who agreed to texts.
@@ -14,14 +15,17 @@ import { ConfigService } from "@nestjs/config";
 export class SmsService {
   private readonly logger = new Logger(SmsService.name);
 
-  constructor(private readonly config: ConfigService) {}
+  constructor(
+    private readonly config: ConfigService,
+    private readonly credentials: PracticeCredentials,
+  ) {}
 
-  isConfigured(): boolean {
-    return Boolean(
-      this.config.get<string>("TWILIO_ACCOUNT_SID") &&
-        this.config.get<string>("TWILIO_AUTH_TOKEN") &&
-        (this.config.get<string>("TWILIO_MESSAGING_SERVICE_SID") || this.config.get<string>("TWILIO_FROM_NUMBER")),
-    );
+  async isConfigured(organizationId: string): Promise<boolean> {
+    try {
+      return Boolean(await this.credentials.twilio(organizationId));
+    } catch {
+      return false;
+    }
   }
 
   /** US/Canada numbers to E.164 (+1XXXXXXXXXX); other numbers must already start with +. Null when unusable. */
@@ -39,23 +43,24 @@ export class SmsService {
   }
 
   /** Sends one text. Throws 503 when not configured and 502 when Twilio refuses it. Returns Twilio's message id. */
-  async send(to: string, body: string): Promise<string> {
-    if (!this.isConfigured()) throw new ServiceUnavailableException("Text messaging (Twilio) isn't configured on this server.");
+  async send(organizationId: string, to: string, body: string): Promise<string> {
+    const account = await this.credentials.twilio(organizationId);
+    if (!account) throw new ServiceUnavailableException("Text messaging (Twilio) isn't set up for this practice.");
+    const keys: TwilioKeys = account.keys;
     const number = SmsService.toE164(to);
     if (!number) throw new BadGatewayException("That phone number can't receive texts.");
-    const sid = this.config.get<string>("TWILIO_ACCOUNT_SID")!;
+    const sid = keys.accountSid;
     const base = (this.config.get<string>("TWILIO_API_BASE") ?? "https://api.twilio.com").replace(/\/$/, "");
     const form = new URLSearchParams({ To: number, Body: body.slice(0, 640) });
-    const service = this.config.get<string>("TWILIO_MESSAGING_SERVICE_SID");
-    if (service) form.set("MessagingServiceSid", service);
-    else form.set("From", this.config.get<string>("TWILIO_FROM_NUMBER")!);
+    if (keys.messagingServiceSid) form.set("MessagingServiceSid", keys.messagingServiceSid);
+    else form.set("From", keys.fromNumber ?? "");
 
     let response: Response;
     try {
       response = await fetch(`${base}/2010-04-01/Accounts/${encodeURIComponent(sid)}/Messages.json`, {
         method: "POST",
         headers: {
-          Authorization: `Basic ${Buffer.from(`${sid}:${this.config.get<string>("TWILIO_AUTH_TOKEN")}`).toString("base64")}`,
+          Authorization: `Basic ${Buffer.from(`${sid}:${keys.authToken}`).toString("base64")}`,
           "Content-Type": "application/x-www-form-urlencoded",
         },
         body: form.toString(),
@@ -78,8 +83,7 @@ export class SmsService {
    * Checks the X-Twilio-Signature on an incoming webhook: base64 HMAC-SHA1 of the full
    * public URL followed by each POST parameter name and value, sorted by name.
    */
-  verifySignature(url: string, params: Record<string, string>, signature: string | undefined): boolean {
-    const token = this.config.get<string>("TWILIO_AUTH_TOKEN");
+  verifySignature(token: string, url: string, params: Record<string, string>, signature: string | undefined): boolean {
     if (!token || !signature) return false;
     const payload = url + Object.keys(params).sort().map((key) => `${key}${params[key]}`).join("");
     const expected = createHmac("sha1", token).update(payload, "utf8").digest("base64");

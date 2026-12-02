@@ -3,12 +3,13 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import Alert from "../../../components/ui/Alert";
+import Button from "../../../components/ui/Button";
 import Card from "../../../components/ui/Card";
 import EmptyState from "../../../components/ui/EmptyState";
 import SegmentedTabs from "../../../components/ui/SegmentedTabs";
 import Spinner from "../../../components/ui/Spinner";
 import StatusBadge from "../../../components/ui/StatusBadge";
-import { getReceivables, type AgingBucket, type Receivables } from "../../../lib/api-client";
+import { assignClaim, getReceivables, issueStatement, type AgingBucket, type Receivables } from "../../../lib/api-client";
 import { useAuth } from "../../../lib/auth/AuthProvider";
 import { CLAIM_STATUS, formatDate, formatMoney } from "../../../lib/labels";
 import { formatDateTimeIn } from "../../../lib/zoned-time";
@@ -22,6 +23,23 @@ export default function ReceivablesPage() {
   const [data, setData] = useState<Receivables | null>(null);
   const [error, setError] = useState("");
   const [bucket, setBucket] = useState<BucketFilter>("all");
+  const [busy, setBusy] = useState("");
+  // What happened, by claim or patient id, shown in place of its button.
+  const [done, setDone] = useState<Record<string, string>>({});
+  const [actionError, setActionError] = useState("");
+
+  async function act(key: string, work: () => Promise<string>) {
+    setBusy(key);
+    setActionError("");
+    try {
+      const result = await work();
+      setDone((current) => ({ ...current, [key]: result }));
+    } catch (workError) {
+      setActionError(workError instanceof Error ? workError.message : "That couldn't be done.");
+    } finally {
+      setBusy("");
+    }
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -47,6 +65,7 @@ export default function ReceivablesPage() {
         description={`What payers and patients still owe, from posted payments. As of ${formatDateTimeIn(data.asOf, user.organization.timezone)}.`}
       />
 
+      {actionError && <div className="mb-6"><Alert tone="error">{actionError}</Alert></div>}
       <div className="mb-6 grid gap-6 lg:grid-cols-3">
         <Card title="Insurance A/R" className="lg:col-span-2" description="Age counts from submission (or the date of service if not recorded).">
           <p className="text-3xl font-bold tracking-tight text-ink">{formatMoney(data.insurance.total)}</p>
@@ -122,6 +141,7 @@ export default function ReceivablesPage() {
                   <th scope="col" className="px-3 py-2.5 text-right font-semibold">Age</th>
                   <th scope="col" className="px-3 py-2.5 text-right font-semibold">Balance</th>
                   <th scope="col" className="px-3 py-2.5 font-semibold">Status</th>
+                  <th scope="col" className="px-3 py-2.5 font-semibold">Follow-up</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
@@ -134,6 +154,13 @@ export default function ReceivablesPage() {
                     <td className={`px-3 py-3 text-right ${row.ageDays > 90 ? "font-semibold text-red-600" : "text-ink"}`}>{row.ageDays} d</td>
                     <td className="px-3 py-3 text-right font-semibold text-ink">{formatMoney(row.balance)}</td>
                     <td className="px-3 py-3"><StatusBadge tone={CLAIM_STATUS[row.status].tone}>{CLAIM_STATUS[row.status].label}</StatusBadge></td>
+                    <td className="px-3 py-3">
+                      {done[row.id] ? <span className="text-xs text-ink-muted">{done[row.id]}</span> : row.assignedToId === user.id ? <span className="text-xs text-ink-muted">Assigned to you</span> : (
+                        <Button size="sm" variant="secondary" loading={busy === row.id} disabled={busy !== ""} onClick={() => void act(row.id, async () => { await assignClaim(row.id, user.id); return "Assigned to you"; })}>
+                          {row.assignedToId ? "Take over" : "Assign to me"}
+                        </Button>
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -156,12 +183,19 @@ export default function ReceivablesPage() {
                     {" "}· service {formatDate(row.serviceDate)} · responsibility {formatMoney(row.patientResponsibility)} · paid {formatMoney(row.patientPaid)}
                   </span>
                 </span>
-                <span className="font-semibold text-ink">{formatMoney(row.balance)}</span>
+                <span className="flex shrink-0 items-center gap-3">
+                  <span className="font-semibold text-ink">{formatMoney(row.balance)}</span>
+                  {done[row.patient.id] ? <span className="text-xs text-ink-muted">{done[row.patient.id]}</span> : (
+                    <Button size="sm" variant="secondary" loading={busy === row.patient.id} disabled={busy !== ""} onClick={() => void act(row.patient.id, async () => `Statement ${(await issueStatement(row.patient.id)).statementNumber} issued`)}>
+                      Issue statement
+                    </Button>
+                  )}
+                </span>
               </li>
             ))}
           </ul>
         )}
-        <p className="mt-3 text-xs text-ink-muted">Patient statements for these balances arrive with the next stage.</p>
+        <p className="mt-3 text-xs text-ink-muted">A statement covers everything the patient owes, not just one claim.</p>
       </Card>
     </>
   );

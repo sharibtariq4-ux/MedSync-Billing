@@ -32,6 +32,7 @@ import {
   type Product,
   type StockMovement,
 } from "../../lib/sales-client";
+import LoadOlder from "../components/LoadOlder";
 import { PageHeader } from "../components/WorkspacePage";
 
 type Tab = "products" | "offers" | "gift-cards" | "methods";
@@ -497,6 +498,7 @@ function GiftCards({ canManage }: { canManage: boolean }) {
           </table>
         </div>
       )}
+      {cards && <LoadOlder key={`${query}-${reload}`} rows={cards} load={(after) => listGiftCards(query.trim() || undefined, after)} onLoaded={setCards} />}
       {open && <GiftCardDialog id={open} canManage={canManage} onClose={() => setOpen(null)} onChanged={() => setReload((value) => value + 1)} />}
     </Card>
   );

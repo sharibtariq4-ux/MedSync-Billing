@@ -1,6 +1,7 @@
 "use client";
 
 import { formatDateTime, formatMoney, paymentMethodLabel } from "../../lib/labels";
+import { exactMoney } from "../../lib/money";
 import type { Sale } from "../../lib/sales-client";
 
 /** A printable desk-sale receipt, for staff and for the patient's own copy. */
@@ -32,28 +33,28 @@ export default function SaleReceipt({ sale }: { sale: Sale }) {
             <tr key={`${line.description}-${index}`} className="border-b border-slate-200 align-top">
               <td className="py-1.5 pr-2">
                 {line.description}
-                {Number(line.discount) > 0 && <span className="block text-xs text-slate-500">Discount −{formatMoney(line.discount)}</span>}
-                {Number(line.tax) > 0 && <span className="block text-xs text-slate-500">Tax {line.taxRate}%: {formatMoney(line.tax)}</span>}
+                {Number(line.discount) > 0 && <span className="block text-xs text-slate-500">Discount −{exactMoney(line.discount)}</span>}
+                {Number(line.tax) > 0 && <span className="block text-xs text-slate-500">Tax {line.taxRate}%: {exactMoney(line.tax)}</span>}
                 {line.giftCardCode && <span className="block font-mono text-xs font-semibold">Code {line.giftCardCode}</span>}
               </td>
               <td className="py-1.5 text-right">{line.quantity}</td>
-              <td className="py-1.5 text-right">{formatMoney(line.unitPrice)}</td>
-              <td className="py-1.5 text-right">{formatMoney(line.total)}</td>
+              <td className="py-1.5 text-right">{exactMoney(line.unitPrice)}</td>
+              <td className="py-1.5 text-right">{exactMoney(line.total)}</td>
             </tr>
           ))}
         </tbody>
       </table>
 
       <dl className="ml-auto mt-4 grid max-w-xs grid-cols-[1fr_auto] gap-x-6 gap-y-1 text-sm">
-        <dt>Subtotal</dt><dd className="text-right">{formatMoney(sale.subtotal)}</dd>
-        {Number(sale.discountTotal) > 0 && <><dt>Discounts{sale.discountReason ? ` (${sale.discountReason})` : ""}</dt><dd className="text-right">−{formatMoney(sale.discountTotal)}</dd></>}
-        {Number(sale.taxTotal) > 0 && <><dt>Tax</dt><dd className="text-right">{formatMoney(sale.taxTotal)}</dd></>}
-        {Number(sale.tipAmount) > 0 && <><dt>Tip{sale.tipFor ? ` for ${sale.tipFor}` : ""}</dt><dd className="text-right">{formatMoney(sale.tipAmount)}</dd></>}
+        <dt>Subtotal</dt><dd className="text-right">{exactMoney(sale.subtotal)}</dd>
+        {Number(sale.discountTotal) > 0 && <><dt>Discounts{sale.discountReason ? ` (${sale.discountReason})` : ""}</dt><dd className="text-right">−{exactMoney(sale.discountTotal)}</dd></>}
+        {Number(sale.taxTotal) > 0 && <><dt>Tax</dt><dd className="text-right">{exactMoney(sale.taxTotal)}</dd></>}
+        {Number(sale.tipAmount) > 0 && <><dt>Tip{sale.tipFor ? ` for ${sale.tipFor}` : ""}</dt><dd className="text-right">{exactMoney(sale.tipAmount)}</dd></>}
         <dt className="font-bold">Total</dt><dd className="text-right font-bold">{formatMoney(sale.total)}</dd>
         {sale.tenders.map((tender, index) => (
           <div key={`${tender.method}-${index}`} className="contents text-slate-600">
             <dt>Paid · {paymentMethodLabel(tender.method)}{tender.reference ? ` (${tender.reference})` : ""}</dt>
-            <dd className="text-right">{formatMoney(tender.amount)}</dd>
+            <dd className="text-right">{exactMoney(tender.amount)}</dd>
           </div>
         ))}
         {sale.status !== "VOID" && Number(sale.owed) > 0 && <><dt className="font-bold text-red-700">Balance due</dt><dd className="text-right font-bold text-red-700">{formatMoney(sale.owed)}</dd></>}

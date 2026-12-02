@@ -227,7 +227,7 @@ export const listEdiBatches = () => apiRequest<EdiBatch[]>("/edi/batches");
 export const createEdiBatch = (claimIds: string[]) => apiRequest<EdiBatch>("/edi/batches", { method: "POST", body: JSON.stringify({ claimIds }) });
 export const downloadEdiBatch = (id: string) => apiDownload(`/edi/batches/${encodeURIComponent(id)}/file`);
 
-export const listRemittances = () => apiRequest<RemittanceSummary[]>("/edi/remittances");
+export const listRemittances = (after?: string) => apiRequest<RemittanceSummary[]>(`/edi/remittances${qs({ after })}`);
 export const getRemittance = (id: string) => apiRequest<Remittance>(`/edi/remittances/${encodeURIComponent(id)}`);
 export function importRemittance(file: File) {
   const form = new FormData();
@@ -331,8 +331,8 @@ export function importClearinghouseFile(file: File) {
   form.append("file", file);
   return apiRequest<EdiImportResult>("/edi/import", { method: "POST", body: form });
 }
-export const listInboundFiles = () => apiRequest<EdiInboundFile[]>("/edi/inbound");
-export const listEdiFiles = () => apiRequest<EdiBatchWithAck[]>("/edi/batches");
+export const listInboundFiles = (after?: string) => apiRequest<EdiInboundFile[]>(`/edi/inbound${qs({ after })}`);
+export const listEdiFiles = (after?: string) => apiRequest<EdiBatchWithAck[]>(`/edi/batches${qs({ after })}`);
 
 export type EligibilityCandidate = {
   policyId: string;
@@ -377,6 +377,8 @@ export type PaymentPlan = {
   remaining: MoneyString;
   behind: MoneyString;
   overdue: boolean;
+  /** Set when the patient turned autopay on for this plan. */
+  autopayCardId: string | null;
   nextDue: { date: string; amount: MoneyString } | null;
   schedule: Array<{ due: string; amount: MoneyString }>;
   createdAt: string;

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { Trash2 } from "lucide-react";
+import CardRefunds from "../../../../components/billing/CardRefunds";
 import Alert from "../../../../components/ui/Alert";
 import Button from "../../../../components/ui/Button";
 import Card from "../../../../components/ui/Card";
@@ -123,6 +124,7 @@ function PaymentView({ payment, onChange }: { payment: Payment; onChange: (payme
               {error && <div className="mt-3"><Alert tone="error">{error}</Alert></div>}
             </Card>
           )}
+          <CardRefunds paymentId={payment.id} onRefunded={() => void run("reload", () => getPayment(payment.id))} />
           {Number(payment.unapplied) > 0 && payment.status === "POSTED" && (
             <Alert tone="warning" title="Unapplied money">
               {formatMoney(payment.unapplied)} of this payment isn&apos;t applied to any claim. Reconcile it with the remittance.

@@ -38,7 +38,7 @@ export default function UsersPage() {
   const [roleFilter, setRoleFilter] = useState<ApiRole | "">("");
   const [statusFilter, setStatusFilter] = useState<"" | "ACTIVE" | "INACTIVE" | "PENDING_APPROVAL">("");
   const [inviting, setInviting] = useState(false);
-  const [issuedLink, setIssuedLink] = useState<{ email: string; url: string } | null>(null);
+  const [issuedLink, setIssuedLink] = useState<{ email: string; url: string; emailed: boolean } | null>(null);
   const [notice, setNotice] = useState("");
   const [rowError, setRowError] = useState<{ id: string; message: string } | null>(null);
   const [confirm, setConfirm] = useState<{ user: OrgUser; status: "ACTIVE" | "INACTIVE" } | null>(null);
@@ -268,14 +268,14 @@ export default function UsersPage() {
         <InviteDialog
           providers={providers.filter((provider) => !provider.user)}
           onClose={() => setInviting(false)}
-          onInvited={(invitation, url) => {
+          onInvited={(invitation, url, emailed) => {
             setInviting(false);
             setInvitations((current) => [invitation, ...current.filter((item) => item.email !== invitation.email)]);
-            setIssuedLink({ email: invitation.email, url });
+            setIssuedLink({ email: invitation.email, url, emailed });
           }}
         />
       )}
-      {issuedLink && <LinkDialog email={issuedLink.email} url={issuedLink.url} onClose={() => setIssuedLink(null)} />}
+      {issuedLink && <LinkDialog email={issuedLink.email} url={issuedLink.url} emailed={issuedLink.emailed} onClose={() => setIssuedLink(null)} />}
 
       {confirm && (
         <Dialog
@@ -329,7 +329,7 @@ function InviteDialog({
 }: {
   providers: Provider[];
   onClose: () => void;
-  onInvited: (invitation: Invitation, url: string) => void;
+  onInvited: (invitation: Invitation, url: string, emailed: boolean) => void;
 }) {
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<ApiRole>("RECEPTIONIST");
@@ -351,7 +351,7 @@ function InviteDialog({
         lastName: lastName.trim() || undefined,
         providerId: role === "DOCTOR" && providerId ? providerId : undefined,
       });
-      onInvited(result.invitation, `${window.location.origin}${result.acceptPath}`);
+      onInvited(result.invitation, `${window.location.origin}${result.acceptPath}`, result.delivery === "EMAIL");
     } catch (inviteError) {
       setError(inviteError instanceof Error ? inviteError.message : "The invitation could not be created.");
     } finally {
@@ -398,10 +398,10 @@ function InviteDialog({
   );
 }
 
-function LinkDialog({ email, url, onClose }: { email: string; url: string; onClose: () => void }) {
+function LinkDialog({ email, url, emailed, onClose }: { email: string; url: string; emailed: boolean; onClose: () => void }) {
   const [copied, setCopied] = useState(false);
   return (
-    <Dialog open onClose={onClose} title="Invitation created" description={`Send this link to ${email}. It works once and expires in 7 days.`}
+    <Dialog open onClose={onClose} title="Invitation created" description={`${emailed ? `We emailed this link to ${email}.` : `Send this link to ${email}.`} It works once and expires in 7 days.`}
       footer={<Button onClick={onClose}>Done</Button>}>
       <div className="flex gap-2">
         <input readOnly aria-label="Invitation link" className={`${fieldControlClass} font-mono text-xs`} value={url} onFocus={(e) => e.target.select()} />
@@ -416,8 +416,8 @@ function LinkDialog({ email, url, onClose }: { email: string; url: string; onClo
         </Button>
       </div>
       <div className="mt-4">
-        <Alert tone="info" title="Email delivery isn't connected yet">
-          Share the link through a secure channel. This is the only time it&apos;s shown; MedSync stores only a fingerprint of it.
+        <Alert tone="info" title={emailed ? "Keep a copy if you need one" : "This link wasn't emailed"}>
+          {emailed ? "If the email doesn't arrive, share the link through a secure channel." : "Share the link through a secure channel."} This is the only time it&apos;s shown; MedSync stores only a fingerprint of it.
         </Alert>
       </div>
     </Dialog>

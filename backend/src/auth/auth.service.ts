@@ -10,24 +10,24 @@ import {
 } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { JwtService } from "@nestjs/jwt";
-import { OrganizationStatus, Prisma, UserRole, UserStatus } from "@prisma/client";
+import { OrganizationStatus, Prisma, User, UserRole, UserStatus } from "@prisma/client";
 import { compare, hash } from "bcryptjs";
 import { timingSafeEqual } from "node:crypto";
 import { AcceptInvitationDto } from "./dto/accept-invitation.dto";
 import { LoginDto } from "./dto/login.dto";
 import { RegisterOrganizationDto } from "./dto/register-organization.dto";
-import { RegisterPatientDto } from "./dto/register-patient.dto";
-import { RegisterStaffDto } from "./dto/register-staff.dto";
 import { ResetPasswordDto } from "./dto/reset-password.dto";
 import { VerifyEmailDto } from "./dto/email-verification.dto";
 import { AuthenticatedUser } from "./auth.types";
 import { createOpaqueToken, hashToken } from "./tokens";
+import { ProfilesService } from "./profiles.service";
 import { TwoFactorService } from "./two-factor.service";
 import { CODE_TTL_MINUTES, RESEND_COOLDOWN_SECONDS, VerificationService } from "./verification.service";
 import { MailService } from "../mail/mail.service";
 import { NotificationService } from "../notifications/notification.service";
 import { avatarUrlFor } from "../me/avatar.storage";
 import { resolvePreferences } from "../me/preferences";
+import { planOf } from "../common/plan";
 import { PrismaService } from "../prisma/prisma.service";
 
 const MAX_FAILED_LOGINS = 5;
@@ -54,11 +54,6 @@ export type IssuedSession = {
   user: { id: string; organizationId: string; email: string; role: UserRole };
 };
 
-/** Sign-up created the account; it opens only after the emailed code is verified. */
-export type VerificationPending = { verificationRequired: true; email: string };
-
-type VerificationRecipient = { id: string; organizationId: string; email: string; firstName: string | null };
-
 const ROLE_NAMES: Record<UserRole, string> = {
   ADMIN: "Admin",
   DOCTOR: "Doctor",
@@ -77,6 +72,7 @@ export class AuthService {
     private readonly mail: MailService,
     private readonly verification: VerificationService,
     private readonly twoFactor: TwoFactorService,
+    private readonly profiles: ProfilesService,
   ) {}
 
   async registerOrganization(dto: RegisterOrganizationDto, client: ClientContext) {
@@ -144,184 +140,32 @@ export class AuthService {
     }
   }
 
-  /** What the sign-up forms need to know. Never reveals the default practice code itself. */
-  async registrationOptions() {
-    const defaultCode = this.defaultPracticeCode();
-    const defaultOrganization = defaultCode
-      ? await this.prisma.organization.findFirst({
-          where: { slug: defaultCode, status: OrganizationStatus.ACTIVE },
-          select: { id: true },
-        })
-      : null;
-    return {
-      practiceCodeRequired: !defaultOrganization,
-      emailDeliveryConfigured: this.mail.isConfigured(),
-    };
-  }
-
-  async registerPatient(dto: RegisterPatientDto, client: ClientContext): Promise<VerificationPending> {
-    const dateOfBirth = new Date(dto.dateOfBirth);
-    if (Number.isNaN(dateOfBirth.getTime()) || dateOfBirth > new Date()) {
-      throw new BadRequestException("Date of birth must be a valid date in the past.");
-    }
-    // Without email delivery the account could never be verified; refuse before creating it.
-    this.mail.assertConfigured();
-
-    const organization = await this.resolveOrganization(dto.practiceCode);
-    if (!organization.allowPatientSelfRegistration) {
-      throw new BadRequestException("This practice is not accepting online patient registration. Please contact the front desk.");
-    }
-
-    const email = dto.email.trim().toLowerCase();
-    const passwordHash = await hash(dto.password, BCRYPT_ROUNDS);
-
-    // Self-registration always creates a new patient profile. It never links to an
-    // existing chart by matching name or date of birth; staff link records through
-    // a portal invitation instead, so nobody can claim another person's records.
-    let user: VerificationRecipient;
-    try {
-      user = await this.prisma.$transaction(async (transaction) => {
-        const created = await transaction.user.create({
-          data: {
-            organizationId: organization.id,
-            email,
-            passwordHash,
-            role: UserRole.PATIENT,
-            status: UserStatus.ACTIVE,
-            firstName: dto.firstName.trim(),
-            lastName: dto.lastName.trim(),
-            phone: dto.phone?.trim() || null,
-            passwordChangedAt: new Date(),
-          },
-        });
-        const patient = await transaction.patient.create({
-          data: {
-            organizationId: organization.id,
-            userId: created.id,
-            firstName: dto.firstName.trim(),
-            lastName: dto.lastName.trim(),
-            dateOfBirth,
-            email,
-            phone: dto.phone?.trim() || null,
-          },
-          select: { id: true },
-        });
-        await transaction.auditEvent.create({
-          data: {
-            organizationId: organization.id,
-            actorUserId: created.id,
-            action: "PATIENT_SELF_REGISTERED",
-            entityType: "Patient",
-            entityId: patient.id,
-            ipAddress: client.ipAddress,
-          },
-        });
-        return created;
-      });
-    } catch (error) {
-      if (this.isUniqueConstraintError(error)) {
-        throw new ConflictException("An account with this email already exists. Log in instead.");
-      }
-      throw error;
-    }
-
-    await this.verification.sendCode(user);
-    return { verificationRequired: true, email };
-  }
-
-  /** Staff sign-up: verified email first, then an administrator approves the account and confirms its role. */
-  async registerStaff(dto: RegisterStaffDto, client: ClientContext): Promise<VerificationPending> {
-    this.mail.assertConfigured();
-    const organization = await this.resolveOrganization(dto.practiceCode);
-    const email = dto.email.trim().toLowerCase();
-    const passwordHash = await hash(dto.password, BCRYPT_ROUNDS);
-
-    let user: VerificationRecipient;
-    try {
-      user = await this.prisma.$transaction(async (transaction) => {
-        const created = await transaction.user.create({
-          data: {
-            organizationId: organization.id,
-            email,
-            passwordHash,
-            role: dto.requestedRole,
-            status: UserStatus.PENDING_APPROVAL,
-            firstName: dto.firstName.trim(),
-            lastName: dto.lastName.trim(),
-            passwordChangedAt: new Date(),
-          },
-        });
-        await transaction.auditEvent.create({
-          data: {
-            organizationId: organization.id,
-            actorUserId: created.id,
-            action: "STAFF_ACCESS_REQUESTED",
-            entityType: "User",
-            entityId: created.id,
-            details: { requestedRole: dto.requestedRole },
-            ipAddress: client.ipAddress,
-          },
-        });
-        return created;
-      });
-    } catch (error) {
-      if (this.isUniqueConstraintError(error)) {
-        throw new ConflictException("An account with this email already exists. Log in instead.");
-      }
-      throw error;
-    }
-
-    await this.verification.sendCode(user);
-    return { verificationRequired: true, email };
-  }
-
-  /** Verifies the emailed code. Active accounts are signed in; staff requests then wait for approval. */
-  async verifyEmail(dto: VerifyEmailDto, client: ClientContext): Promise<IssuedSession | { pendingApproval: true }> {
-    const user = await this.prisma.user.findUnique({
-      where: { email: dto.email.trim().toLowerCase() },
-      include: { organization: { select: { status: true } }, patientProfile: { select: { id: true } } },
-    });
-    if (!user || user.status === UserStatus.INACTIVE || user.organization.status !== OrganizationStatus.ACTIVE) {
+  /** Checks the emailed code. The accounts module then decides whether the sign-up can open. */
+  async verifyEmail(dto: VerifyEmailDto, client: ClientContext): Promise<User> {
+    const user = await this.profiles.findMain(dto.email);
+    if (!user || !(await this.hasOpenProfile(user.id))) {
       // Same response as a missing code, so this can't be used to discover accounts.
       throw new BadRequestException({ code: "CODE_MISSING", message: "There's no active code for this email. Request a new one." });
     }
     if (user.emailVerifiedAt) {
       throw new ConflictException({ code: "ALREADY_VERIFIED", message: "This email is already verified. Log in to continue." });
     }
-
     await this.verification.consumeCode(user.id, dto.code);
-    await this.prisma.user.update({ where: { id: user.id }, data: { emailVerifiedAt: new Date() } });
+    const verified = await this.prisma.user.update({ where: { id: user.id }, data: { emailVerifiedAt: new Date() } });
+    await this.prisma.user.updateMany({ where: { primaryUserId: user.id }, data: { emailVerifiedAt: verified.emailVerifiedAt } });
     await this.audit(user.organizationId, user.id, "EMAIL_VERIFIED", "User", user.id, client.ipAddress);
+    return verified;
+  }
 
-    if (user.status === UserStatus.PENDING_APPROVAL) {
-      await this.notifications.notifyRoles(user.organizationId, [UserRole.ADMIN], {
-        type: "STAFF_ACCESS_REQUESTED",
-        title: "New staff access request",
-        body: `${user.firstName} ${user.lastName} (${user.email}) asked to join as ${user.role.replaceAll("_", " ").toLowerCase()}. Review and approve it in User Management.`,
-        link: "/dashboard/admin/users",
-      });
-      return { pendingApproval: true };
-    }
-
-    if (user.role === UserRole.PATIENT && user.patientProfile) {
-      // Front-desk staff review self-registered charts (insurance, duplicates).
-      await this.notifications.notifyRoles(user.organizationId, [UserRole.ADMIN, UserRole.RECEPTIONIST], {
-        type: "PATIENT_SELF_REGISTERED",
-        title: "New patient registered online",
-        body: `${user.firstName} ${user.lastName} created a portal account. Review their details and insurance.`,
-        link: `/dashboard/patients/${user.patientProfile.id}`,
-      });
-    }
-    return this.startSession(user, client);
+  /** Whether the person can use, or is waiting to use, at least one open hospital. */
+  async hasOpenProfile(accountId: string) {
+    return (await this.profiles.list(accountId)).some((profile) => profile.status !== UserStatus.INACTIVE);
   }
 
   /** Always answers the same way so it can't be used to discover accounts. */
   async resendVerification(email: string) {
     this.mail.assertConfigured();
-    const user = await this.prisma.user.findUnique({
-      where: { email: email.trim().toLowerCase() },
-      select: { id: true, organizationId: true, email: true, firstName: true, status: true, emailVerifiedAt: true },
-    });
+    const user = await this.profiles.findMain(email);
     if (user && !user.emailVerifiedAt && user.status !== UserStatus.INACTIVE) {
       await this.verification.sendCode(user);
     }
@@ -331,14 +175,8 @@ export class AuthService {
   /** Always answers the same way so it can't be used to discover accounts. */
   async forgotPassword(email: string, client: ClientContext) {
     this.mail.assertConfigured();
-    const user = await this.prisma.user.findUnique({
-      where: { email: email.trim().toLowerCase() },
-      select: {
-        id: true, organizationId: true, email: true, firstName: true, status: true,
-        organization: { select: { status: true } },
-      },
-    });
-    if (user && user.status !== UserStatus.INACTIVE && user.organization.status === OrganizationStatus.ACTIVE) {
+    const user = await this.profiles.findMain(email);
+    if (user && (await this.hasOpenProfile(user.id))) {
       await this.verification.sendPasswordReset(user);
       await this.audit(user.organizationId, user.id, "PASSWORD_RESET_REQUESTED", "User", user.id, client.ipAddress);
     }
@@ -348,9 +186,9 @@ export class AuthService {
   async resetPassword(dto: ResetPasswordDto, client: ClientContext) {
     const record = await this.prisma.passwordResetToken.findUnique({
       where: { tokenHash: hashToken(dto.token) },
-      include: { user: { select: { role: true, status: true, emailVerifiedAt: true } } },
+      include: { user: { select: { role: true, emailVerifiedAt: true } } },
     });
-    if (!record || record.usedAt || record.user.status === UserStatus.INACTIVE) {
+    if (!record || record.usedAt || !(await this.hasOpenProfile(record.userId))) {
       throw new BadRequestException({ code: "RESET_INVALID", message: "This reset link is not valid. Request a new one." });
     }
     if (record.expiresAt <= new Date()) {
@@ -379,11 +217,8 @@ export class AuthService {
           emailVerifiedAt: record.user.emailVerifiedAt ?? now,
         },
       });
-      // A reset ends every existing session, including any an attacker may hold.
-      await transaction.session.updateMany({
-        where: { userId: record.userId, revokedAt: null },
-        data: { revokedAt: now, revokedReason: "PASSWORD_RESET" },
-      });
+      // A reset ends every existing session in every hospital, including any an attacker may hold.
+      await this.profiles.endSessions(await this.profiles.ids(record.userId, transaction), "PASSWORD_RESET", transaction);
     });
     await this.audit(record.organizationId, record.userId, "PASSWORD_RESET_COMPLETED", "User", record.userId, client.ipAddress);
     return { success: true, role: record.user.role };
@@ -479,31 +314,20 @@ export class AuthService {
   }
 
   async login(dto: LoginDto, client: ClientContext) {
-    const email = dto.email.trim().toLowerCase();
-    const user = await this.prisma.user.findUnique({
-      where: { email },
-      include: { organization: { select: { status: true } } },
-    });
+    const user = await this.profiles.findMain(dto.identifier);
     const now = new Date();
     const locked = Boolean(user?.lockedUntil && user.lockedUntil > now);
     const passwordMatches = await compare(dto.password, user?.passwordHash ?? await dummyHash);
+    // Administrators need both their ID and their email. Anyone else can use either one.
+    const email = dto.email?.trim().toLowerCase();
+    const identityMatches = Boolean(
+      user &&
+        (!email || email === user.loginEmail) &&
+        (user.role !== UserRole.ADMIN || (Boolean(email) && !dto.identifier.includes("@"))),
+    );
 
-    // Pending staff requests get specific guidance below, but only once the password is proven.
-    const allowed =
-      user && !locked && passwordMatches &&
-      (user.status === UserStatus.ACTIVE || user.status === UserStatus.PENDING_APPROVAL) &&
-      user.organization.status === OrganizationStatus.ACTIVE;
-
-    if (!allowed) {
-      if (user && !locked && !passwordMatches) {
-        const failures = user.failedLoginCount + 1;
-        await this.prisma.user.update({
-          where: { id: user.id },
-          data: failures >= MAX_FAILED_LOGINS
-            ? { failedLoginCount: 0, lockedUntil: new Date(now.getTime() + LOCKOUT_MINUTES * 60_000) }
-            : { failedLoginCount: failures },
-        });
-      }
+    if (!user || locked || !passwordMatches || !identityMatches) {
+      if (user && !locked) await this.countFailure(user);
       await this.audit(
         user?.organizationId ?? null,
         user?.id ?? null,
@@ -514,17 +338,11 @@ export class AuthService {
       );
       // One message for every failure so responses do not reveal which accounts exist.
       throw new UnauthorizedException(
-        `Email or password is incorrect. After ${MAX_FAILED_LOGINS} failed attempts, sign-in is paused for ${LOCKOUT_MINUTES} minutes.`
+        `Those sign-in details are incorrect. Administrators need their ID and email. If you just signed up, use your email until your ID is approved. After ${MAX_FAILED_LOGINS} failed attempts, sign-in is paused for ${LOCKOUT_MINUTES} minutes.`,
       );
     }
 
-    await this.prisma.user.update({
-      where: { id: user.id },
-      data: { failedLoginCount: 0, lockedUntil: null },
-    });
-
-    // The checks below run only after the password is proven, so their specific
-    // messages reveal nothing to someone who doesn't already hold the credentials.
+    // The messages below appear only after the password is proven, so they reveal nothing to anyone else.
     if (dto.portal && dto.portal !== user.role) {
       await this.audit(user.organizationId, user.id, "AUTH_LOGIN_WRONG_PORTAL", "User", user.id, client.ipAddress);
       throw new ForbiddenException({
@@ -533,8 +351,17 @@ export class AuthService {
         role: user.role,
       });
     }
+    return this.finishSignIn(user, client);
+  }
 
-    if (!user.emailVerifiedAt) {
+  /**
+   * After the person has proven who they are with a password or a one-time code: checks
+   * their access, asks for two-step sign-in when it's on, then opens a hospital.
+   */
+  async finishSignIn(user: User, client: ClientContext) {
+    // Without email delivery nobody could verify. An administrator's approval, or a private QR code, covers it.
+    if (!user.emailVerifiedAt && this.mail.isConfigured()) {
+      await this.prisma.user.update({ where: { id: user.id }, data: { failedLoginCount: 0, lockedUntil: null } });
       await this.verification.sendCode(user);
       throw new ForbiddenException({
         code: "EMAIL_NOT_VERIFIED",
@@ -542,16 +369,11 @@ export class AuthService {
         email: user.email,
       });
     }
-
-    if (user.status === UserStatus.PENDING_APPROVAL) {
-      throw new ForbiddenException({
-        code: "PENDING_APPROVAL",
-        message: "Your email is verified. An administrator still needs to approve your account before you can sign in.",
-      });
-    }
+    const profile = await this.openProfile(user.id);
 
     if (user.totpEnabledAt) {
-      // Password proven; the session starts only after the authenticator code (completeTwoFactor).
+      // The session starts only after the authenticator code (completeTwoFactor). Failed
+      // attempts aren't cleared yet, so wrong codes keep counting toward the lockout.
       await this.audit(user.organizationId, user.id, "AUTH_LOGIN_2FA_CHALLENGED", "User", user.id, client.ipAddress);
       const challenge = await this.jwt.signAsync(
         { sub: user.id, org: user.organizationId, purpose: "2fa" },
@@ -560,8 +382,38 @@ export class AuthService {
       return { twoFactorRequired: true as const, challenge };
     }
 
-    await this.audit(user.organizationId, user.id, "AUTH_LOGIN_SUCCEEDED", "User", user.id, client.ipAddress);
-    return this.startSession(user, client);
+    await this.prisma.user.update({ where: { id: user.id }, data: { failedLoginCount: 0, lockedUntil: null } });
+    await this.audit(profile.organizationId, profile.id, "AUTH_LOGIN_SUCCEEDED", "User", profile.id, client.ipAddress);
+    return this.startSession(profile, client);
+  }
+
+  /** The hospital profile a sign-in opens, or a clear reason why none can open. */
+  private async openProfile(accountId: string) {
+    const profiles = await this.profiles.list(accountId);
+    const profile = this.profiles.choose(profiles);
+    if (profile) return profile;
+    if (profiles.some((row) => row.status === UserStatus.PENDING_APPROVAL)) {
+      throw new ForbiddenException({
+        code: "PENDING_APPROVAL",
+        message: "Your sign-up was received. An administrator still needs to approve it before you can sign in.",
+      });
+    }
+    throw new ForbiddenException({ code: "ACCESS_OFF", message: "Your access is turned off. Contact your administrator." });
+  }
+
+  /** Counts a wrong password or code toward the sign-in pause. */
+  async countFailure(user: { id: string }) {
+    const { failedLoginCount } = await this.prisma.user.update({
+      where: { id: user.id },
+      data: { failedLoginCount: { increment: 1 } },
+      select: { failedLoginCount: true },
+    });
+    if (failedLoginCount >= MAX_FAILED_LOGINS) {
+      await this.prisma.user.update({
+        where: { id: user.id },
+        data: { failedLoginCount: 0, lockedUntil: new Date(Date.now() + LOCKOUT_MINUTES * 60_000) },
+      });
+    }
   }
 
   /** Separate from the access-token secret, so a challenge can never be used as a session. */
@@ -575,35 +427,44 @@ export class AuthService {
     try {
       payload = await this.jwt.verifyAsync(challenge, { secret: this.challengeSecret() });
     } catch {
-      throw new UnauthorizedException("This sign-in has expired. Enter your email and password again.");
+      throw new UnauthorizedException("This sign-in has expired. Sign in again.");
     }
     if (payload.purpose !== "2fa") throw new UnauthorizedException("Sign in again.");
-    const user = await this.prisma.user.findFirst({
-      where: { id: payload.sub, organizationId: payload.org },
-      include: { organization: { select: { status: true } } },
-    });
-    const now = new Date();
-    if (!user || user.status !== UserStatus.ACTIVE || user.organization.status !== OrganizationStatus.ACTIVE) {
-      throw new UnauthorizedException("Sign in again.");
-    }
-    if (user.lockedUntil && user.lockedUntil > now) {
+    const user = await this.prisma.user.findFirst({ where: { id: payload.sub, organizationId: payload.org, primaryUserId: null } });
+    if (!user) throw new UnauthorizedException("Sign in again.");
+    if (user.lockedUntil && user.lockedUntil > new Date()) {
       throw new UnauthorizedException(`Too many attempts. Sign-in is paused for ${LOCKOUT_MINUTES} minutes.`);
     }
     if (!(await this.twoFactor.check(user, code))) {
       // Wrong codes count toward the same lockout as wrong passwords.
-      const failures = user.failedLoginCount + 1;
-      await this.prisma.user.update({
-        where: { id: user.id },
-        data: failures >= MAX_FAILED_LOGINS
-          ? { failedLoginCount: 0, lockedUntil: new Date(now.getTime() + LOCKOUT_MINUTES * 60_000) }
-          : { failedLoginCount: failures },
-      });
+      await this.countFailure(user);
       await this.audit(user.organizationId, user.id, "AUTH_LOGIN_2FA_FAILED", "User", user.id, client.ipAddress);
       throw new UnauthorizedException("That code didn't match. Use the newest code from your authenticator app, or a recovery code.");
     }
+    const profile = await this.openProfile(user.id);
     await this.prisma.user.update({ where: { id: user.id }, data: { failedLoginCount: 0, lockedUntil: null } });
-    await this.audit(user.organizationId, user.id, "AUTH_LOGIN_SUCCEEDED", "User", user.id, client.ipAddress);
-    return this.startSession(user, client);
+    await this.audit(profile.organizationId, profile.id, "AUTH_LOGIN_SUCCEEDED", "User", profile.id, client.ipAddress);
+    return this.startSession(profile, client);
+  }
+
+  /** Moves the signed-in person to their profile in another hospital. The old session ends. */
+  async switchHospital(user: AuthenticatedUser, organizationId: string, client: ClientContext): Promise<IssuedSession> {
+    if (user.isSuperAdmin) {
+      const open = await this.prisma.organization.count({ where: { id: organizationId, status: OrganizationStatus.ACTIVE } });
+      if (!open) throw new NotFoundException("That hospital isn't open.");
+      await this.profiles.ensure(this.prisma, user.accountId, organizationId, { status: UserStatus.ACTIVE });
+    }
+    const target = (await this.profiles.list(user.accountId)).find(
+      (profile) => profile.organizationId === organizationId && profile.status === UserStatus.ACTIVE,
+    );
+    if (!target) throw new ForbiddenException("You don't have access to that hospital.");
+    const session = await this.startSession(target, client);
+    await this.prisma.session.updateMany({
+      where: { id: user.sessionId, userId: user.id, revokedAt: null },
+      data: { revokedAt: new Date(), revokedReason: "SWITCHED_HOSPITAL" },
+    });
+    await this.audit(target.organizationId, target.id, "HOSPITAL_SWITCHED", "User", target.id, client.ipAddress);
+    return session;
   }
 
   async refresh(refreshToken: string | null, client: ClientContext): Promise<IssuedSession> {
@@ -701,19 +562,28 @@ export class AuthService {
         jobTitle: true,
         avatarKey: true,
         preferences: true,
-        organization: { select: { name: true, slug: true, timezone: true, requireTwoFactor: true, idleTimeoutMinutes: true } },
+        organization: { select: { name: true, slug: true, timezone: true, requireTwoFactor: true, idleTimeoutMinutes: true, accountType: true, currency: true, pkrPerUsd: true, pkrRateAt: true, pkrRateSource: true } },
         patientProfile: { select: { id: true } },
         providerProfile: { select: { id: true, specialty: true } },
+        memberCode: true,
         totpEnabledAt: true,
+        primaryUser: { select: { totpEnabledAt: true } },
       },
     });
     if (!record) throw new NotFoundException("Account not found.");
+    const [profiles, plan] = await Promise.all([this.profiles.list(user.accountId), planOf(this.prisma, user)]);
 
-    const { avatarKey, patientProfile, providerProfile, preferences, totpEnabledAt, organization, ...profile } = record;
+    const { avatarKey, patientProfile, providerProfile, preferences, totpEnabledAt: ownTotp, primaryUser, organization, ...profile } = record;
+    const totpEnabledAt = primaryUser ? primaryUser.totpEnabledAt : ownTotp;
     const { requireTwoFactor, ...organizationInfo } = organization;
     return {
       ...profile,
-      organization: organizationInfo,
+      organization: { ...organizationInfo, pkrPerUsd: organizationInfo.pkrPerUsd?.toString() ?? null },
+      isSuperAdmin: user.isSuperAdmin,
+      plan,
+      hospitals: profiles
+        .filter((row) => row.status === UserStatus.ACTIVE)
+        .map((row) => ({ id: row.organizationId, name: row.organization.name, accountType: row.organization.accountType })),
       twoFactor: { enabled: Boolean(totpEnabledAt), required: requireTwoFactor && record.role !== UserRole.PATIENT },
       avatarUrl: avatarUrlFor(record.id, avatarKey),
       preferences: resolvePreferences(preferences),
@@ -741,7 +611,7 @@ export class AuthService {
     return invitation;
   }
 
-  private async startSession(
+  async startSession(
     user: { id: string; organizationId: string; email: string; role: UserRole },
     client: ClientContext,
   ): Promise<IssuedSession> {
@@ -769,35 +639,6 @@ export class AuthService {
       refreshExpiresAt,
       user: { id: user.id, organizationId: user.organizationId, email: user.email, role: user.role },
     };
-  }
-
-  private defaultPracticeCode(): string | null {
-    return this.config.get<string>("DEFAULT_PRACTICE_CODE")?.trim().toLowerCase() || null;
-  }
-
-  /**
-   * The organization a sign-up joins: the code the person entered, otherwise the
-   * server's DEFAULT_PRACTICE_CODE. The default is never sent to the browser.
-   */
-  private async resolveOrganization(practiceCode: string | undefined) {
-    const supplied = practiceCode?.trim().toLowerCase() || null;
-    const code = supplied ?? this.defaultPracticeCode();
-    if (!code) {
-      throw new BadRequestException("Enter the practice code your organization gave you.");
-    }
-
-    const organization = await this.prisma.organization.findFirst({
-      where: { slug: code, status: OrganizationStatus.ACTIVE },
-      select: { id: true, allowPatientSelfRegistration: true },
-    });
-    if (!organization) {
-      if (!supplied) {
-        // A misconfigured default is an operator problem; don't echo the value.
-        throw new ServiceUnavailableException("Online registration isn't set up on this server yet. Please contact the practice.");
-      }
-      throw new BadRequestException("That practice code was not recognized. Check it with your organization.");
-    }
-    return organization;
   }
 
   private signAccessToken(userId: string, organizationId: string, sessionId: string) {

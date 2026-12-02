@@ -3,8 +3,10 @@ import { MessageCategory, Prisma, ThreadStatus, UserRole } from "@prisma/client"
 import { AuthenticatedUser } from "../auth/auth.types";
 import { Permission } from "../auth/permissions";
 import { DocumentCategory, DocumentsService } from "../patient-records/documents.service";
+import { ChatService } from "../chat/chat.service";
 import { recordAudit } from "../common/audit";
 import { NotificationService } from "../notifications/notification.service";
+import { pageAfter } from "../common/paging";
 import { PrismaService } from "../prisma/prisma.service";
 import { CreateThreadDto, ListThreadsDto, ReplyDto, UpdateThreadDto } from "./dto/message.dto";
 
@@ -41,7 +43,23 @@ export class MessageService {
     private readonly prisma: PrismaService,
     private readonly notifications: NotificationService,
     private readonly documents: DocumentsService,
+    private readonly chats: ChatService,
   ) {}
+
+  /**
+   * Patients and doctors can exchange clinical messages only while their appointment chat is
+   * open, and nobody can send any while an administrator has their chat turned off.
+   */
+  private async assertCanSend(user: AuthenticatedUser, category: MessageCategory, patientId: string) {
+    await this.chats.assertChatOn(user);
+    if (category !== MessageCategory.CLINICAL) return;
+    const doctorUserId = user.role === UserRole.DOCTOR ? user.id : undefined;
+    if (!(await this.chats.hasOpenVisit(user.organizationId, patientId, doctorUserId))) {
+      throw new ForbiddenException(
+        "Clinical messages open after the appointment is confirmed and its fee is paid. They lock 24 hours after the visit.",
+      );
+    }
+  }
 
   private isPatient(user: AuthenticatedUser) {
     return user.role === UserRole.PATIENT;
@@ -67,6 +85,7 @@ export class MessageService {
   async list(query: ListThreadsDto, user: AuthenticatedUser) {
     const threads = await this.prisma.messageThread.findMany({
       where: {
+        NOT: { id: query.after },
         ...(await this.scope(user)),
         status: query.status ?? ThreadStatus.OPEN,
         ...(query.patientId && !this.isPatient(user) ? { patientId: query.patientId } : {}),
@@ -75,8 +94,8 @@ export class MessageService {
         patient: { select: { id: true, firstName: true, lastName: true } },
         messages: { orderBy: { createdAt: "desc" }, take: 1, select: { body: true, fromPatient: true, createdAt: true } },
       },
-      orderBy: { lastMessageAt: "desc" },
-      take: 200,
+      orderBy: [{ lastMessageAt: "desc" }, { id: "desc" }],
+      ...(await pageAfter(this.prisma.messageThread, user.organizationId, query.after)),
     });
     return threads.map((thread) => this.summary(thread, user));
   }
@@ -113,6 +132,7 @@ export class MessageService {
     if (thread.status === ThreadStatus.CLOSED) {
       throw new BadRequestException(this.isPatient(user) ? "This conversation is closed. Start a new message." : "Reopen the conversation to reply.");
     }
+    await this.assertCanSend(user, thread.category, thread.patientId);
     this.documents.checkFile(file);
     const text = body?.trim().slice(0, 5000) || `Sent a file: ${file!.originalname.slice(0, 120)}`;
     const fromPatient = this.isPatient(user);
@@ -165,6 +185,7 @@ export class MessageService {
       if (!patient.userId) throw new BadRequestException("This patient doesn't use the portal yet. Invite them first, or contact them by phone.");
       patientId = patient.id;
     }
+    await this.assertCanSend(user, category, patientId);
 
     const now = new Date();
     const thread = await this.prisma.$transaction(async (tx) => {
@@ -193,6 +214,7 @@ export class MessageService {
     if (thread.status === ThreadStatus.CLOSED) {
       throw new BadRequestException(this.isPatient(user) ? "This conversation is closed. Start a new message." : "Reopen the conversation to reply.");
     }
+    await this.assertCanSend(user, thread.category, thread.patientId);
     const now = new Date();
     await this.prisma.$transaction(async (tx) => {
       await tx.message.create({

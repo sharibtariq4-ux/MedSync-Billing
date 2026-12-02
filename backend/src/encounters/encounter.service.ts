@@ -10,6 +10,7 @@ import { AuthenticatedUser } from "../auth/auth.types";
 import { Permission } from "../auth/permissions";
 import { recordAudit } from "../common/audit";
 import { NotificationService } from "../notifications/notification.service";
+import { pageAfter } from "../common/paging";
 import { PrismaService } from "../prisma/prisma.service";
 import {
   displayCode,
@@ -135,6 +136,7 @@ export class EncounterService {
     const mine = !awaiting && this.isDoctor(user) && (query.mine ?? !query.patientId);
     const rows = await this.prisma.encounter.findMany({
       where: {
+        NOT: { id: query.after },
         ...this.readScope(user),
         ...(mine ? { provider: { userId: user.id } } : {}),
         ...(awaiting ? { cosignerId: user.id, cosignedAt: null, status: { in: SIGNED_STATUSES } } : {}),
@@ -144,8 +146,8 @@ export class EncounterService {
         ...(query.codingStatus?.length ? { codingStatus: { in: query.codingStatus } } : {}),
       },
       select: summarySelect,
-      orderBy: { serviceAt: "desc" },
-      take: query.limit ?? 100,
+      orderBy: [{ serviceAt: "desc" }, { id: "desc" }],
+      ...(await pageAfter(this.prisma.encounter, user.organizationId, query.after, query.limit)),
     });
     return rows.map(({ _count, codingQueries, provider, ...row }) => ({
       ...row,

@@ -42,7 +42,6 @@ export class PriorAuthService {
       },
       include: { patient: { select: { id: true, firstName: true, lastName: true } } },
       orderBy: [{ status: "asc" }, { endDate: "asc" }, { createdAt: "desc" }],
-      take: 500,
     });
     const used = await this.visitsUsed(user.organizationId, auths.map((auth) => auth.authNumber).filter((value): value is string => Boolean(value)));
     const today = new Date();

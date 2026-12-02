@@ -9,6 +9,6 @@ import { FollowUpService } from "./follow-up.service";
   imports: [AuthModule],
   controllers: [EncounterController, CodeSetController, FollowUpController],
   providers: [EncounterService, CodeSetService, FollowUpService],
-  exports: [EncounterService, CodeSetService],
+  exports: [EncounterService, CodeSetService, FollowUpService],
 })
 export class EncounterModule {}

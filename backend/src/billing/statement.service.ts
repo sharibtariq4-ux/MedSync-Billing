@@ -4,6 +4,8 @@ import { AuthenticatedUser } from "../auth/auth.types";
 import { recordAudit } from "../common/audit";
 import { displayCode } from "../encounters/code-format";
 import { NotificationService } from "../notifications/notification.service";
+import { pageAfter } from "../common/paging";
+import { moneyText } from "../common/currency";
 import { PrismaService } from "../prisma/prisma.service";
 import { OnlinePaymentService } from "../payments-online/online-payment.service";
 import { addDays, amount, money, sum, ZERO } from "./billing-rules";
@@ -149,7 +151,7 @@ export class StatementService {
       await this.notifications.notifyUser(user.organizationId, patient.userId, {
         type: "STATEMENT_ISSUED",
         title: "New statement",
-        body: `You have a new statement for ${amount(money(statement.amountDue))} USD, due ${statement.dueDate.toISOString().slice(0, 10)}.`,
+        body: `You have a new statement for ${moneyText(statement.amountDue, statement.currency)}, due ${statement.dueDate.toISOString().slice(0, 10)}.`,
         link: "/dashboard/patient/billing",
       });
     }
@@ -207,12 +209,12 @@ export class StatementService {
     };
   }
 
-  async listStatements(user: AuthenticatedUser, patientId?: string) {
+  async listStatements(user: AuthenticatedUser, patientId?: string, after?: string) {
     const statements = await this.prisma.patientStatement.findMany({
-      where: { organizationId: user.organizationId, ...(patientId ? { patientId } : {}) },
+      where: { NOT: { id: after }, organizationId: user.organizationId, ...(patientId ? { patientId } : {}) },
       include: { patient: { select: { id: true, firstName: true, lastName: true } } },
-      orderBy: { statementDate: "desc" },
-      take: 300,
+      orderBy: [{ statementDate: "desc" }, { id: "desc" }],
+      ...(await pageAfter(this.prisma.patientStatement, user.organizationId, after)),
     });
     return statements.map((statement) => this.presentStatement(statement, statement.patient));
   }
@@ -256,16 +258,16 @@ export class StatementService {
       }));
   }
 
-  async listRefunds(user: AuthenticatedUser) {
+  async listRefunds(user: AuthenticatedUser, after?: string) {
     const refunds = await this.prisma.refund.findMany({
-      where: { organizationId: user.organizationId },
+      where: { NOT: { id: after }, organizationId: user.organizationId },
       include: {
         patient: { select: { id: true, firstName: true, lastName: true } },
         claim: { select: { id: true, claimNumber: true } },
         createdBy: { select: { firstName: true, lastName: true } },
       },
-      orderBy: { issuedAt: "desc" },
-      take: 300,
+      orderBy: [{ issuedAt: "desc" }, { id: "desc" }],
+      ...(await pageAfter(this.prisma.refund, user.organizationId, after)),
     });
     return refunds.map((refund) => ({
       id: refund.id,
@@ -278,7 +280,9 @@ export class StatementService {
       voidReason: refund.voidReason,
       patient: refund.patient,
       claim: refund.claim,
-      recordedBy: [refund.createdBy.firstName, refund.createdBy.lastName].filter(Boolean).join(" "),
+      recordedBy: refund.createdBy ? [refund.createdBy.firstName, refund.createdBy.lastName].filter(Boolean).join(" ") : "Stripe",
+      /** Reported by Stripe, so it can't be voided by hand. */
+      fromStripe: Boolean(refund.paymentId),
     }));
   }
 
@@ -318,6 +322,7 @@ export class StatementService {
     const refund = await this.prisma.refund.findFirst({ where: { id, organizationId: user.organizationId } });
     if (!refund) throw new NotFoundException("Refund not found.");
     if (refund.status === RefundStatus.VOID) throw new BadRequestException("This refund is already void.");
+    if (refund.paymentId) throw new BadRequestException("Stripe returned this money to the card, so the refund can't be voided here.");
     await this.prisma.refund.update({ where: { id }, data: { status: RefundStatus.VOID, voidReason: reason.trim() } });
     await recordAudit(this.prisma, user, "REFUND_VOIDED", "Refund", id, { ipAddress });
     return { id, status: RefundStatus.VOID };
@@ -340,7 +345,7 @@ export class StatementService {
       this.prisma.patientStatement.findMany({ where: { organizationId: user.organizationId, patientId: patient.id, status: StatementStatus.ISSUED }, orderBy: { statementDate: "desc" } }),
       this.prisma.payment.findMany({
         where: { organizationId: user.organizationId, patientId: patient.id, source: "PATIENT", status: { in: ["POSTED", "RECONCILED"] } },
-        select: { id: true, reference: true, paymentDate: true, method: true, amount: true },
+        select: { id: true, reference: true, paymentDate: true, method: true, amount: true, refundedUnapplied: true },
         orderBy: { paymentDate: "desc" },
       }),
       this.prisma.refund.findMany({
@@ -374,7 +379,7 @@ export class StatementService {
       practice: await this.practice(user.organizationId),
       visits,
       statements: statements.map((statement) => this.presentStatement(statement, patient)),
-      payments: payments.map((payment) => ({ ...payment, amount: amount(money(payment.amount)) })),
+      payments: payments.map((payment) => ({ ...payment, amount: amount(money(payment.amount)), refundedUnapplied: amount(money(payment.refundedUnapplied)) })),
       refunds: refunds.map((refund) => ({ ...refund, amount: amount(money(refund.amount)) })),
     };
   }
@@ -402,7 +407,6 @@ export class StatementService {
         followUps: { where: { status: { not: "CANCELLED" } }, select: { dueDate: true, reason: true, status: true } },
       },
       orderBy: { serviceAt: "desc" },
-      take: 100,
     });
     return encounters.map((encounter) => ({
       ...encounter,
@@ -430,10 +434,14 @@ export class StatementService {
   }
 
   private presentStatement(
-    statement: { id: string; statementNumber: string; statementDate: Date; dueDate: Date; amountDue: Prisma.Decimal; items: Prisma.JsonValue; status: StatementStatus; voidReason: string | null; viewedAt: Date | null; createdAt: Date },
+    statement: { currency: string; pkrPerUsd: Prisma.Decimal | null; pkrRateAt: Date | null; id: string; statementNumber: string; statementDate: Date; dueDate: Date; amountDue: Prisma.Decimal; items: Prisma.JsonValue; status: StatementStatus; voidReason: string | null; viewedAt: Date | null; createdAt: Date },
     patient: { id: string; firstName: string; lastName: string },
   ) {
     return {
+      // From the day it was issued, so a reprint never changes.
+      currency: statement.currency,
+      pkrPerUsd: statement.pkrPerUsd?.toString() ?? null,
+      pkrRateAt: statement.pkrRateAt,
       id: statement.id,
       statementNumber: statement.statementNumber,
       statementDate: statement.statementDate,

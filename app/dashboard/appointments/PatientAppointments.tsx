@@ -1,7 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { CalendarPlus, MapPin } from "lucide-react";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useMemo, useState } from "react";
+import { CalendarPlus, CreditCard, Lock, MapPin, MessageCircle } from "lucide-react";
 import Alert from "../../components/ui/Alert";
 import Button from "../../components/ui/Button";
 import Card from "../../components/ui/Card";
@@ -9,15 +11,30 @@ import EmptyState from "../../components/ui/EmptyState";
 import Spinner from "../../components/ui/Spinner";
 import StatusBadge from "../../components/ui/StatusBadge";
 import { listAppointments, listBookableProviders, type Appointment, type BookableProvider } from "../../lib/api-client";
+import { getChatContacts, type ChatContacts } from "../../lib/accounts-client";
 import { useAuth } from "../../lib/auth/AuthProvider";
 import { APPOINTMENT_STATUS, VISIT_TYPE_LABEL } from "../../lib/labels";
+import { formatMoney } from "../../lib/money";
 import { formatDateTimeIn, formatTime } from "../../lib/zoned-time";
 import { PageHeader } from "../components/WorkspacePage";
 import { StatusActions } from "./AppointmentDetails";
 import BookingDialog from "./BookingDialog";
 
 export default function PatientAppointments() {
+  return (
+    <Suspense fallback={<p role="status" className="flex items-center gap-2 text-sm text-ink-muted"><Spinner size="sm" /> Loading your appointments…</p>}>
+      <MyAppointments />
+    </Suspense>
+  );
+}
+
+/** With ?book=, the booking window opens for that doctor. */
+function MyAppointments() {
   const { user } = useAuth();
+  const requestedDoctor = useSearchParams().get("book");
+  const [bookFor, setBookFor] = useState(requestedDoctor);
+  const [moving, setMoving] = useState<Appointment | null>(null);
+  const [chats, setChats] = useState<ChatContacts["appointments"]>([]);
   const timeZone = user.organization.timezone;
   const [appointments, setAppointments] = useState<Appointment[] | null>(null);
   // Captured when data loads so "upcoming" is stable across re-renders.
@@ -30,9 +47,15 @@ export default function PatientAppointments() {
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([listAppointments({ status: undefined }), listBookableProviders()])
-      .then(([list, bookable]) => {
+    Promise.all([
+      listAppointments({ status: undefined }),
+      listBookableProviders(),
+      // Appointments still load if the chat details can't.
+      getChatContacts().catch(() => ({ people: [], appointments: [] })),
+    ])
+      .then(([list, bookable, contacts]) => {
         if (cancelled) return;
+        setChats(contacts.appointments);
         setAppointments(list);
         setLoadedAt(Date.now());
         setProviders(bookable);
@@ -56,9 +79,12 @@ export default function PatientAppointments() {
     };
   }, [appointments, loadedAt]);
 
-  function replace(updated: Appointment) {
-    setAppointments((current) => current?.map((item) => (item.id === updated.id ? updated : item)) ?? null);
+  // Reads everything again, because a change can also affect the fee and chat.
+  function refresh() {
+    setReloadKey((key) => key + 1);
   }
+
+  const doctorToBook = bookFor && providers.some((provider) => provider.id === bookFor) ? bookFor : null;
 
   return (
     <>
@@ -85,7 +111,7 @@ export default function PatientAppointments() {
 
       {appointments && (
         <div className="space-y-6">
-          <Card title="Upcoming" description="You can cancel online up to 24 hours before a visit. After that, please call the practice.">
+          <Card title="Upcoming" description="You can change or cancel a visit online up to 24 hours before it. After that, please call the hospital.">
             {upcoming.length === 0 ? (
               <EmptyState
                 title="No upcoming visits"
@@ -98,7 +124,8 @@ export default function PatientAppointments() {
                   <li key={appointment.id} className="rounded-2xl border border-line p-4">
                     <AppointmentSummary appointment={appointment} timeZone={timeZone} ownPatientId={user.patientId} />
                     <div className="mt-3">
-                      <StatusActions appointment={appointment} onChanged={replace} />
+                      <VisitLinks appointment={appointment} chat={chats.find((row) => row.id === appointment.id)} />
+                      <StatusActions appointment={appointment} onChanged={refresh} onReschedule={() => setMoving(appointment)} />
                       {!appointment.allowedTransitions.includes("CANCELLED") && (
                         <p className="text-xs text-ink-muted">Need to change this visit? Call {user.organization.name}.</p>
                       )}
@@ -117,6 +144,9 @@ export default function PatientAppointments() {
                 {past.map((appointment) => (
                   <li key={appointment.id} className="py-3">
                     <AppointmentSummary appointment={appointment} timeZone={timeZone} ownPatientId={user.patientId} />
+                    <div className="mt-2">
+                      <VisitLinks appointment={appointment} chat={chats.find((row) => row.id === appointment.id)} />
+                    </div>
                   </li>
                 ))}
               </ul>
@@ -125,21 +155,63 @@ export default function PatientAppointments() {
         </div>
       )}
 
-      {booking && (
+      {moving && (
         <BookingDialog
           open
           mode="patient"
           timeZone={timeZone}
-          providers={providers}
-          onClose={() => setBooking(false)}
+          // Their doctor stays in the list even if they can't take new patients right now.
+          providers={providers.some((row) => row.id === moving.provider.id) ? providers : [...providers, { ...moving.provider, defaultVisitMinutes: 30, location: null }]}
+          fixedProviderId={moving.provider.id}
+          reschedule={moving}
+          onClose={() => setMoving(null)}
+          onSaved={(saved) => {
+            setMoving(null);
+            setNotice(`Your visit is now ${formatDateTimeIn(saved.startsAt, timeZone)}. The hospital needs to confirm the new time.`);
+            refresh();
+          }}
+        />
+      )}
+
+      {user.patientId && (booking || doctorToBook) && (
+        <BookingDialog
+          key={doctorToBook ?? "any"}
+          open
+          mode="patient"
+          timeZone={timeZone}
+          providers={doctorToBook ? [...providers].sort((a, b) => Number(b.id === doctorToBook) - Number(a.id === doctorToBook)) : providers}
+          onClose={() => { setBooking(false); setBookFor(null); }}
           onSaved={(saved) => {
             setBooking(false);
+            setBookFor(null);
             setNotice(`You're booked with ${saved.provider.fullName} on ${formatDateTimeIn(saved.startsAt, timeZone)}. The practice may contact you to confirm.`);
             setReloadKey((key) => key + 1);
           }}
         />
       )}
     </>
+  );
+}
+
+/** The consultation fee, and the chat or why it's locked. */
+function VisitLinks({ appointment, chat }: { appointment: Appointment; chat?: ChatContacts["appointments"][number] }) {
+  const fee = appointment.consultationFee;
+  const unpaid = fee?.status === "OPEN";
+  if (!unpaid && !chat) return null;
+  return (
+    <div className="mb-3 flex flex-wrap items-center gap-2">
+      {unpaid && (
+        <Link href="/dashboard/patient/wallet" className="medsync-primary-action inline-flex h-9 items-center gap-2 rounded-xl px-3 text-sm font-semibold text-white">
+          <CreditCard className="size-4" aria-hidden="true" /> Consultation fee: {formatMoney(fee!.owed)}
+        </Link>
+      )}
+      {chat && !chat.lockedReason && (
+        <Link href={`/dashboard/chat?appointment=${appointment.id}`} className="inline-flex h-9 items-center gap-2 rounded-xl border border-line px-3 text-sm font-semibold text-ink hover:bg-surface-muted">
+          <MessageCircle className="size-4" aria-hidden="true" /> Chat with doctor
+        </Link>
+      )}
+      {chat?.lockedReason && <span className="inline-flex items-center gap-1.5 text-xs text-ink-muted"><Lock className="size-3.5" aria-hidden="true" /> {chat.lockedReason}</span>}
+    </div>
   );
 }
 
@@ -155,6 +227,7 @@ function AppointmentSummary({ appointment, timeZone, ownPatientId }: { appointme
         <p className="mt-0.5 text-sm text-ink-muted">
           {appointment.provider.fullName} · {appointment.provider.specialty} · {VISIT_TYPE_LABEL[appointment.visitType]}
         </p>
+        <p className="mt-1 break-all font-mono text-xs text-ink-muted">{appointment.code}</p>
         {appointment.location && (
           <p className="mt-1 flex items-center gap-1 text-xs text-ink-muted"><MapPin className="size-3.5" aria-hidden="true" /> {appointment.location}</p>
         )}

@@ -31,7 +31,9 @@ import {
 } from "../../../lib/api-client";
 import { useAuth } from "../../../lib/auth/AuthProvider";
 import { formatDate, formatMoney } from "../../../lib/labels";
+import { moneyUnit } from "../../../lib/money";
 import { todayIn } from "../../../lib/zoned-time";
+import LoadOlder from "../../components/LoadOlder";
 import { PageHeader } from "../../components/WorkspacePage";
 
 type Tab = "balances" | "statements" | "credits";
@@ -205,7 +207,7 @@ function StatementRunDialog({ onClose, onDone }: { onClose: () => void; onDone: 
         <div className="space-y-4 text-sm">
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <label htmlFor="run-min" className="mb-1.5 block font-semibold text-ink">Minimum balance ($)</label>
+              <label htmlFor="run-min" className="mb-1.5 block font-semibold text-ink">Minimum balance ({moneyUnit()})</label>
               <input id="run-min" type="number" min={0} step="0.01" className={fieldControlClass} value={minBalance} onChange={(event) => setMinBalance(event.target.value)} />
             </div>
             <div>
@@ -281,6 +283,7 @@ function StatementsTab() {
           ))}
         </ul>
       )}
+      {rows && <LoadOlder rows={rows} load={(after) => listStatements(undefined, after)} onLoaded={setRows} />}
     </Card>
   );
 }
@@ -359,12 +362,13 @@ function CreditsTab() {
                 </div>
                 <div className="flex items-center gap-2">
                   {refund.status === "VOID" ? <StatusBadge tone="neutral">Void</StatusBadge> : <StatusBadge tone="success">Issued</StatusBadge>}
-                  {refund.status === "ISSUED" && can("refunds.issue") && <Button size="sm" variant="ghost" onClick={() => setVoiding(refund)}>Void</Button>}
+                  {refund.status === "ISSUED" && !refund.fromStripe && can("refunds.issue") && <Button size="sm" variant="ghost" onClick={() => setVoiding(refund)}>Void</Button>}
                 </div>
               </li>
             ))}
           </ul>
         )}
+        {refunds && <LoadOlder rows={refunds} load={listRefunds} onLoaded={setRefunds} />}
       </Card>
 
       {refunding && <RefundDialog credit={refunding} today={todayIn(user.organization.timezone)} onClose={() => setRefunding(null)} onSaved={done} />}

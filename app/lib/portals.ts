@@ -117,7 +117,7 @@ export const PORTALS: Portal[] = [
     panel: [
       { title: "Book online", text: "See open times and book or cancel visits yourself." },
       { title: "Your information stays yours", text: "Only you and your authorized care team can see your records." },
-      { title: "Already a patient?", text: "Ask the front desk for a portal invitation so your existing records are linked." },
+      { title: "Already a patient?", text: "Ask the front desk for your Patient ID and private QR code to link your existing record." },
     ],
     signUp: "self",
   },

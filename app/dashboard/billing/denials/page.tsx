@@ -15,7 +15,9 @@ import { fieldControlClass } from "../../../components/ui/TextField";
 import { listDenialAssignees, listDenials, updateDenial, type AppealStatus, type Denial, type DenialCategory, type DenialList } from "../../../lib/api-client";
 import { useAuth } from "../../../lib/auth/AuthProvider";
 import { APPEAL_STATUS, DENIAL_CATEGORY, formatDate, formatMoney, personName } from "../../../lib/labels";
+import { moneyUnit } from "../../../lib/money";
 import { todayIn } from "../../../lib/zoned-time";
+import LoadOlder from "../../components/LoadOlder";
 import { PageHeader } from "../../components/WorkspacePage";
 
 type State = "open" | "resolved" | "all";
@@ -121,6 +123,14 @@ export default function DenialsPage() {
             })}
           </ul>
         )}
+        {data && state !== "open" && (
+          <LoadOlder
+            key={state}
+            rows={data.denials}
+            load={async (after) => (await listDenials(state, after)).denials}
+            onLoaded={(denials) => setData({ ...data, denials })}
+          />
+        )}
       </Card>
 
       {editing && (
@@ -221,7 +231,7 @@ function UpdateDenialDialog({ denial, onClose, onSaved }: { denial: Denial; onCl
         </label>
         {recovering && (
           <label className="block text-sm font-semibold text-ink">
-            Recovered on appeal ($)
+            Recovered on appeal ({moneyUnit()})
             <input inputMode="decimal" className={`${fieldControlClass} mt-1.5`} value={recovered} placeholder={denial.deniedAmount ?? "0.00"} onChange={(event) => setRecovered(event.target.value)} />
           </label>
         )}

@@ -11,6 +11,7 @@ import {
 } from "react";
 import { useRouter } from "next/navigation";
 import { getCurrentUser, logout, type CurrentUser } from "../api-client";
+import { setMoneySettings } from "../money";
 import { portalForRole, portalLoginPath } from "../portals";
 
 type AuthState =
@@ -48,6 +49,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         router.replace(`/login?next=${encodeURIComponent(next)}`);
         return null;
       }
+      // Set before any page is shown, so no amount ever appears in the wrong currency.
+      setMoneySettings(user.organization);
       return { status: "authenticated", user, error: null };
     } catch (error) {
       return {

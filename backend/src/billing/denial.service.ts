@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from "@nestjs/comm
 import { Prisma, UserRole, UserStatus } from "@prisma/client";
 import { AuthenticatedUser } from "../auth/auth.types";
 import { recordAudit } from "../common/audit";
+import { pageAfter } from "../common/paging";
 import { PrismaService } from "../prisma/prisma.service";
 import { amount, money, RECOVERY_APPEAL_STATUSES, RESOLVED_APPEAL_STATUSES, type AppealStatus } from "./billing-rules";
 import { CategoryResolver, DenialInsightsService } from "./denial-insights.service";
@@ -28,14 +29,19 @@ export class DenialService {
 
   async list(query: ListDenialsDto, user: AuthenticatedUser) {
     const state = query.state ?? "open";
+    const orderBy: Prisma.DenialOrderByWithRelationInput[] = state === "open"
+      ? [{ appealDueAt: { sort: "asc", nulls: "last" } }, { createdAt: "asc" }]
+      : [{ createdAt: "desc" }, { id: "desc" }];
     const denials = await this.prisma.denial.findMany({
       where: {
+        NOT: { id: query.after },
         organizationId: user.organizationId,
         ...(state === "open" ? { resolvedAt: null } : state === "resolved" ? { resolvedAt: { not: null } } : {}),
       },
       include: denialInclude,
-      orderBy: [{ appealDueAt: { sort: "asc", nulls: "last" } }, { createdAt: "asc" }],
-      take: 300,
+      // Every open denial, soonest appeal first. Finished ones are a history, newest first.
+      orderBy,
+      ...(state === "open" ? {} : await pageAfter(this.prisma.denial, user.organizationId, query.after)),
     });
 
     // Reasons across open denials, for spotting patterns.

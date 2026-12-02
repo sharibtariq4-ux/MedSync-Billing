@@ -38,7 +38,7 @@ class ProductDto {
   @IsOptional() @IsString() @MaxLength(60) sku?: string | null;
   @IsOptional() @IsString() @MaxLength(500) description?: string | null;
   @IsOptional() @IsIn(["PRODUCT", "SERVICE"]) kind?: "PRODUCT" | "SERVICE";
-  @IsOptional() @IsNumber(MONEY) @Min(0) @Max(100_000) price?: number;
+  @IsOptional() @IsNumber(MONEY) @Min(0) @Max(99_999_999) price?: number;
   @IsOptional() @IsNumber({ maxDecimalPlaces: 3 }) @Min(0) @Max(30) taxRate?: number;
   @IsOptional() @IsInt() @Min(0) @Max(100_000) reorderLevel?: number | null;
   @IsOptional() @IsBoolean() active?: boolean;
@@ -55,7 +55,7 @@ class OfferDto {
   @IsOptional() @IsIn(["PACKAGE", "MEMBERSHIP"]) kind?: "PACKAGE" | "MEMBERSHIP";
   @IsOptional() @IsString() @MinLength(2) @MaxLength(120) name?: string;
   @IsOptional() @IsString() @MaxLength(500) description?: string | null;
-  @IsOptional() @IsNumber(MONEY) @Min(0) @Max(100_000) price?: number;
+  @IsOptional() @IsNumber(MONEY) @Min(0) @Max(99_999_999) price?: number;
   @IsOptional() @IsNumber({ maxDecimalPlaces: 3 }) @Min(0) @Max(30) taxRate?: number;
   @IsOptional() @IsInt() @Min(1) @Max(500) visits?: number | null;
   @IsOptional() @IsIn([...VISIT_TYPES, null]) visitType?: string | null;
@@ -74,7 +74,7 @@ class SaleLineDto {
   @IsOptional() @IsString() @MaxLength(40) refId?: string;
   @IsOptional() @IsString() @MaxLength(200) description?: string;
   @IsInt() @Min(1) @Max(1000) quantity!: number;
-  @IsOptional() @IsNumber(MONEY) @Min(0) @Max(100_000) unitPrice?: number;
+  @IsOptional() @IsNumber(MONEY) @Min(0) @Max(99_999_999) unitPrice?: number;
   @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) @Max(100) discountPercent?: number;
   @IsOptional() @IsNumber({ maxDecimalPlaces: 3 }) @Min(0) @Max(30) taxRate?: number;
   @IsOptional() @IsString() @MaxLength(120) recipientName?: string;
@@ -84,7 +84,7 @@ class SaleLineDto {
 
 class TenderDto {
   @IsString() @MaxLength(40) method!: string;
-  @IsNumber(MONEY) @Min(0) @Max(100_000) amount!: number;
+  @IsNumber(MONEY) @Min(0) @Max(99_999_999) amount!: number;
   @IsOptional() @IsString() @MaxLength(60) reference?: string;
   @IsOptional() @IsString() @MaxLength(20) giftCardCode?: string;
   @IsOptional() @IsString() @MaxLength(40) creditMemoId?: string;
@@ -95,7 +95,7 @@ class SaleDto {
   @IsOptional() @IsString() @MaxLength(120) customerName?: string;
   @IsArray() @ArrayMinSize(1) @ArrayMaxSize(50) @ValidateNested({ each: true }) @Type(() => SaleLineDto) lines!: SaleLineDto[];
   @IsOptional() @IsString() @MaxLength(200) discountReason?: string;
-  @IsOptional() @IsNumber(MONEY) @Min(0) @Max(10_000) tipAmount?: number;
+  @IsOptional() @IsNumber(MONEY) @Min(0) @Max(3_000_000) tipAmount?: number;
   @IsOptional() @IsString() @MaxLength(40) tipUserId?: string;
   @IsArray() @ArrayMaxSize(10) @ValidateNested({ each: true }) @Type(() => TenderDto) tenders!: TenderDto[];
   @IsOptional() @IsString() @MaxLength(500) notes?: string;
@@ -110,6 +110,7 @@ class ReasonDto {
 }
 
 class SalesQueryDto {
+  @IsOptional() @IsString() @MaxLength(40) after?: string;
   @IsOptional() @Matches(DATE, DATE_MESSAGE) from?: string;
   @IsOptional() @Matches(DATE, DATE_MESSAGE) to?: string;
   @IsOptional() @IsIn(["OPEN", "PAID", "VOID"]) status?: string;
@@ -123,7 +124,7 @@ class PeriodDto {
 
 class CreditDto {
   @IsString() @MaxLength(40) patientId!: string;
-  @IsNumber(MONEY) @Min(0.01) @Max(5000) amount!: number;
+  @IsNumber(MONEY) @Min(0.01) @Max(1_500_000) amount!: number;
   @IsString() @MinLength(3) @MaxLength(300) reason!: string;
 }
 
@@ -132,6 +133,7 @@ class RedeemDto {
 }
 
 class SearchDto {
+  @IsOptional() @IsString() @MaxLength(40) after?: string;
   @IsOptional() @IsString() @MaxLength(60) q?: string;
 }
 
@@ -222,7 +224,7 @@ export class SalesController {
 
   @Get("gift-cards")
   giftCards(@Query() query: SearchDto, @CurrentUser() user: AuthenticatedUser) {
-    return this.sales.listGiftCards(user, query.q?.trim() || undefined);
+    return this.sales.listGiftCards(user, query.q?.trim() || undefined, query.after);
   }
 
   @Get("gift-cards/balance/:code")

@@ -21,6 +21,7 @@ import {
 } from "../../lib/api-client";
 import { useAuth } from "../../lib/auth/AuthProvider";
 import { ELIGIBILITY, formatDate, formatMoney } from "../../lib/labels";
+import { moneyUnit } from "../../lib/money";
 import { formatDateTimeIn } from "../../lib/zoned-time";
 import { PageHeader } from "../components/WorkspacePage";
 
@@ -217,7 +218,7 @@ function RecordDialog({ row, onClose, onSaved }: { row: EligibilityRow; onClose:
         {status === "VERIFIED_ACTIVE" && (
           <>
             <label className="block text-sm font-semibold text-ink">
-              Copay <span className="font-normal text-ink-muted">(USD)</span>
+              Copay <span className="font-normal text-ink-muted">({moneyUnit()})</span>
               <input type="number" min={0} step={0.01} className={`${fieldControlClass} mt-1.5`} value={copay} onChange={(event) => setCopay(event.target.value)} />
             </label>
             <label className="block text-sm font-semibold text-ink">

@@ -1,9 +1,9 @@
 "use client";
 
-import { useCallback, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { ShieldX } from "lucide-react";
+import { usePathname, useRouter } from "next/navigation";
+import { ShieldAlert, ShieldX } from "lucide-react";
 import { useAuth } from "../../lib/auth/AuthProvider";
 import ThemeSync from "../../components/ThemeSync";
 import { usePreferences } from "../../lib/hooks/usePreferences";
@@ -12,17 +12,26 @@ import { workspaceHome } from "../../lib/roles";
 import Sidebar from "./Sidebar";
 import Topbar from "./Topbar";
 import IdleSignOut from "./IdleSignOut";
+import PlanNotice from "./PlanNotice";
 
 /** The persistent frame for every /dashboard route: sidebar, header and access check. */
 export default function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
+  const router = useRouter();
   const { user } = useAuth();
+  // The Super Admin's own workspace has only the Admin Panel, so the usual overview would be empty.
+  const toPanel = user.organization.accountType === "PLATFORM" && pathname === "/dashboard/admin";
+  useEffect(() => {
+    if (toPanel) router.replace("/dashboard/admin/panel");
+  }, [router, toPanel]);
   const sections = useMemo(() => navigationFor(user), [user]);
   const { preferences, update } = usePreferences();
   const { theme, density, skin, motion, accent, companion, sidebarCollapsed: collapsed } = preferences.appearance;
   const [mobileOpen, setMobileOpen] = useState(false);
   const closeMobile = useCallback(() => setMobileOpen(false), []);
   const allowed = canAccessRoute(pathname, user);
+  // The API refuses everything else until it's on, so show what to do instead of failed pages.
+  const needsTwoFactor = Boolean(user.twoFactor?.required && !user.twoFactor.enabled) && !pathname.startsWith("/dashboard/settings/security");
 
   return (
     <div className="medsync-shell min-h-screen bg-canvas text-ink">
@@ -49,21 +58,41 @@ export default function AppShell({ children }: { children: ReactNode }) {
       <div className={`flex min-h-screen flex-col transition-[padding] duration-200 print:pl-0 ${collapsed ? "lg:pl-[76px]" : "lg:pl-64"}`}>
         <Topbar sections={sections} onOpenMobile={() => setMobileOpen(true)} mobileOpen={mobileOpen} />
         <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-6 focus:outline-none sm:px-6 sm:py-8 lg:px-8">
+          <PlanNotice />
           {/* Keyed by path so each page gets a short entry transition (motion settings permitting). */}
-          {user.twoFactor?.required && !user.twoFactor.enabled && !pathname.startsWith("/dashboard/settings/security") && (
-            <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm print:hidden">
-              <span className="text-ink"><strong>Two-step sign-in is required.</strong> Your organization asks every staff account to turn it on.</span>
-              <Link href="/dashboard/settings/security" className="font-semibold text-brand-blue hover:text-teal">Turn it on →</Link>
-            </div>
-          )}
           <div key={pathname} className="medsync-page-enter">
-            {allowed ? children : <AccessDenied home={workspaceHome(user.role)} />}
+            {needsTwoFactor ? <TwoFactorRequired /> : allowed ? children : <AccessDenied home={workspaceHome(user.role)} />}
           </div>
         </main>
         <footer className="mx-auto w-full print:hidden max-w-[1440px] px-4 pb-6 text-xs text-ink-muted sm:px-6 lg:px-8">
           © 2026 MedSync Billing · Made by M.Shary
+          {/* The free rate service asks for this link wherever its rates are used. */}
+          {user.organization.pkrRateSource === "ExchangeRate-API" && (
+            <> · <a href="https://www.exchangerate-api.com" target="_blank" rel="noopener noreferrer" className="underline-offset-2 hover:underline">Rates By Exchange Rate API</a></>
+          )}
         </footer>
       </div>
+    </div>
+  );
+}
+
+function TwoFactorRequired() {
+  return (
+    <div className="mx-auto mt-10 max-w-lg rounded-2xl border border-line bg-surface p-8 text-center shadow-sm">
+      <span className="mx-auto flex size-12 items-center justify-center rounded-2xl bg-amber-500/10 text-amber-700 dark:text-amber-300">
+        <ShieldAlert className="size-6" aria-hidden="true" />
+      </span>
+      <h1 className="mt-4 text-xl font-bold text-ink">Turn on two-step sign-in to continue</h1>
+      <p className="mt-2 text-sm leading-6 text-ink-muted">
+        Your organization requires it for every staff account. It takes about a minute with an
+        authenticator app on your phone.
+      </p>
+      <Link
+        href="/dashboard/settings/security"
+        className="mt-6 inline-flex rounded-xl bg-navy px-4 py-2.5 text-sm font-semibold text-white hover:bg-navy-deep"
+      >
+        Set it up
+      </Link>
     </div>
   );
 }

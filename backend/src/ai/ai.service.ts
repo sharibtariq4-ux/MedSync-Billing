@@ -3,11 +3,16 @@ import { AiMessageRole, Prisma, UserRole } from "@prisma/client";
 import Anthropic from "@anthropic-ai/sdk";
 import { AuthenticatedUser } from "../auth/auth.types";
 import { recordAudit } from "../common/audit";
+import { planEndedMessage, planOf } from "../common/plan";
 import { zonedParts } from "../common/zoned-time";
 import { PrismaService } from "../prisma/prisma.service";
 import { AI_UNAVAILABLE_MESSAGES, AiSettings, AiUnavailableReason, aiEnvironment, parseAiSettings } from "./ai-settings";
 import { AiToolsService } from "./ai-tools.service";
-import { EMERGENCY_GUIDANCE, looksLikeEmergency } from "./emergency";
+import { ActionsService, type ActionSummary } from "./assistant/actions.service";
+import { AssistantReply, AssistantService } from "./assistant/assistant.service";
+import { KnowledgeService, type Source } from "./assistant/knowledge.service";
+import { MedicalSourcesService } from "./assistant/sources/medical-sources.service";
+import { assessEmergency, emergencyGuidance, type EmergencyLevel } from "./emergency";
 import { contextPrompt, stablePrompt } from "./prompts";
 
 /** Events streamed to the browser while MedBot answers. */
@@ -16,6 +21,9 @@ export type ChatEvent =
   | { type: "emergency"; guidance: string }
   | { type: "tool"; name: string; label: string }
   | { type: "text"; delta: string }
+  | { type: "sources"; sources: Source[] }
+  | { type: "suggestions"; suggestions: string[] }
+  | { type: "action"; action: { id: string; summary: ActionSummary; status: string; expiresAt: Date } }
   | { type: "notice"; message: string }
   | { type: "error"; message: string }
   | { type: "done"; messageId: string };
@@ -28,11 +36,15 @@ type Prepared = {
   history: Anthropic.Beta.BetaMessageParam[];
   system: Anthropic.Beta.BetaTextBlockParam[];
   sandbox: boolean;
+  engine: "free" | "claude";
+  state: Prisma.JsonValue;
+  emergency: EmergencyLevel | null;
+  guidance: string;
 };
 
 const MAX_MESSAGE_CHARS = 4000;
-/** Per user, per rolling hour. */
-const HOURLY_MESSAGE_LIMIT = 40;
+/** Per user, per rolling hour. Claude costs money per message; the built-in assistant doesn't. */
+const HOURLY_MESSAGE_LIMIT = { free: 300, claude: 40 };
 /** Conversations are replayed whole (never trimmed), so they have a length limit instead. */
 const MAX_TURNS_PER_CONVERSATION = 50;
 /** Model round trips per reply (each tool lookup is one). */
@@ -67,6 +79,10 @@ export class AiService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly tools: AiToolsService,
+    private readonly assistant: AssistantService,
+    private readonly actions: ActionsService,
+    private readonly knowledge: KnowledgeService,
+    private readonly liveSources: MedicalSourcesService,
   ) {}
 
   /* ---------- Availability and settings ---------- */
@@ -74,34 +90,53 @@ export class AiService {
   private async organization(user: AuthenticatedUser) {
     const organization = await this.prisma.organization.findUnique({
       where: { id: user.organizationId },
-      select: { name: true, timezone: true, isSandbox: true, aiSettings: true },
+      select: { name: true, timezone: true, currency: true, isSandbox: true, aiSettings: true },
     });
     if (!organization) throw new NotFoundException("Organization not found.");
     return { ...organization, settings: parseAiSettings(organization.aiSettings) };
   }
 
-  private unavailableReason(user: AuthenticatedUser, organization: { isSandbox: boolean; settings: AiSettings }): AiUnavailableReason | null {
-    const environment = aiEnvironment();
-    if (!environment.apiKey) return "NOT_CONFIGURED";
-    // Real patient data may only reach the AI provider under a business associate agreement.
-    if (!organization.isSandbox && !environment.baaInPlace) return "NOT_SANDBOX";
-    if (!organization.settings.enabled) return "DISABLED";
-    if (!organization.settings.roles.includes(user.role)) return "ROLE_DISABLED";
-    return null;
+  /** `claude` is always true for the scribe, whichever assistant answers the chat. */
+  private async unavailable(
+    user: AuthenticatedUser,
+    organization: { isSandbox: boolean; settings: AiSettings },
+    claude: boolean,
+  ): Promise<{ reason: AiUnavailableReason; message: string } | null> {
+    const because = (reason: AiUnavailableReason, message = AI_UNAVAILABLE_MESSAGES[reason]) => ({ reason, message });
+    if (claude) {
+      const environment = aiEnvironment();
+      if (!environment.apiKey) return because("NOT_CONFIGURED");
+      // Real patient data may only reach the AI provider under a business associate agreement.
+      if (!organization.isSandbox && !environment.baaInPlace) return because("NOT_SANDBOX");
+    }
+    if (!organization.settings.enabled) return because("DISABLED");
+    if (!organization.settings.roles.includes(user.role)) return because("ROLE_DISABLED");
+    const plan = await planOf(this.prisma, user);
+    return plan?.ended ? because("PLAN_ENDED", planEndedMessage(plan)) : null;
   }
 
   async status(user: AuthenticatedUser) {
     const organization = await this.organization(user);
-    const reason = this.unavailableReason(user, organization);
     const environment = aiEnvironment();
+    const claude = environment.engine === "claude";
+    const [off, scribeOff] = [await this.unavailable(user, organization, claude), await this.unavailable(user, organization, true)];
     return {
-      available: reason === null,
-      reason,
-      message: reason ? AI_UNAVAILABLE_MESSAGES[reason] : null,
-      model: environment.model,
-      dataMode: organization.isSandbox ? "SANDBOX" : environment.baaInPlace ? "BAA" : "BLOCKED",
+      scribeAvailable: !scribeOff,
+      available: !off,
+      reason: off?.reason ?? null,
+      message: off?.message ?? null,
+      engine: environment.engine,
+      emergencyGuidance: emergencyGuidance(organization.timezone),
+      model: claude ? environment.model : "Built-in assistant",
+      dataMode: !claude ? "LOCAL" : organization.isSandbox ? "SANDBOX" : environment.baaInPlace ? "BAA" : "BLOCKED",
       tools: this.tools.forUser(user).map((tool) => tool.label),
     };
+  }
+
+  /** For confirming a change: the assistant must still be on for this person. */
+  async assertAvailable(user: AuthenticatedUser) {
+    const off = await this.unavailable(user, await this.organization(user), aiEnvironment().engine === "claude");
+    if (off) throw new ForbiddenException({ message: off.message, code: `AI_${off.reason}` });
   }
 
   async settings(user: AuthenticatedUser) {
@@ -110,9 +145,11 @@ export class AiService {
     return {
       ...organization.settings,
       configured: Boolean(environment.apiKey),
-      model: environment.model,
+      engine: environment.engine,
+      model: environment.engine === "claude" ? environment.model : "Built-in assistant",
       sandbox: organization.isSandbox,
       baaInPlace: environment.baaInPlace,
+      knowledge: { ...(await this.knowledge.status()), live: this.liveSources.enabled() ? this.liveSources.status() : [] },
     };
   }
 
@@ -153,17 +190,26 @@ export class AiService {
         createdAt: true,
         messages: {
           orderBy: { createdAt: "asc" },
-          select: { id: true, role: true, text: true, toolNames: true, emergency: true, createdAt: true },
+          select: { id: true, role: true, text: true, toolNames: true, emergency: true, extras: true, createdAt: true },
         },
       },
     });
     if (!conversation) throw new NotFoundException("Conversation not found.");
+    const [actions, { timezone }] = await Promise.all([this.actions.forConversation(id, user), this.organization(user)]);
     return {
       ...conversation,
-      messages: conversation.messages.map((message) => ({
-        ...message,
-        tools: message.toolNames.map((name) => this.tools.label(name)),
-      })),
+      messages: conversation.messages.map(({ extras, ...message }) => {
+        const saved = (extras ?? {}) as { sources?: Source[]; suggestions?: string[]; actionId?: string };
+        return {
+          ...message,
+          tools: message.toolNames.map((name) => this.tools.label(name)),
+          guidance: message.emergency ? emergencyGuidance(timezone) : null,
+          sources: saved.sources ?? [],
+          suggestions: saved.suggestions ?? [],
+          // The card's current status, so a finished one can't be confirmed again.
+          action: saved.actionId ? (actions.get(saved.actionId) ?? null) : null,
+        };
+      }),
     };
   }
 
@@ -192,12 +238,20 @@ export class AiService {
    */
   async prepare(input: { conversationId?: string; message: string }, user: AuthenticatedUser): Promise<Prepared> {
     const organization = await this.organization(user);
-    const reason = this.unavailableReason(user, organization);
-    if (reason) throw new ForbiddenException({ message: AI_UNAVAILABLE_MESSAGES[reason], code: `AI_${reason}` });
-
     const message = input.message.trim();
     if (!message) throw new HttpException("Type a message first.", HttpStatus.BAD_REQUEST);
     if (message.length > MAX_MESSAGE_CHARS) throw new HttpException(`Messages can be up to ${MAX_MESSAGE_CHARS} characters.`, HttpStatus.BAD_REQUEST);
+
+    // Only patients describe their own symptoms here. Staff also need to ask about emergencies.
+    const emergency = user.role === UserRole.PATIENT ? assessEmergency(message) : null;
+    const guidance = emergencyGuidance(organization.timezone);
+    const { engine } = aiEnvironment();
+    const base = { message, history: [], system: [], sandbox: organization.isSandbox, engine, state: {}, emergency, guidance };
+    // Emergency guidance comes before every limit: an ended plan, a switched-off assistant or too many messages.
+    if (emergency === "STOP") return { ...base, conversationId: input.conversationId ?? "", title: "Emergency help", isNew: !input.conversationId };
+
+    const off = await this.unavailable(user, organization, engine === "claude");
+    if (off) throw new ForbiddenException({ message: off.message, code: `AI_${off.reason}` });
 
     const recent = await this.prisma.aiMessage.count({
       where: {
@@ -207,20 +261,23 @@ export class AiService {
         conversation: { userId: user.id },
       },
     });
-    if (recent >= HOURLY_MESSAGE_LIMIT) {
-      throw new HttpException(`You've reached MedBot's limit of ${HOURLY_MESSAGE_LIMIT} messages an hour. Try again later.`, HttpStatus.TOO_MANY_REQUESTS);
+    const limit = HOURLY_MESSAGE_LIMIT[engine];
+    if (recent >= limit) {
+      throw new HttpException(`You've reached MedBot's limit of ${limit} messages an hour. Try again later.`, HttpStatus.TOO_MANY_REQUESTS);
     }
 
     let conversationId: string;
     let title: string;
     let history: Anthropic.Beta.BetaMessageParam[] = [];
+    let state: Prisma.JsonValue = {};
     const isNew = !input.conversationId;
     if (input.conversationId) {
       const conversation = await this.prisma.aiConversation.findFirst({
         where: { id: input.conversationId, organizationId: user.organizationId, userId: user.id },
-        select: { id: true, title: true, messages: { orderBy: { createdAt: "asc" }, select: { role: true, content: true } } },
+        select: { id: true, title: true, state: true, messages: { orderBy: { createdAt: "asc" }, select: { role: true, content: true } } },
       });
       if (!conversation) throw new NotFoundException("Conversation not found.");
+      state = conversation.state;
       const turns = conversation.messages.filter((stored) => stored.role === AiMessageRole.USER).length;
       if (turns >= MAX_TURNS_PER_CONVERSATION) {
         throw new HttpException("This conversation is at its length limit. Start a new conversation to keep going.", HttpStatus.CONFLICT);
@@ -238,6 +295,8 @@ export class AiService {
       conversationId = created.id;
     }
 
+    if (engine === "free") return { ...base, conversationId, title, isNew, state };
+
     const person = await this.prisma.user.findUnique({ where: { id: user.id }, select: { firstName: true, lastName: true } });
     const name = [person?.firstName, person?.lastName].filter(Boolean).join(" ") || "MedSync user";
     const system: Anthropic.Beta.BetaTextBlockParam[] = [
@@ -251,18 +310,85 @@ export class AiService {
           today: zonedParts(new Date(), organization.timezone).date,
           timeZone: organization.timezone,
           sandbox: organization.isSandbox,
+          currency: organization.currency,
         }),
       },
     ];
-    return { conversationId, title, isNew, message, history, system, sandbox: organization.isSandbox };
+    return { ...base, conversationId, title, isNew, history, system, state };
+  }
+
+  /** Shows the guidance at once and ends the reply. Saving it comes after, and can't delay it. */
+  private async respondToEmergency(prepared: Prepared, user: AuthenticatedUser, emit: (event: ChatEvent) => void, ipAddress?: string) {
+    emit({ type: "emergency", guidance: prepared.guidance });
+    try {
+      const existing = prepared.isNew
+        ? null
+        : await this.prisma.aiConversation.findFirst({ where: { id: prepared.conversationId, organizationId: user.organizationId, userId: user.id }, select: { id: true, title: true } });
+      const saved = await this.prisma.$transaction(async (tx) => {
+        const conversation = existing ?? (await tx.aiConversation.create({ data: { organizationId: user.organizationId, userId: user.id, title: prepared.title }, select: { id: true, title: true } }));
+        const common = { organizationId: user.organizationId, conversationId: conversation.id, toolNames: [] };
+        const sentAt = new Date();
+        await tx.aiMessage.create({ data: { ...common, role: AiMessageRole.USER, text: prepared.message, content: [{ role: "user", content: prepared.message }], createdAt: sentAt } });
+        // The same time on both would make their order uncertain.
+        const reply = await tx.aiMessage.create({
+          data: { ...common, role: AiMessageRole.ASSISTANT, text: "", content: [{ role: "assistant", content: prepared.guidance }], emergency: true, createdAt: new Date(sentAt.getTime() + 1) },
+          select: { id: true },
+        });
+        // Nothing from before the emergency carries on, and "yes" can't confirm an old card.
+        await tx.aiConversation.update({ where: { id: conversation.id }, data: { lastMessageAt: new Date(), state: {} } });
+        await tx.aiAction.updateMany({ where: { conversationId: conversation.id, organizationId: user.organizationId, userId: user.id, status: "PENDING" }, data: { status: "CANCELLED", completedAt: new Date() } });
+        await recordAudit(tx, user, "AI_EMERGENCY_GUIDANCE", "AiConversation", conversation.id, { ipAddress });
+        return { conversation, replyId: reply.id };
+      });
+      emit({ type: "conversation", id: saved.conversation.id, title: saved.conversation.title });
+      emit({ type: "done", messageId: saved.replyId });
+    } catch (error) {
+      this.logger.error(`Emergency guidance was shown but not saved: ${error instanceof Error ? error.name : "unknown"}`);
+      emit({ type: "done", messageId: `emergency-${Date.now()}` });
+    }
+  }
+
+  /** The built-in assistant: one quick answer, worked out on this server. */
+  private async respondFree(prepared: Prepared, user: AuthenticatedUser, emit: (event: ChatEvent) => void, ipAddress?: string) {
+    const reply: AssistantReply = await this.assistant.reply(prepared.message, prepared.conversationId, prepared.state, user, ipAddress);
+    for (const name of reply.tools) emit({ type: "tool", name, label: this.tools.label(name) });
+    // In short pieces, so it appears the way a typed answer does.
+    for (const delta of reply.text.match(/[\s\S]{1,60}(?:\s|$)|[\s\S]{1,60}/g) ?? []) emit({ type: "text", delta });
+    if (reply.sources?.length) emit({ type: "sources", sources: reply.sources });
+    if (reply.actionId) emit({ type: "action", action: await this.actions.get(reply.actionId, user) });
+    if (reply.suggestions?.length) emit({ type: "suggestions", suggestions: reply.suggestions });
+
+    const extras = {
+      ...(reply.sources?.length ? { sources: reply.sources } : {}),
+      ...(reply.suggestions?.length ? { suggestions: reply.suggestions } : {}),
+      ...(reply.actionId ? { actionId: reply.actionId } : {}),
+    };
+    return this.prisma.$transaction(async (tx) => {
+      const record = await tx.aiMessage.create({
+        data: {
+          organizationId: user.organizationId, conversationId: prepared.conversationId, role: AiMessageRole.ASSISTANT,
+          text: reply.text, content: [{ role: "assistant", content: reply.text }], toolNames: reply.tools,
+          emergency: prepared.emergency === "INFO", extras: extras as unknown as Prisma.InputJsonValue,
+        },
+        select: { id: true },
+      });
+      await tx.aiConversation.update({ where: { id: prepared.conversationId }, data: { lastMessageAt: new Date(), state: JSON.parse(JSON.stringify(reply.state)) } });
+      // Which lookups ran, never the question or the answer.
+      await recordAudit(tx, user, "AI_MESSAGE", "AiConversation", prepared.conversationId, {
+        details: { model: "built-in", tools: reply.tools, failed: Boolean(reply.failed), emergency: Boolean(prepared.emergency) },
+        ipAddress,
+      });
+      return record;
+    });
   }
 
   /** Streams one reply. Never throws: failures become an "error" event and a saved note. */
   async respond(prepared: Prepared, user: AuthenticatedUser, emit: (event: ChatEvent) => void, signal: AbortSignal, ipAddress?: string) {
+    if (prepared.emergency === "STOP") return this.respondToEmergency(prepared, user, emit, ipAddress);
     const environment = aiEnvironment();
-    const emergency = user.role === UserRole.PATIENT && looksLikeEmergency(prepared.message);
+    const emergency = prepared.emergency === "INFO";
     emit({ type: "conversation", id: prepared.conversationId, title: prepared.title });
-    if (emergency) emit({ type: "emergency", guidance: EMERGENCY_GUIDANCE });
+    if (emergency) emit({ type: "emergency", guidance: prepared.guidance });
 
     const userTurn: Anthropic.Beta.BetaMessageParam[] = [{ role: "user", content: prepared.message }];
     await this.prisma.aiMessage.create({
@@ -273,13 +399,26 @@ export class AiService {
         text: prepared.message,
         content: userTurn as unknown as Prisma.InputJsonValue,
         toolNames: [],
-        emergency,
+        // The guidance is saved with the reply it's shown on.
+        emergency: false,
       },
     });
+
+    if (prepared.engine === "free") {
+      try {
+        const saved = await this.respondFree(prepared, user, emit, ipAddress);
+        emit({ type: "done", messageId: saved.id });
+      } catch (error) {
+        this.logger.error(`The built-in assistant failed: ${error instanceof Error ? error.name : "unknown"}`);
+        emit({ type: "error", message: "MedBot couldn't finish this reply. Try again." });
+      }
+      return;
+    }
 
     // Messages produced during this reply; stored only in complete, valid pairs.
     const turn: Anthropic.Beta.BetaMessageParam[] = [];
     const toolNames: string[] = [];
+    const sources: Source[] = [];
     const usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
     let stopReason: string | null = null;
     let failure: string | null = null;
@@ -332,6 +471,7 @@ export class AiService {
             emit({ type: "tool", name: block.name, label: this.tools.label(block.name) });
             toolNames.push(block.name);
             const result = await this.tools.run(block.name, block.input, user);
+            if (block.name === "search_health_information" && !result.isError) sources.push(...this.sourcesIn(result.content));
             return { type: "tool_result" as const, tool_use_id: block.id, content: result.content, is_error: result.isError };
           }),
         );
@@ -362,6 +502,8 @@ export class AiService {
           toolNames: [...new Set(toolNames)],
           inputTokens: usage.input + usage.cacheRead + usage.cacheWrite,
           outputTokens: usage.output,
+          emergency,
+          extras: sources.length ? { sources: sources.slice(0, 6) } : {},
         },
         select: { id: true },
       });
@@ -385,9 +527,20 @@ export class AiService {
       return record;
     });
 
+    if (sources.length) emit({ type: "sources", sources: sources.slice(0, 6) });
     if (failure) emit({ type: "error", message: failure });
     else if (notice) emit({ type: "notice", message: notice });
     emit({ type: "done", messageId: saved.id });
+  }
+
+  /** The links from a health lookup. They come from saved articles, never from the model's text. */
+  private sourcesIn(content: string): Source[] {
+    try {
+      return (JSON.parse(content) as Array<{ sources?: Source[] }>).flatMap((hit) => hit.sources ?? []);
+    } catch {
+      // A very long result is cut short, so it can't be read here.
+      return [];
+    }
   }
 
   /* ---------- AI scribe ---------- */
@@ -399,8 +552,9 @@ export class AiService {
    */
   async scribe(input: { transcript: string; encounterId: string }, user: AuthenticatedUser, ipAddress?: string) {
     const organization = await this.organization(user);
-    const reason = this.unavailableReason(user, organization);
-    if (reason) throw new ForbiddenException(AI_UNAVAILABLE_MESSAGES[reason]);
+    // The scribe always uses Claude, so it always needs the key and the data agreement.
+    const off = await this.unavailable(user, organization, true);
+    if (off) throw new ForbiddenException(off.message);
     const encounter = await this.prisma.encounter.findFirst({
       where: { id: input.encounterId, organizationId: user.organizationId },
       select: { id: true, status: true, provider: { select: { userId: true } }, patient: { select: { sex: true, dateOfBirth: true } } },

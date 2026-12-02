@@ -11,6 +11,7 @@ import Spinner from "../../components/ui/Spinner";
 import { fieldControlClass } from "../../components/ui/TextField";
 import { getReferralReport, getReferralSources, saveReferralSources, type ReferralReport, type ReferralSources } from "../../lib/business-client";
 import { formatMoney } from "../../lib/labels";
+import { currencyRow } from "../../lib/money";
 import { downloadCsv, Stat } from "./shared";
 
 /** New patients in the period by how they heard about the practice. */
@@ -67,7 +68,7 @@ export default function ReferralTab({ from, to, canEditSources }: { from: string
                 downloadCsv(
                   `referral-sources-${from}-to-${to}.csv`,
                   ["Source", "New patients", "Share %", "Seen", ...(report.showRevenue ? ["Revenue", "Revenue per patient"] : [])],
-                  report.rows.map((row) => [row.source, row.patients, row.share, row.seen, ...(report.showRevenue ? [row.revenue, row.revenuePerPatient] : [])]),
+                  [...report.rows.map((row) => [row.source, row.patients, row.share, row.seen, ...(report.showRevenue ? [row.revenue, row.revenuePerPatient] : [])]), ...(report.showRevenue ? [[], currencyRow()] : [])],
                 )
               }
             >

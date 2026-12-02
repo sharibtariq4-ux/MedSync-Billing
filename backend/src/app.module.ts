@@ -2,6 +2,8 @@ import { Module } from "@nestjs/common";
 import { ConfigModule } from "@nestjs/config";
 import { APP_GUARD } from "@nestjs/core";
 import { ThrottlerGuard, ThrottlerModule } from "@nestjs/throttler";
+import { AccountsModule } from "./accounts/accounts.module";
+import { ChatModule } from "./chat/chat.module";
 import { AiModule } from "./ai/ai.module";
 import { WorkModule } from "./work/work.module";
 import { AutomationModule } from "./automation/automation.module";
@@ -11,6 +13,7 @@ import { SalesModule } from "./sales/sales.module";
 import { SchedulingModule } from "./scheduling/scheduling.module";
 import { ClinicalModule } from "./clinical/clinical.module";
 import { BusinessModule } from "./business/business.module";
+import { CasesModule } from "./cases/cases.controller";
 import { AppointmentModule } from "./appointments/appointment.module";
 import { AuditModule } from "./audit/audit.controller";
 import { AuthModule } from "./auth/auth.module";
@@ -58,8 +61,11 @@ import { UserModule } from "./users/user.module";
     SchedulingModule,
     ClinicalModule,
     BusinessModule,
+    CasesModule,
     EncounterModule,
     BillingModule,
+    ChatModule,
+    AccountsModule,
     MessageModule,
     OperationsModule,
     UserModule,

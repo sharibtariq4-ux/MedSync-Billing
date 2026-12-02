@@ -18,6 +18,7 @@ import {
   type StaffPlan,
 } from "../../lib/business-client";
 import { formatMoney } from "../../lib/labels";
+import { currencyRow, moneyUnit } from "../../lib/money";
 import { ROLE_LABELS } from "../../lib/roles";
 import { downloadCsv, Stat } from "./shared";
 
@@ -83,7 +84,7 @@ export default function CommissionsTab({ from, to }: { from: string; to: string 
                 downloadCsv(
                   `commissions-${from}-to-${to}.csv`,
                   ["Staff member", "Plan", "Signed visits", "Billed", "Collected", "Service commission", "Per-visit pay", "Product sales", "Product commission", "Package sales", "Package commission", "Tips", "Total"],
-                  report.rows.map((row) => [row.name, describePlan(row.plan), row.visits, row.billed, row.collected, row.serviceCommission, row.visitPay, row.productSales, row.productCommission, row.packageSales, row.packageCommission, row.tips, row.total]),
+                  [...report.rows.map((row) => [row.name, describePlan(row.plan), row.visits, row.billed, row.collected, row.serviceCommission, row.visitPay, row.productSales, row.productCommission, row.packageSales, row.packageCommission, row.tips, row.total]), [], currencyRow()],
                 )
               }
             >
@@ -230,7 +231,7 @@ function PlanDialog({ member, onClose, onSaved }: { member: StaffPlan; onClose: 
                 <option value="BILLED">What was billed</option>
               </select>
             </div>
-            <TextField label="Amount per signed visit ($)" type="number" min={0} step="0.01" value={perVisit} onChange={(event) => setPerVisit(event.target.value)} />
+            <TextField label={`Amount per signed visit (${moneyUnit()})`} type="number" min={0} step="0.01" value={perVisit} onChange={(event) => setPerVisit(event.target.value)} />
           </>
         ) : (
           <p className="text-sm text-ink-muted sm:col-span-2">{member.name} isn&apos;t linked to a provider, so only sales commission and tips apply.</p>

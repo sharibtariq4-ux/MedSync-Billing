@@ -7,6 +7,7 @@ import Button from "../../../components/ui/Button";
 import Card from "../../../components/ui/Card";
 import Spinner from "../../../components/ui/Spinner";
 import StatusBadge from "../../../components/ui/StatusBadge";
+import PhoneField, { phoneError } from "../../../components/ui/PhoneField";
 import { fieldControlClass } from "../../../components/ui/TextField";
 import { listResources, saveLocation, saveRoom, type Location, type Room } from "../../../lib/practice-client";
 import AdminSectionPage from "../AdminSectionPage";
@@ -72,7 +73,7 @@ export default function LocationsPage() {
             <div className="mt-4 grid gap-2 sm:grid-cols-[1fr_1fr_140px_auto]">
               <input className={fieldControlClass} aria-label="Location name" placeholder="Name" value={newLocation.name} onChange={(event) => setNewLocation({ ...newLocation, name: event.target.value })} />
               <input className={fieldControlClass} aria-label="Address" placeholder="Address" value={newLocation.address} onChange={(event) => setNewLocation({ ...newLocation, address: event.target.value })} />
-              <input className={fieldControlClass} aria-label="Phone" placeholder="Phone" value={newLocation.phone} onChange={(event) => setNewLocation({ ...newLocation, phone: event.target.value })} />
+              <PhoneField label="Phone" value={newLocation.phone} onChange={(phone) => setNewLocation({ ...newLocation, phone })} error={phoneError(newLocation.phone) && newLocation.phone.length > 6 ? phoneError(newLocation.phone) : undefined} />
               <Button
                 aria-label="Add location"
                 disabled={!newLocation.name.trim()}

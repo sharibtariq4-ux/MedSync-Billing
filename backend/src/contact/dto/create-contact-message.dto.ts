@@ -1,4 +1,4 @@
-import { IsEmail, IsString, MaxLength, MinLength } from "class-validator";
+import { IsEmail, IsOptional, IsString, MaxLength, MinLength } from "class-validator";
 
 export class CreateContactMessageDto {
   @IsString()
@@ -19,4 +19,10 @@ export class CreateContactMessageDto {
   @MinLength(10)
   @MaxLength(5000)
   message!: string;
+
+  /** A hidden field that only spam bots fill in. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  website?: string;
 }

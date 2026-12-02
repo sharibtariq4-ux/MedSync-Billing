@@ -1,3 +1,4 @@
+import type { AnyAccountType } from "./accounts-client";
 import type { ApiRole } from "./roles";
 
 /**
@@ -55,7 +56,14 @@ export type CurrentUser = SessionUser & {
   jobTitle: string | null;
   avatarUrl: string | null;
   preferences: Preferences;
-  organization: { name: string; slug: string; timezone: string; idleTimeoutMinutes?: number };
+  /** PAT-1001, DOC-2001, REC-3001, BILL-4001 or ADM-0001. The same in every hospital. */
+  memberCode: string | null;
+  isSuperAdmin: boolean;
+  /** Every hospital this person can open. `organization` is the one that's open now. */
+  hospitals: Array<{ id: string; name: string; accountType: AnyAccountType }>;
+  organization: { name: string; slug: string; timezone: string; idleTimeoutMinutes?: number; accountType: AnyAccountType; currency: string; pkrPerUsd: string | null; pkrRateAt: string | null; pkrRateSource: string | null };
+  /** The patient's own plan, or the account's package. Null when there's none. */
+  plan: null | { kind: "PATIENT" | "ACCOUNT"; trial: boolean; endsAt: string; ended: boolean; daysLeft: number };
   patientId: string | null;
   provider: { id: string; specialty: string } | null;
   permissions: string[];
@@ -65,6 +73,11 @@ export type CurrentUser = SessionUser & {
 
 export type ApiPatientRecord = {
   id: string;
+  memberCode: string | null;
+  fatherName: string | null;
+  /** Age in years on ageRecordedAt, for patients with no date of birth. */
+  age: number | null;
+  ageRecordedAt: string | null;
   firstName: string;
   lastName: string;
   dateOfBirth: string | null;
@@ -100,6 +113,8 @@ export type ApiPatientRecord = {
   }>;
   createdAt: string;
   updatedAt?: string;
+  /** Set when this duplicate chart was merged into another one. */
+  mergedIntoId?: string | null;
   /** Whether a patient portal account is linked to this chart. */
   hasPortalAccount: boolean;
 };
@@ -107,6 +122,10 @@ export type ApiPatientRecord = {
 export type PatientPayload = {
   firstName: string;
   lastName: string;
+  fatherName?: string;
+  age?: number;
+  /** CNIC or other ID card number. It's saved encrypted and never sent back. */
+  nationalId?: string;
   dateOfBirth?: string;
   sex?: string;
   status?: "ACTIVE" | "INACTIVE" | "ARCHIVED";
@@ -143,18 +162,6 @@ export type InvitationPreview = {
   lastName: string | null;
   organizationName: string;
   expiresAt: string;
-};
-
-export type PatientRegistration = {
-  /** Omitted when the server has a default practice code. */
-  practiceCode?: string;
-  firstName: string;
-  lastName: string;
-  dateOfBirth: string;
-  phone?: string;
-  email: string;
-  password: string;
-  acceptTerms: boolean;
 };
 
 type RequestOptions = RequestInit & {
@@ -197,6 +204,15 @@ async function toApiError(response: Response): Promise<ApiError> {
     return new ApiError(details[0] ?? "Please check the highlighted information.", response.status, details);
   }
   if (typeof raw === "string") return new ApiError(raw, response.status, [], code, body);
+  // The API always answers with JSON. Plain text means the website couldn't reach it.
+  if (response.status >= 500 && value === null) {
+    return new ApiError(
+      process.env.NODE_ENV === "development"
+        ? "The MedSync API isn't running, so nothing can load or sign in. Stop the website, then run \"npm run dev\" in the main project folder. It starts both."
+        : SERVICE_UNAVAILABLE,
+      response.status,
+    );
+  }
   if (response.status >= 500) {
     return new ApiError("Something went wrong on our side. Please try again shortly.", response.status);
   }
@@ -242,12 +258,15 @@ export async function apiDownload(path: string): Promise<{ blob: Blob; filename:
 
 /* ---------- Authentication ---------- */
 
-/** With a portal, the server refuses accounts whose role doesn't match it. */
-export function login(email: string, password: string, portal?: ApiRole) {
+/**
+ * Signs in with an ID (PAT-1001) or email. Administrators need both, so `email` is sent too.
+ * With a portal, the server refuses accounts whose role doesn't match it.
+ */
+export function login(identifier: string, password: string, portal?: ApiRole, email?: string) {
   // With two-step sign-in on, the password step returns a short-lived challenge instead of a session.
   return apiRequest<{ user: SessionUser } | { twoFactorRequired: true; challenge: string }>("/auth/login", {
     method: "POST",
-    body: JSON.stringify({ email, password, portal }),
+    body: JSON.stringify({ identifier, email, password, portal }),
     skipRefresh: true,
   });
 }
@@ -261,44 +280,15 @@ export function loginTwoFactor(challenge: string, code: string) {
   });
 }
 
-/** Sign-up never starts a session; the account opens once the emailed code is verified. */
-export type VerificationPending = { verificationRequired: true; email: string };
-
-export type RegistrationOptions = { practiceCodeRequired: boolean; emailDeliveryConfigured: boolean };
+export type RegistrationOptions = { emailDeliveryConfigured: boolean };
 
 export function getRegistrationOptions() {
   return apiRequest<RegistrationOptions>("/auth/registration-options", { skipRefresh: true });
 }
 
-export function registerPatient(payload: PatientRegistration) {
-  return apiRequest<VerificationPending>("/auth/register-patient", {
-    method: "POST",
-    body: JSON.stringify(payload),
-    skipRefresh: true,
-  });
-}
-
-export type StaffRegistration = {
-  practiceCode?: string;
-  requestedRole: Exclude<ApiRole, "PATIENT">;
-  firstName: string;
-  lastName: string;
-  email: string;
-  password: string;
-  acceptTerms: boolean;
-};
-
-export function registerStaff(payload: StaffRegistration) {
-  return apiRequest<VerificationPending>("/auth/register-staff", {
-    method: "POST",
-    body: JSON.stringify(payload),
-    skipRefresh: true,
-  });
-}
-
-/** Signs in active accounts; staff sign-ups then wait for administrator approval. */
+/** Signs the person in, asks for two-step sign-in, or says an administrator still needs to approve them. */
 export function verifyEmail(email: string, code: string) {
-  return apiRequest<{ user: SessionUser } | { pendingApproval: true }>("/auth/verify-email", {
+  return apiRequest<{ user: SessionUser } | { pendingApproval: true } | { twoFactorRequired: true; challenge: string }>("/auth/verify-email", {
     method: "POST",
     body: JSON.stringify({ email, code }),
     skipRefresh: true,
@@ -313,10 +303,11 @@ export function resendVerification(email: string) {
   });
 }
 
-export function requestPasswordReset(email: string) {
+/** By email address or ID. */
+export function requestPasswordReset(identifier: string) {
   return apiRequest<{ sent: true }>("/auth/forgot-password", {
     method: "POST",
-    body: JSON.stringify({ email }),
+    body: JSON.stringify({ identifier }),
     skipRefresh: true,
   });
 }
@@ -382,7 +373,7 @@ export async function logout(): Promise<void> {
 
 /* ---------- Public website ---------- */
 
-export type ContactMessage = { name: string; email: string; subject: string; message: string };
+export type ContactMessage = { name: string; email: string; subject: string; message: string; /** Hidden spam trap. */ website?: string };
 
 export function submitContactMessage(payload: ContactMessage) {
   return apiRequest<{ received: true }>("/contact", {
@@ -394,8 +385,18 @@ export function submitContactMessage(payload: ContactMessage) {
 
 /* ---------- Patients ---------- */
 
-export function listPatientsFromApi(): Promise<ApiPatientRecord[]> {
-  return apiRequest<ApiPatientRecord[]>("/patients");
+/** Must match PATIENT_PAGE_SIZE in the API's patient service. */
+const PATIENT_PAGE_SIZE = 500;
+
+/** Every patient the user may see, read page by page. */
+export async function listPatientsFromApi(): Promise<ApiPatientRecord[]> {
+  const patients: ApiPatientRecord[] = [];
+  for (;;) {
+    const after = patients.at(-1)?.id;
+    const page = await apiRequest<ApiPatientRecord[]>(after ? `/patients?after=${encodeURIComponent(after)}` : "/patients");
+    patients.push(...page);
+    if (page.length < PATIENT_PAGE_SIZE) return patients;
+  }
 }
 
 export function getPatientFromApi(id: string): Promise<ApiPatientRecord> {
@@ -638,6 +639,12 @@ export type OrganizationPatch = Partial<
   Omit<OrganizationSettings, "id" | "slug" | "status" | "createdAt" | "updatedAt">
 >;
 
+/** How many rupees one US dollar is worth. Null shows only the hospital's own currency. */
+export type ExchangeRate = { currency: string; pkrPerUsd: string | null; pkrRateAt: string | null; pkrRateSource: string | null };
+export const setExchangeRate = (pkrPerUsd: number | null) =>
+  apiRequest<ExchangeRate>("/organization/exchange-rate", { method: "PUT", body: JSON.stringify({ pkrPerUsd }) });
+export const refreshExchangeRate = () => apiRequest<ExchangeRate>("/organization/exchange-rate/refresh", { method: "POST" });
+
 export function getOrganization(): Promise<OrganizationSettings> {
   return apiRequest<OrganizationSettings>("/organization");
 }
@@ -759,6 +766,10 @@ export type Appointment = {
   /** Desk sale for a no-show or late-cancellation fee, when one was charged. */
   feeSaleId?: string | null;
   createdAt: string;
+  /** Unique appointment ID, e.g. APT-SHIFA-DR-ALI-PAT-AHMED-20261202-001. */
+  code: string | null;
+  /** Only when appointments are listed or opened, not right after a change. */
+  consultationFee?: { saleId: string; total: string; owed: string; status: string } | null;
   patient: { id: string; firstName: string; lastName: string; dateOfBirth: string | null; phone?: string | null; hasPortalAccount?: boolean };
   provider: { id: string; fullName: string; specialty: string };
   allowedTransitions: AppointmentStatus[];
@@ -934,6 +945,7 @@ function queryString(values: Record<string, string | number | boolean | string[]
 const encounterPath = (id: string) => `/encounters/${encodeURIComponent(id)}`;
 
 export const listEncounters = (query: {
+  after?: string;
   patientId?: string;
   status?: EncounterStatus[];
   codingStatus?: CodingStatus[];
@@ -1129,6 +1141,13 @@ export type InstitutionalDetails = {
   occurrenceCodes: Array<{ code: string; date: string }>;
   valueCodes: Array<{ code: string; amount: string }>;
   operatingProvider: { name: string; npi: string } | null;
+  /* Inpatient details. Missing on claims saved before these were added. */
+  drg?: string | null;
+  /** ICD-10-PCS, principal procedure first. */
+  procedures?: Array<{ code: string; date: string }>;
+  occurrenceSpans?: Array<{ code: string; from: string; to: string }>;
+  /** Present on admission (Y, N, U or W), by ICD-10-CM code without the dot. */
+  presentOnAdmission?: Record<string, "Y" | "N" | "U" | "W">;
 };
 export type InstitutionalInput = Omit<InstitutionalDetails, "valueCodes"> & { valueCodes: Array<{ code: string; amount: number }> };
 
@@ -1255,7 +1274,7 @@ export type ClaimAttachment = {
 const claimPath = (id: string) => `/claims/${encodeURIComponent(id)}`;
 
 export const getChargeQueue = () => apiRequest<ChargeQueueItem[]>("/claims/charge-queue");
-export const listClaims = (query: { status?: ClaimStatus[]; q?: string; patientId?: string; assignee?: string; limit?: number } = {}) =>
+export const listClaims = (query: { status?: ClaimStatus[]; q?: string; patientId?: string; assignee?: string; limit?: number; after?: string } = {}) =>
   apiRequest<ClaimSummary[]>(`/claims${queryString(query)}`);
 export const getClaim = (id: string) => apiRequest<Claim>(claimPath(id));
 export const listClaimAssignees = () => apiRequest<Array<{ id: string; firstName: string | null; lastName: string | null; role: ApiRole }>>("/claims/assignees");
@@ -1365,7 +1384,7 @@ export type ClaimOption = {
 
 const paymentPath = (id: string) => `/payments/${encodeURIComponent(id)}`;
 
-export const listPayments = (query: { status?: "RECEIVED" | "POSTED" | "REVERSED"; source?: "PAYER" | "PATIENT" } = {}) =>
+export const listPayments = (query: { status?: "RECEIVED" | "POSTED" | "REVERSED"; source?: "PAYER" | "PATIENT"; after?: string } = {}) =>
   apiRequest<PaymentSummary[]>(`/payments${queryString(query)}`);
 export const getPayment = (id: string) => apiRequest<Payment>(paymentPath(id));
 export const getPaymentClaimOptions = (id: string) => apiRequest<ClaimOption[]>(`${paymentPath(id)}/claim-options`);
@@ -1411,7 +1430,7 @@ export type Denial = ClaimDenial & {
 };
 export type DenialList = { denials: Denial[]; byReason: Array<{ reasonCode: string | null; count: number; amount: MoneyString }> };
 
-export const listDenials = (state: "open" | "resolved" | "all" = "open") => apiRequest<DenialList>(`/denials${queryString({ state })}`);
+export const listDenials = (state: "open" | "resolved" | "all" = "open", after?: string) => apiRequest<DenialList>(`/denials${queryString({ state, after })}`);
 export const listDenialAssignees = () =>
   apiRequest<Array<{ id: string; firstName: string | null; lastName: string | null; role: ApiRole }>>("/denials/assignees");
 export const updateDenial = (
@@ -1464,6 +1483,7 @@ export type Receivables = {
       balance: MoneyString;
       ageDays: number;
       bucket: AgingBucket["key"];
+      assignedToId: string | null;
     }>;
   };
   patient: {
@@ -1497,6 +1517,10 @@ export type StatementItem = {
   balance: MoneyString;
 };
 export type Statement = {
+  /** The currency and exchange rate from the day it was issued. */
+  currency: string;
+  pkrPerUsd: string | null;
+  pkrRateAt: string | null;
   id: string;
   statementNumber: string;
   statementDate: string;
@@ -1551,13 +1575,15 @@ export type Refund = {
   patient: { id: string; firstName: string; lastName: string };
   claim: { id: string; claimNumber: string };
   recordedBy: string;
+  /** Reported by Stripe, so it can't be voided by hand. */
+  fromStripe: boolean;
 };
 export type RefundMethod = "CHECK" | "CARD" | "CASH" | "OTHER";
 
 const statementPath = (id: string) => "/statements/" + encodeURIComponent(id);
 
 export const listPatientBalances = () => apiRequest<PatientBalance[]>("/patient-balances");
-export const listStatements = (patientId?: string) => apiRequest<Statement[]>("/statements" + queryString({ patientId }));
+export const listStatements = (patientId?: string, after?: string) => apiRequest<Statement[]>("/statements" + queryString({ patientId, after }));
 export const getStatement = (id: string) => apiRequest<StatementDocument>(statementPath(id));
 export const issueStatement = (patientId: string) => apiRequest<Statement>("/statements", { method: "POST", body: JSON.stringify({ patientId }) });
 export type StatementRunPreview = {
@@ -1581,7 +1607,7 @@ export const runStatements = (minBalance: number, skipIfSentWithinDays: number) 
 export const voidStatement = (id: string, reason: string) =>
   apiRequest<StatementDocument>(statementPath(id) + "/void", { method: "POST", body: JSON.stringify({ reason }) });
 export const listPatientCredits = () => apiRequest<PatientCredit[]>("/patient-credits");
-export const listRefunds = () => apiRequest<Refund[]>("/refunds");
+export const listRefunds = (after?: string) => apiRequest<Refund[]>("/refunds" + queryString({ after }));
 export const createRefund = (input: { claimId: string; amount: number; reason: string; method: RefundMethod; reference?: string; issuedOn: string }) =>
   apiRequest<{ id: string }>("/refunds", { method: "POST", body: JSON.stringify(input) });
 export const voidRefund = (id: string, reason: string) =>
@@ -1636,7 +1662,7 @@ export const getRevenueReport = (from: string, to: string) => apiRequest<Revenue
 
 export type MyBilling = {
   balance: MoneyString;
-  onlinePayment: { available: boolean; reason: string };
+  onlinePayment: { available: boolean; payable: MoneyString; reason: string };
   practice: PracticeContact | null;
   visits: Array<{
     claimNumber: string;
@@ -1670,8 +1696,8 @@ export type MyVisit = {
 };
 export const getMyBilling = () => apiRequest<MyBilling>("/portal/billing");
 /** Starts a card payment on the processor's hosted page; send the browser to the returned url. */
-export const startOnlinePayment = (amount?: number) =>
-  apiRequest<{ url: string; amount: MoneyString }>("/portal/payments/checkout", { method: "POST", body: JSON.stringify(amount === undefined ? {} : { amount }) });
+export const startOnlinePayment = (amount?: number, saleId?: string) =>
+  apiRequest<{ url: string; amount: MoneyString }>("/portal/payments/checkout", { method: "POST", body: JSON.stringify({ amount, saleId }) });
 export const getMyStatement = (id: string) => apiRequest<StatementDocument>("/portal/statements/" + encodeURIComponent(id));
 export const getMyVisits = () => apiRequest<MyVisit[]>("/portal/visits");
 
@@ -1702,7 +1728,7 @@ export type MessageThread = Omit<ThreadSummary, "preview" | "lastFromPatient" | 
 };
 export type MessageAttachment = { id: string; fileName: string; mimeType: string; sizeBytes: number };
 const threadPath = (id: string) => "/messages/" + encodeURIComponent(id);
-export const listThreads = (status: "OPEN" | "CLOSED" = "OPEN") => apiRequest<ThreadSummary[]>("/messages" + queryString({ status }));
+export const listThreads = (status: "OPEN" | "CLOSED" = "OPEN", after?: string) => apiRequest<ThreadSummary[]>("/messages" + queryString({ status, after }));
 export const getUnreadMessageCount = () => apiRequest<{ count: number }>("/messages/unread-count");
 export const getThread = (id: string) => apiRequest<MessageThread>(threadPath(id));
 export const startThread = (input: { patientId?: string; category: MessageCategory; subject: string; body: string }) =>
@@ -1772,6 +1798,7 @@ export type IntegrationStatus = {
   environment: "PRODUCTION" | "TEST" | null;
   detail: string;
   requirements: string[];
+  keys?: { source: "PRACTICE" | "SERVER" | null; webhookUrl: string; unreadable: boolean };
 };
 export type SystemStatus = {
   checkedAt: string;
@@ -1835,7 +1862,7 @@ export const updateUser = (id: string, input: { role?: ApiRole; status?: "ACTIVE
   apiRequest<OrgUser>(`/users/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(input) });
 export const listInvitations = () => apiRequest<Invitation[]>("/invitations");
 export const createInvitation = (input: { email: string; role: ApiRole; firstName?: string; lastName?: string; patientId?: string; providerId?: string }) =>
-  apiRequest<{ invitation: Invitation; acceptPath: string; delivery: "MANUAL" }>("/invitations", { method: "POST", body: JSON.stringify(input) });
+  apiRequest<{ invitation: Invitation; acceptPath: string; delivery: "MANUAL" | "EMAIL" }>("/invitations", { method: "POST", body: JSON.stringify(input) });
 export const revokeInvitation = (id: string) =>
   apiRequest<{ success: boolean }>(`/invitations/${encodeURIComponent(id)}`, { method: "DELETE" });
 
@@ -1925,15 +1952,20 @@ export const getDashboardSummary = <T extends DashboardSummary>() => apiRequest<
 
 /* ---------- MedBot (AI assistant) ---------- */
 
-export type AiUnavailableReason = "NOT_CONFIGURED" | "NOT_SANDBOX" | "DISABLED" | "ROLE_DISABLED";
+export type AiUnavailableReason = "NOT_CONFIGURED" | "NOT_SANDBOX" | "DISABLED" | "ROLE_DISABLED" | "PLAN_ENDED";
 
 export type AiStatus = {
   available: boolean;
   reason: AiUnavailableReason | null;
   message: string | null;
   model: string;
-  /** SANDBOX: demo data only. BAA: real data under an agreement. BLOCKED: real data, no agreement. */
-  dataMode: "SANDBOX" | "BAA" | "BLOCKED";
+  /** free: answers come from MedSync's own server. claude: optional, and turned on by the server's owner. */
+  engine: "free" | "claude";
+  emergencyGuidance: string;
+  /** The scribe always needs Claude, even when chat uses the free assistant. */
+  scribeAvailable: boolean;
+  /** LOCAL: nothing is sent out. For Claude, SANDBOX is demo data, BAA is real data under an agreement, and BLOCKED has no agreement. */
+  dataMode: "LOCAL" | "SANDBOX" | "BAA" | "BLOCKED";
   /** What MedBot can look up for this user, as plain-language labels. */
   tools: string[];
 };
@@ -1942,9 +1974,26 @@ export type AiSettings = {
   enabled: boolean;
   roles: ApiRole[];
   configured: boolean;
+  engine: "free" | "claude";
   model: string;
   sandbox: boolean;
   baaInPlace: boolean;
+  knowledge: {
+    updatedAt: string | null;
+    sources: Array<{ source: string; articles: number; updatedAt: string | null }>;
+    live: Array<{ source: string; publisher: string; resting: boolean; recentFailures: number }>;
+  };
+};
+
+export type AiSource = { title: string; url: string; publisher: string };
+
+/** A change MedBot prepared, for the person to confirm. */
+export type AiAction = {
+  id: string;
+  summary: { title: string; confirm: string; rows: Array<{ label: string; value: string }>; note?: string };
+  /** PENDING, RUNNING, DONE, FAILED, CANCELLED or EXPIRED. */
+  status: string;
+  expiresAt: string;
 };
 
 export type AiConversationSummary = { id: string; title: string; lastMessageAt: string; createdAt: string };
@@ -1955,6 +2004,10 @@ export type AiChatMessage = {
   text: string;
   tools: string[];
   emergency: boolean;
+  guidance: string | null;
+  sources: AiSource[];
+  suggestions: string[];
+  action: AiAction | null;
   createdAt: string;
 };
 
@@ -1965,10 +2018,15 @@ export type AiChatEvent =
   | { type: "emergency"; guidance: string }
   | { type: "tool"; name: string; label: string }
   | { type: "text"; delta: string }
+  | { type: "sources"; sources: AiSource[] }
+  | { type: "suggestions"; suggestions: string[] }
+  | { type: "action"; action: AiAction }
   | { type: "notice"; message: string }
   | { type: "error"; message: string }
   | { type: "done"; messageId: string };
 
+export const confirmAiAction = (id: string) => apiRequest<AiAction & { message: string }>(`/ai/actions/${encodeURIComponent(id)}/confirm`, { method: "POST" });
+export const cancelAiAction = (id: string) => apiRequest<AiAction & { message: string }>(`/ai/actions/${encodeURIComponent(id)}/cancel`, { method: "POST" });
 export const getAiStatus = () => apiRequest<AiStatus>("/ai/status");
 export const getAiSettings = () => apiRequest<AiSettings>("/ai/settings");
 export const updateAiSettings = (input: { enabled?: boolean; roles?: ApiRole[] }) =>

@@ -3,16 +3,21 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import Alert from "../../components/ui/Alert";
+import Button from "../../components/ui/Button";
 import Card from "../../components/ui/Card";
 import Spinner from "../../components/ui/Spinner";
+import StatusBadge from "../../components/ui/StatusBadge";
+import { fieldControlClass } from "../../components/ui/TextField";
+import { useAuth } from "../../lib/auth/AuthProvider";
 import { formatDate } from "../../lib/labels";
-import { getReviewSummary, type ReviewSummary } from "../../lib/practice-client";
+import { getReviewSummary, respondToReview, type ReviewSummary } from "../../lib/practice-client";
 import { PageHeader } from "../components/WorkspacePage";
 
 const stars = (rating: number | null) => (rating ? `${"★".repeat(Math.round(rating))}${"☆".repeat(5 - Math.round(rating))}` : "—");
 
 /** Private patient ratings: overall, by provider, and recent comments. */
 export default function ReviewsPage() {
+  const { can } = useAuth();
   const [summary, setSummary] = useState<ReviewSummary | null>(null);
   const [error, setError] = useState("");
 
@@ -68,14 +73,20 @@ export default function ReviewsPage() {
               </ul>
             </Card>
           </div>
-          <Card title="Recent comments">
-            {!summary.recent.length ? <p className="text-sm text-ink-muted">No comments yet.</p> : (
+          {summary.needsAttention > 0 && (
+            <Alert tone="warning">{summary.needsAttention} rating{summary.needsAttention === 1 ? "" : "s"} of 1 or 2 stars {summary.needsAttention === 1 ? "needs" : "need"} attention.</Alert>
+          )}
+          <Card title="Comments and low ratings" description="Patients see your replies in their portal.">
+            {!summary.recent.length ? <p className="text-sm text-ink-muted">Nothing here yet.</p> : (
               <ul className="divide-y divide-line">
                 {summary.recent.map((row) => (
                   <li key={row.id} className="py-2.5 text-sm">
                     <span className="text-amber-500">{stars(row.rating)}</span>
                     <span className="ml-2 text-xs text-ink-muted">{row.provider} · {formatDate(row.completedAt)}</span>
-                    <p className="text-ink">“{row.comment}”</p>
+                    {row.handledAt && <span className="ml-2"><StatusBadge tone="success">Handled</StatusBadge></span>}
+                    {row.comment && <p className="text-ink">“{row.comment}”</p>}
+                    {row.staffReply && <p className="mt-1 text-ink-muted"><strong>Your reply:</strong> {row.staffReply}</p>}
+                    {can("organization.manage") && <Respond row={row} onSaved={setSummary} />}
                   </li>
                 ))}
               </ul>
@@ -84,5 +95,47 @@ export default function ReviewsPage() {
         </div>
       )}
     </>
+  );
+}
+
+function Respond({ row, onSaved }: { row: ReviewSummary["recent"][number]; onSaved: (summary: ReviewSummary) => void }) {
+  const [writing, setWriting] = useState(false);
+  const [reply, setReply] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function save(input: { reply?: string; handled?: boolean }) {
+    setBusy(true);
+    setError("");
+    try {
+      onSaved(await respondToReview(row.id, input));
+      setWriting(false);
+      setReply("");
+    } catch (saveError) {
+      setError(saveError instanceof Error ? saveError.message : "This couldn't be saved.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="mt-2 space-y-2">
+      {error && <Alert tone="error">{error}</Alert>}
+      {writing ? (
+        <>
+          <textarea aria-label="Reply to the patient" className={fieldControlClass} rows={3} maxLength={2000} value={reply} onChange={(event) => setReply(event.target.value)} />
+          <div className="flex gap-2">
+            <Button size="sm" loading={busy} disabled={!reply.trim()} onClick={() => void save({ reply })}>Send reply</Button>
+            <Button size="sm" variant="ghost" disabled={busy} onClick={() => setWriting(false)}>Cancel</Button>
+          </div>
+        </>
+      ) : (
+        <div className="flex flex-wrap gap-2">
+          {!row.staffReply && <Button size="sm" variant="secondary" onClick={() => setWriting(true)}>Reply</Button>}
+          <Button size="sm" variant="ghost" loading={busy} onClick={() => void save({ handled: !row.handledAt })}>{row.handledAt ? "Reopen" : "Mark handled"}</Button>
+          <Link href={`/dashboard/patients/${row.patientId}`} className="self-center text-sm font-semibold text-brand-blue hover:text-teal">Patient</Link>
+        </div>
+      )}
+    </div>
   );
 }

@@ -19,13 +19,16 @@ function validate(form: ContactMessage): Errors {
   if (form.name.trim().length < 2) errors.name = "Enter your name.";
   if (!EMAIL_PATTERN.test(form.email.trim())) errors.email = "Enter a valid email address.";
   if (form.subject.trim().length < 3) errors.subject = "Enter a subject (at least 3 characters).";
-  if (form.message.trim().length < 10) errors.message = "Write a message of at least 10 characters.";
+  if (form.message.trim().length < 10) errors.message = "Write at least 10 characters.";
   return errors;
 }
 
-export default function ContactForm() {
+/** The contact form, or with `question` a shorter one that only asks for a question. */
+export default function ContactForm({ question = false }: { question?: boolean }) {
   const messageId = useId();
-  const [form, setForm] = useState<ContactMessage>(emptyForm);
+  const blank = question ? { ...emptyForm, subject: "Website question" } : emptyForm;
+  const [form, setForm] = useState<ContactMessage>(blank);
+  const [website, setWebsite] = useState("");
   const [errors, setErrors] = useState<Errors>({});
   const [status, setStatus] = useState<"idle" | "sending" | "sent">("idle");
   const [failure, setFailure] = useState("");
@@ -51,8 +54,9 @@ export default function ContactForm() {
         email: form.email.trim().toLowerCase(),
         subject: form.subject.trim(),
         message: form.message.trim(),
+        website,
       });
-      setForm(emptyForm);
+      setForm(blank);
       setStatus("sent");
     } catch (error) {
       setStatus("idle");
@@ -95,20 +99,30 @@ export default function ContactForm() {
         />
       </div>
 
-      <TextField
-        label="Subject"
-        name="subject"
-        maxLength={150}
-        value={form.subject}
-        onChange={(event) => update("subject", event.target.value)}
-        error={errors.subject}
-        required
-      />
+      {!question && (
+        <TextField
+          label="Subject"
+          name="subject"
+          maxLength={150}
+          value={form.subject}
+          onChange={(event) => update("subject", event.target.value)}
+          error={errors.subject}
+          required
+        />
+      )}
+
+      {/* Hidden from people and screen readers; only spam bots fill it in. */}
+      <div className="hidden" aria-hidden="true">
+        <label>
+          Leave this empty
+          <input type="text" name="website" tabIndex={-1} autoComplete="off" value={website} onChange={(event) => setWebsite(event.target.value)} />
+        </label>
+      </div>
 
       <div>
         <div className="mb-1.5 flex items-center justify-between gap-3">
           <label htmlFor={messageId} className="text-sm font-semibold text-ink">
-            Message<span className="text-red-600" aria-hidden="true"> *</span>
+            {question ? "Your question" : "Message"}<span className="text-red-600" aria-hidden="true"> *</span>
           </label>
           <span className="text-xs text-ink-muted" aria-live="polite">
             {form.message.length}/{MESSAGE_MAX}
@@ -132,8 +146,8 @@ export default function ContactForm() {
       </div>
 
       {status === "sent" && (
-        <Alert tone="success" title="Message received">
-          Thank you for reaching out. Your message has been received by MedSync Billing.
+        <Alert tone="success" title={question ? "Question received" : "Message received"}>
+          Thank you for reaching out. We&apos;ll reply by email.
         </Alert>
       )}
       {failure && <Alert tone="error">{failure}</Alert>}
@@ -146,7 +160,7 @@ export default function ContactForm() {
         loadingLabel="Sending…"
         icon={<Send className="size-4" aria-hidden="true" />}
       >
-        Send message
+        {question ? "Send question" : "Send message"}
       </Button>
     </form>
   );

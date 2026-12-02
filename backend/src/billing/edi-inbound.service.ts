@@ -2,6 +2,8 @@ import { BadRequestException, Injectable } from "@nestjs/common";
 import { ClaimStatus, EligibilityStatus, Prisma } from "@prisma/client";
 import { AuthenticatedUser } from "../auth/auth.types";
 import { recordAudit } from "../common/audit";
+import { pageAfter } from "../common/paging";
+import { calendarDay } from "../common/zoned-time";
 import { PrismaService } from "../prisma/prisma.service";
 import { amount, money, sum } from "./billing-rules";
 import { sexCode } from "./claim-form";
@@ -75,11 +77,11 @@ export class EdiInboundService {
     return { kind, id: file.id, fileName: file.fileName, results };
   }
 
-  async listInbound(user: AuthenticatedUser) {
+  async listInbound(user: AuthenticatedUser, after?: string) {
     const files = await this.prisma.ediInboundFile.findMany({
-      where: { organizationId: user.organizationId },
-      orderBy: { createdAt: "desc" },
-      take: 200,
+      where: { NOT: { id: after }, organizationId: user.organizationId },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      ...(await pageAfter(this.prisma.ediInboundFile, user.organizationId, after)),
       select: { id: true, kind: true, fileName: true, summary: true, createdAt: true },
     });
     return files.map((file) => ({ ...file, results: (file.summary as { results: Applied[] }).results, summary: undefined }));
@@ -287,6 +289,7 @@ export class EdiInboundService {
       },
     });
     if (policies.length !== ids.length) throw new BadRequestException("A policy wasn't found.");
+    const { timezone } = await this.prisma.organization.findUniqueOrThrow({ where: { id: user.organizationId }, select: { timezone: true } });
     const requests: EligibilityRequest[] = policies.map((policy) => {
       if (!policy.payer?.payerCode) throw new BadRequestException(`${policy.payerName} has no electronic payer ID (Billing configuration).`);
       if (!policy.memberId) throw new BadRequestException(`${policy.patient.firstName} ${policy.patient.lastName}'s ${policy.payerName} policy has no member ID.`);
@@ -299,7 +302,7 @@ export class EdiInboundService {
         lastName: policy.patient.lastName,
         dateOfBirth: policy.patient.dateOfBirth,
         sex: sexCode(policy.patient.sex),
-        serviceDate: policy.patient.appointments[0]?.startsAt ?? new Date(),
+        serviceDate: calendarDay(policy.patient.appointments[0]?.startsAt ?? new Date(), timezone),
       };
     });
     return this.storeRequestFile("270", ids, user, ipAddress, (envelope, practice) => build270(requests, practice, envelope), async (tx) => {
@@ -321,7 +324,6 @@ export class EdiInboundService {
         insurancePolicy: { select: { memberId: true } },
       },
       orderBy: { submittedAt: "asc" },
-      take: 500,
     });
     return claims.map((claim) => ({
       id: claim.id,

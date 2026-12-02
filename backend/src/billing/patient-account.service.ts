@@ -174,12 +174,11 @@ export class PatientAccountService {
 
   /* ---------- Payment plans ---------- */
 
-  async plans(user: AuthenticatedUser, filter: { patientId?: string; status?: string } = {}) {
+  async plans(user: Pick<AuthenticatedUser, "organizationId">, filter: { patientId?: string; status?: string } = {}) {
     const plans = await this.prisma.paymentPlan.findMany({
       where: { organizationId: user.organizationId, ...(filter.patientId ? { patientId: filter.patientId } : {}), ...(filter.status ? { status: filter.status } : {}) },
       include: { patient: { select: { id: true, firstName: true, lastName: true } } },
       orderBy: [{ status: "asc" }, { createdAt: "desc" }],
-      take: 500,
     });
     if (!plans.length) return [];
     const patientIds = [...new Set(plans.map((plan) => plan.patientId))];
@@ -222,6 +221,8 @@ export class PatientAccountService {
         remaining: amount(total.minus(paid)),
         behind: amount(behind.gt(ZERO) ? behind : ZERO),
         overdue: status === "ACTIVE" && behind.gt(ZERO),
+        autopayCardId: plan.autopayCardId,
+        autopayConsentAt: plan.autopayConsentAt,
         nextDue: status === "ACTIVE" && next ? { date: next.due, amount: amount(next.amount) } : null,
         schedule: schedule.map((row) => ({ due: row.due, amount: amount(row.amount) })),
         createdAt: plan.createdAt,
@@ -271,7 +272,8 @@ export class PatientAccountService {
     const plan = await this.prisma.paymentPlan.findFirst({ where: { id, organizationId: user.organizationId } });
     if (!plan) throw new NotFoundException("Payment plan not found.");
     await this.prisma.$transaction(async (tx) => {
-      await tx.paymentPlan.update({ where: { id }, data: { status } });
+      // Restarting a plan later needs the patient's permission for autopay again.
+      await tx.paymentPlan.update({ where: { id }, data: { status, autopayCardId: null, autopayConsentAt: null } });
       await recordAudit(tx, user, "PAYMENT_PLAN_STATUS", "PaymentPlan", id, { details: { status }, ipAddress });
     });
     return (await this.plans(user, { patientId: plan.patientId })).find((row) => row.id === id);

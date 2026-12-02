@@ -11,6 +11,7 @@ import StatusBadge from "../../../components/ui/StatusBadge";
 import { inlineFieldClass } from "../../../components/ui/TextField";
 import { listClaims, type ClaimStatus, type ClaimSummary } from "../../../lib/api-client";
 import { CLAIM_STATUS, formatDate, formatMoney } from "../../../lib/labels";
+import LoadOlder from "../../components/LoadOlder";
 import { PageHeader } from "../../components/WorkspacePage";
 import { ReadinessBadge } from "./Readiness";
 
@@ -106,9 +107,7 @@ export default function ClaimsPage() {
           <EmptyState title="No claims here" description={view === "work" && assignee === "all" ? "Create claims from coded encounters in Charge Entry." : undefined} />
         ) : (
           <div className="-mx-5 overflow-x-auto sm:-mx-6">
-            <table className="w-full .min-w-\[900px\] {
-    min-width: 900px;
-} text-left text-sm">
+            <table className="w-full min-w-225 text-left text-sm">
               <thead className="border-b border-line text-xs uppercase tracking-wide text-ink-muted">
                 <tr>
                   <th scope="col" className="px-5 py-2.5 font-semibold sm:px-6">Claim</th>
@@ -148,6 +147,14 @@ export default function ClaimsPage() {
               </tbody>
             </table>
           </div>
+        )}
+        {rows && (
+          <LoadOlder
+            key={`${view}-${assignee}-${search}`}
+            rows={rows}
+            load={(after) => listClaims({ status: VIEWS.find((item) => item.key === view)?.status, q: search || undefined, assignee: assignee === "all" ? undefined : assignee, after })}
+            onLoaded={setRows}
+          />
         )}
       </Card>
     </>

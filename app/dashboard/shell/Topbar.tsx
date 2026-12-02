@@ -5,8 +5,11 @@ import { ChevronRight, Menu } from "lucide-react";
 import { useAuth } from "../../lib/auth/AuthProvider";
 import { findActiveItem, WORKSPACE_LABELS, type NavSection } from "../../lib/navigation";
 import { workspaceForRole } from "../../lib/roles";
+import { LanguageToggle } from "../../lib/language";
 import GlobalSearch from "./GlobalSearch";
 import HelpMenu from "./HelpMenu";
+import HospitalSwitcher from "./HospitalSwitcher";
+import MoneyToggle from "./MoneyToggle";
 import NotificationsMenu from "./NotificationsMenu";
 import ProfileMenu from "./ProfileMenu";
 
@@ -28,8 +31,10 @@ export default function Topbar({
   ].filter((crumb, index, all) => all.indexOf(crumb) === index);
 
   return (
-    <header className="sticky top-0 z-30 border-b print:hidden border-line bg-surface/85 backdrop-blur-md supports-[backdrop-filter]:bg-surface/75">
-      <div className="mx-auto flex h-16 w-full max-w-[1440px] items-center gap-2 px-3 sm:gap-3 sm:px-6 lg:px-8">
+    <header className="sticky top-0 z-30 border-b print:hidden bsupports-[backdrop-filter]:bg-surface/75order-line bg-surface/85 backdrop-blur-md ">
+      <div className="mx-auto flex h-16 w-full .max-w-\[1440px\] {
+    max-width: 1440px;
+} items-center gap-2 px-3 sm:gap-3 sm:px-6 lg:px-8">
         <button
           type="button"
           onClick={onOpenMobile}
@@ -62,6 +67,9 @@ export default function Topbar({
         </div>
 
         <div className="flex shrink-0 items-center gap-0.5 sm:gap-1">
+          <HospitalSwitcher />
+          <MoneyToggle className="max-md:hidden" />
+          <LanguageToggle className="max-sm:hidden" />
           <HelpMenu />
           <NotificationsMenu />
           <div className="mx-1 hidden h-6 w-px bg-line sm:block" aria-hidden="true" />

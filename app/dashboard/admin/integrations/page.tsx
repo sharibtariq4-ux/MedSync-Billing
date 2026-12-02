@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { fieldControlClass } from "../../../components/ui/TextField";
+import PhoneField from "../../../components/ui/PhoneField";
 import Alert from "../../../components/ui/Alert";
 import Button from "../../../components/ui/Button";
 import Card from "../../../components/ui/Card";
@@ -9,6 +9,7 @@ import Spinner from "../../../components/ui/Spinner";
 import StatusBadge, { type StatusTone } from "../../../components/ui/StatusBadge";
 import { listIntegrations, sendTestEmail, sendTestSms, type IntegrationState, type IntegrationStatus } from "../../../lib/api-client";
 import AdminSectionPage from "../AdminSectionPage";
+import AccountKeys from "./AccountKeys";
 
 const STATE: Record<IntegrationState, { label: string; tone: StatusTone }> = {
   CONNECTED: { label: "Connected", tone: "success" },
@@ -50,7 +51,7 @@ export default function IntegrationsPage() {
   return (
     <AdminSectionPage
       title="Integrations"
-      description="The services MedSync connects to. Credentials are server-side secrets and are never entered or shown in the browser."
+      description="The services MedSync connects to. You can add this practice's own Stripe and Twilio keys; saved keys are encrypted and never shown."
     >
       {error && <Alert tone="error">{error}</Alert>}
       {!items ? (
@@ -77,6 +78,9 @@ export default function IntegrationsPage() {
                     {item.requirements.map((requirement) => <li key={requirement}>{requirement}</li>)}
                   </ul>
                 </div>
+              )}
+              {item.keys && (item.key === "payments" || item.key === "sms") && (
+                <AccountKeys provider={item.key === "payments" ? "stripe" : "twilio"} keys={item.keys} onChanged={async () => setItems(await listIntegrations())} />
               )}
               {item.key === "sms" && item.state === "CONFIGURED" && <TestSms />}
               {item.key === "email" && item.state === "CONFIGURED" && (
@@ -113,8 +117,8 @@ function TestSms() {
 
   return (
     <div className="mt-4">
-      <div className="flex gap-2">
-        <input aria-label="Mobile number for the test text" type="tel" maxLength={30} placeholder="Your mobile number" className={fieldControlClass} value={phone} onChange={(event) => setPhone(event.target.value)} />
+      <div className="flex flex-wrap items-end gap-2">
+        <PhoneField label="Mobile number for the test text" value={phone} onChange={setPhone} className="min-w-64 flex-1" />
         <Button size="sm" variant="secondary" loading={busy} disabled={!phone.trim()} onClick={() => void send()}>Send test text</Button>
       </div>
       {result && <div className="mt-3"><Alert tone={result.tone}>{result.text}</Alert></div>}
