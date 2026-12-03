@@ -1,8 +1,9 @@
-import { randomInt } from "node:crypto";
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException } from "@nestjs/common";
+import { randomBytes, randomInt } from "node:crypto";
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException, OnModuleInit } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { EnrollmentCode, OrganizationStatus, PatientStatus, Prisma, User, UserRole, UserStatus } from "@prisma/client";
-import { hash } from "bcryptjs";
+import { compare, hash } from "bcryptjs";
+import { standInEmail } from "../auth/starter-key";
 import { toDataURL } from "qrcode";
 import { AppointmentService } from "../appointments/appointment.service";
 import { AuthService, ClientContext } from "../auth/auth.service";
@@ -48,7 +49,7 @@ export function normalizeQr(value: string): string {
  * chart, or an administrator's approval. Staff always need approval.
  */
 @Injectable()
-export class EnrollmentService {
+export class EnrollmentService implements OnModuleInit {
   private readonly logger = new Logger(EnrollmentService.name);
 
   constructor(
@@ -61,6 +62,75 @@ export class EnrollmentService {
     private readonly notifications: NotificationService,
     private readonly appointments: AppointmentService,
   ) {}
+
+  onModuleInit() {
+    this.auth.setFirstSignInHandler((input) => this.signInWithStarterKey(input));
+  }
+
+  /* ---------- Starter key ---------- */
+
+  /**
+   * An ID the hospital made (a staff ID, or a patient's chart ID) that nobody has used yet, with
+   * one of that hospital's starter keys: the account opens at once, already approved, and must
+   * choose its own password before anything else (AccessTokenGuard). Returns null on no match,
+   * so sign-in fails with its usual message.
+   */
+  async signInWithStarterKey(input: { code: string; key: string; email?: string; ipAddress?: string }): Promise<User | null> {
+    const code = input.code.trim().toUpperCase();
+    if (!/^[A-Z]{2,6}-\d{3,}$/.test(code) || input.key.length < 10) return null;
+    const issued = await this.prisma.memberId.findMany({
+      where: { code, status: "AVAILABLE", organization: { status: OrganizationStatus.ACTIVE } },
+      select: { organizationId: true, role: true, firstName: true, lastName: true, email: true, phone: true },
+    });
+    const charts = await this.prisma.patient.findMany({
+      where: { memberCode: code, userId: null, mergedIntoId: null, status: PatientStatus.ACTIVE, organization: { status: OrganizationStatus.ACTIVE } },
+      select: { id: true, organizationId: true, firstName: true, lastName: true, email: true, phone: true },
+    });
+    const candidates = [
+      ...issued.map((row) => ({ ...row, chartId: null as string | null })),
+      ...charts.map((row) => ({ ...row, role: UserRole.PATIENT, chartId: row.id })),
+    ];
+    for (const candidate of candidates) {
+      // Administrators also type their email, as they always do.
+      if (candidate.role === UserRole.ADMIN && (!candidate.email || candidate.email.toLowerCase() !== input.email?.trim().toLowerCase())) continue;
+      const keys = await this.prisma.starterKey.findMany({ where: { organizationId: candidate.organizationId, revokedAt: null }, select: { id: true, keyHash: true } });
+      let used: string | null = null;
+      for (const key of keys) if (await compare(input.key, key.keyHash)) used = key.id;
+      if (!used) continue;
+
+      // The ID's own email, unless another account already signs in with it.
+      const own = candidate.email?.trim().toLowerCase();
+      const free = own && !(await this.prisma.user.count({ where: { loginEmail: own } }));
+      const now = new Date();
+      const user = await this.prisma.$transaction(async (tx) => {
+        const created = await tx.user.create({
+          data: {
+            organizationId: candidate.organizationId,
+            email: free ? own : standInEmail(code),
+            // Nobody knows this password; the person chooses theirs next.
+            passwordHash: await hash(randomBytes(32).toString("base64url"), BCRYPT_ROUNDS),
+            role: candidate.role,
+            status: UserStatus.PENDING_APPROVAL,
+            requestedCode: code,
+            firstName: candidate.firstName,
+            lastName: candidate.lastName,
+            phone: candidate.phone,
+            // The hospital made this ID and gave out the key, which stands in for an emailed code.
+            emailVerifiedAt: now,
+            mustChangePassword: true,
+          },
+        });
+        const opened = await this.open(tx, created.id, created.id);
+        await tx.starterKey.update({ where: { id: used! }, data: { lastUsedAt: now } });
+        await tx.auditEvent.create({
+          data: { organizationId: candidate.organizationId, actorUserId: created.id, action: "STARTER_KEY_SIGN_IN", entityType: "User", entityId: created.id, details: { role: candidate.role, memberCode: code }, ipAddress: input.ipAddress },
+        });
+        return opened;
+      });
+      return user;
+    }
+    return null;
+  }
 
   /* ---------- Sign-up ---------- */
 

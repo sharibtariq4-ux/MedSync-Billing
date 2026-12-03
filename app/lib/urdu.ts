@@ -121,6 +121,7 @@ export const URDU: Record<string, string> = {
   "Enter your email address.": "اپنی ای میل لکھیں۔",
   "Enter your password.": "اپنا پاس ورڈ لکھیں۔",
   "Forgot password?": "پاس ورڈ بھول گئے؟",
+  "First sign-in? Type the starter key your hospital gave you.": "پہلی بار سائن ان؟ ہسپتال کی دی ہوئی اسٹارٹر کی لکھیں۔",
   "If those details match an account with a phone number, we sent a code. If it doesn't arrive, use the email link or contact your hospital.":
     "اگر یہ معلومات فون نمبر والے کسی اکاؤنٹ کی ہیں تو ہم نے کوڈ بھیج دیا ہے۔ اگر کوڈ نہ ملے تو ای میل والا لنک استعمال کریں یا اپنے ہسپتال سے رابطہ کریں۔",
   "If those details match an account with that email or phone, we sent a code.":

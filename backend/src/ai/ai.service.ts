@@ -12,7 +12,9 @@ import { ActionsService, type ActionSummary } from "./assistant/actions.service"
 import { AssistantReply, AssistantService } from "./assistant/assistant.service";
 import { KnowledgeService, type Source } from "./assistant/knowledge.service";
 import { MedicalSourcesService } from "./assistant/sources/medical-sources.service";
-import { assessEmergency, emergencyGuidance, type EmergencyLevel } from "./emergency";
+import { assessEmergency, emergencyFirstAid, emergencyGuidance, whileYouWait, type EmergencyLevel } from "./emergency";
+import { firstAidUrl } from "./assistant/first-aid";
+import { FIRST_AID_PUBLISHER } from "./assistant/knowledge.service";
 import { contextPrompt, stablePrompt } from "./prompts";
 
 /** Events streamed to the browser while MedBot answers. */
@@ -129,7 +131,7 @@ export class AiService {
       emergencyGuidance: emergencyGuidance(organization.timezone),
       model: claude ? environment.model : "Built-in assistant",
       dataMode: !claude ? "LOCAL" : organization.isSandbox ? "SANDBOX" : environment.baaInPlace ? "BAA" : "BLOCKED",
-      tools: this.tools.forUser(user).map((tool) => tool.label),
+      tools: [...new Set(this.tools.forUser(user).map((tool) => tool.label))],
     };
   }
 
@@ -320,6 +322,14 @@ export class AiService {
   /** Shows the guidance at once and ends the reply. Saving it comes after, and can't delay it. */
   private async respondToEmergency(prepared: Prepared, user: AuthenticatedUser, emit: (event: ChatEvent) => void, ipAddress?: string) {
     emit({ type: "emergency", guidance: prepared.guidance });
+    // Then first-aid steps for while help is on the way, from MedSync's guide (no lookup, so no delay).
+    const topic = emergencyFirstAid(prepared.message);
+    const steps = topic ? whileYouWait(topic) : "";
+    const sources: Source[] = topic ? [{ title: `${topic.title} (${topic.id})`, url: firstAidUrl(topic.id), publisher: FIRST_AID_PUBLISHER }] : [];
+    if (steps) {
+      emit({ type: "text", delta: steps });
+      emit({ type: "sources", sources });
+    }
     try {
       const existing = prepared.isNew
         ? null
@@ -331,7 +341,11 @@ export class AiService {
         await tx.aiMessage.create({ data: { ...common, role: AiMessageRole.USER, text: prepared.message, content: [{ role: "user", content: prepared.message }], createdAt: sentAt } });
         // The same time on both would make their order uncertain.
         const reply = await tx.aiMessage.create({
-          data: { ...common, role: AiMessageRole.ASSISTANT, text: "", content: [{ role: "assistant", content: prepared.guidance }], emergency: true, createdAt: new Date(sentAt.getTime() + 1) },
+          data: {
+            ...common, role: AiMessageRole.ASSISTANT, text: steps, content: [{ role: "assistant", content: steps ? `${prepared.guidance}\n\n${steps}` : prepared.guidance }],
+            emergency: true, createdAt: new Date(sentAt.getTime() + 1),
+            ...(sources.length ? { extras: { sources } as unknown as Prisma.InputJsonValue } : {}),
+          },
           select: { id: true },
         });
         // Nothing from before the emergency carries on, and "yes" can't confirm an old card.

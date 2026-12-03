@@ -49,6 +49,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         router.replace(`/login?next=${encodeURIComponent(next)}`);
         return null;
       }
+      // Signed in with the hospital's starter key: choosing a password comes before anything else.
+      if (user.firstSignIn) {
+        router.replace("/set-password");
+        return null;
+      }
       // Set before any page is shown, so no amount ever appears in the wrong currency.
       setMoneySettings(user.organization);
       return { status: "authenticated", user, error: null };

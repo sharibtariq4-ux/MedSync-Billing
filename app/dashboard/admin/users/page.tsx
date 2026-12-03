@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { Check, Copy, UserPlus } from "lucide-react";
 import Alert from "../../../components/ui/Alert";
 import Avatar from "../../../components/ui/Avatar";
@@ -25,6 +26,7 @@ import { copyText } from "../../../lib/clipboard";
 import { formatDate, formatDateTime, personName } from "../../../lib/labels";
 import { ROLE_LABELS, type ApiRole } from "../../../lib/roles";
 import AdminSectionPage from "../AdminSectionPage";
+import StarterKeysCard from "./StarterKeysCard";
 
 const STAFF_ROLES: ApiRole[] = ["ADMIN", "DOCTOR", "RECEPTIONIST", "BILLING_SPECIALIST"];
 
@@ -116,6 +118,8 @@ export default function UsersPage() {
         </div>
         <Button icon={<UserPlus className="size-4" aria-hidden="true" />} onClick={() => setInviting(true)}>Invite staff member</Button>
       </div>
+
+      <StarterKeysCard />
 
       {notice && <div className="mb-4"><Alert tone="success">{notice}</Alert></div>}
       {error && <Alert tone="error">{error}</Alert>}
@@ -217,6 +221,9 @@ export default function UsersPage() {
                       {user.twoFactorEnabled && !user.isSelf && (
                         <Button size="sm" variant="ghost" onClick={() => void resetTwoFactor(user)}>Reset 2-step</Button>
                       )}
+                      <Link href={`/dashboard/admin/audit-logs?user=${user.id}`} className="ml-1 inline-flex min-h-8 items-center rounded-md px-2 text-sm text-brand-blue hover:bg-surface-muted">
+                        History
+                      </Link>
                       {rowError?.id === user.id && <p role="alert" className="mt-1 text-xs font-medium text-red-600">{rowError.message}</p>}
                     </td>
                   </tr>

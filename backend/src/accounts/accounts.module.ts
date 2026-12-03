@@ -2,6 +2,7 @@ import { Body, Controller, Delete, Get, HttpCode, Module, Param, ParseEnumPipe, 
 import { ConfigService } from "@nestjs/config";
 import { Throttle } from "@nestjs/throttler";
 import { AccountType } from "@prisma/client";
+import { IsOptional, IsString, MaxLength } from "class-validator";
 import { Request, Response } from "express";
 import { AppointmentModule } from "../appointments/appointment.module";
 import { AccessTokenGuard } from "../auth/access-token.guard";
@@ -25,6 +26,13 @@ import {
 import { EnrollmentService } from "./enrollment.service";
 import { PanelService } from "./panel.service";
 import { SignInCodeService } from "./sign-in-code.service";
+import { StarterKeysService } from "./starter-keys.service";
+
+class CreateStarterKeyDto {
+  @IsOptional() @IsString() @MaxLength(60) label?: string;
+  /** Optional: the administrator's own key. Left empty, MedSync makes a strong one. */
+  @IsOptional() @IsString() @MaxLength(64) key?: string;
+}
 
 /** Sign-up, codes and passwords: 10 tries per minute for each network address. */
 const CREDENTIAL_LIMIT = { default: { limit: 10, ttl: 60_000 } };
@@ -301,10 +309,34 @@ export class PanelController {
   }
 }
 
+/** The hospital's shared first sign-in keys. Administrators only. */
+@Controller("starter-keys")
+@UseGuards(AccessTokenGuard, PermissionsGuard)
+@RequirePermissions(Permission.UsersManage)
+export class StarterKeysController {
+  constructor(private readonly keys: StarterKeysService) {}
+
+  @Get()
+  list(@CurrentUser() user: AuthenticatedUser) {
+    return this.keys.list(user);
+  }
+
+  @Post()
+  @Throttle(CREDENTIAL_LIMIT)
+  create(@Body() dto: CreateStarterKeyDto, @CurrentUser() user: AuthenticatedUser, @Req() request: Request) {
+    return this.keys.create(dto, user, request.ip);
+  }
+
+  @Delete(":id")
+  revoke(@Param("id") id: string, @CurrentUser() user: AuthenticatedUser, @Req() request: Request) {
+    return this.keys.revoke(id, user, request.ip);
+  }
+}
+
 @Module({
   imports: [AuthModule, AppointmentModule, ChatModule],
-  controllers: [AccountSignInController, MyHospitalsController, PanelController],
-  providers: [EnrollmentService, SignInCodeService, PanelService, DirectoryService],
+  controllers: [AccountSignInController, MyHospitalsController, PanelController, StarterKeysController],
+  providers: [EnrollmentService, SignInCodeService, PanelService, DirectoryService, StarterKeysService],
   // Used by MedBot for access changes an administrator confirms.
   exports: [PanelService],
 })

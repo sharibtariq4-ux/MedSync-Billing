@@ -8,7 +8,16 @@ type Article = { id: string; source: string; kind: string; title: string; aliase
 type Entry = { article: Article; names: string[]; length: number };
 type Index = { entries: Entry[]; postings: Map<string, Array<[number, number]>>; averageLength: number; links: Map<string, Source[]>; version: string };
 
+/** MedSync's own first-aid and minor-illness guide (src/ai/assistant/first-aid.ts). */
+export const FIRST_AID_SOURCE = "MedSync first aid";
+export const FIRST_AID_PUBLISHER = "MedSync first-aid guide (general information)";
+/** Its two kinds of article. They're shown whole, because every part matters. */
+export const GUIDE_KINDS = ["FIRST_AID", "MINOR_ILLNESS"];
+/** "What should I do?", "how do I treat a burn", "my son has a nosebleed": a practical question. */
+const PRACTICAL = /\b(what (should|do|can|to) (i|we|you)? ?do|what to do|first aid|how (do|can|should) (i|we)|how to (treat|help|stop|handle|deal|manage|get rid|ease|soothe|relieve)|home (remedy|remedies|care|treatment)|self ?care|help|stop|i|i'?m|i'?ve|my|me|we|our|someone|somebody|he|she|his|her|son|daughter|child|kid|got|have|having|feel\w*|hurts?)\b/;
+
 const PUBLISHERS: Record<string, string> = {
+  [FIRST_AID_SOURCE]: FIRST_AID_PUBLISHER,
   MedlinePlus: "MedlinePlus, National Library of Medicine",
   "MedlinePlus Connect": "MedlinePlus, National Library of Medicine",
   openFDA: "FDA label on DailyMed, National Library of Medicine",
@@ -39,7 +48,15 @@ const SECTIONS: Array<[RegExp, RegExp]> = [
   [/\b(prepare|fasting|before the test)\b/, /prepare/i],
 ];
 
-const stem = (word: string) => (word.length > 4 ? word.replace(/ies$/, "y").replace(/(?<!s|u|i)s$/, "") : word);
+/** Past tenses people type for injuries: "my dog bit me", "I got stung", "I burnt my hand". */
+const FORMS: Record<string, string> = {
+  // Not "cutting": that's another name for self-harm, which must never become a cut's first aid.
+  bit: "bite", bitten: "bite", stung: "sting", burnt: "burn", burned: "burn", burning: "burn", scraped: "scrape", grazed: "graze", vomit: "vomiting", vomited: "vomiting", vomits: "vomiting",
+  twisted: "twist", sprained: "sprain", scalded: "scald", fainted: "faint", choked: "choke", bleed: "bleeding", bled: "bleeding",
+};
+const stem = (word: string) => FORMS[word] ?? (word.length > 4 ? word.replace(/ies$/, "y").replace(/(?<!s|u|i)s$/, "") : word);
+/** Name words too general to pick a first-aid topic on their own. */
+const GENERIC = new Set(["minor", "severe", "suspected", "adult", "child", "over", "year", "people", "with", "attack", "reaction", "and", "in", "the", "person", "someone", "feeling", "very", "small", "eye", "hot", "skin", "pain", "sore"]);
 export const words = (text: string) => (text.toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "").match(/[a-z0-9]+/g) ?? []).map(stem);
 const useful = (text: string) => [...new Set((text.toLowerCase().match(/[a-z0-9]+/g) ?? []).filter((word) => word.length > 1 && !STOP_WORDS.has(word)).map(stem))];
 
@@ -78,6 +95,9 @@ export class KnowledgeService implements OnApplicationBootstrap {
       }
     }
     const asked = terms.join(" ");
+    // A practical question gets the guide's steps before a reference article on the same thing.
+    const practical = PRACTICAL.test(question.toLowerCase());
+    const guideBonus = practical ? 10 : -3;
     const results: Array<{ entry: Entry; score: number; named: boolean }> = [];
     for (const [position, base] of scores) {
       const entry = index.entries[position];
@@ -93,9 +113,17 @@ export class KnowledgeService implements OnApplicationBootstrap {
         else if (terms.every((term) => nameWords.includes(term))) nameScore = Math.max(nameScore, 12 + bonus - nameWords.length);
       });
       const coverage = matched.get(position)!.size / terms.length;
+      // "I have a cut on my finger, what can I do?": in a practical question, one specific word of
+      // a first-aid topic's names ("cut", "dog", "sting") is enough, even if other words aren't in it.
+      if (!nameScore && practical && GUIDE_KINDS.includes(entry.article.kind)) {
+        const own = new Set(entry.names.flatMap((name) => name.split(" ")).filter((word) => word.length >= 3 && !GENERIC.has(word)));
+        const hits = terms.filter((term) => own.has(term)).length;
+        if (hits) nameScore = 22 + hits * 4;
+      }
       // Without a matching name, most of the words must be in the article.
       if (!nameScore && (coverage < 0.6 || base < 9)) continue;
-      results.push({ entry, score: base * coverage + nameScore, named: nameScore >= 30 });
+      const bonus = nameScore && GUIDE_KINDS.includes(entry.article.kind) ? guideBonus : 0;
+      results.push({ entry, score: base * coverage + nameScore + bonus, named: nameScore >= 30 });
     }
     results.sort((a, b) => b.score - a.score);
     // If the question names something, other articles that only mention it aren't shown.
@@ -130,6 +158,8 @@ export class KnowledgeService implements OnApplicationBootstrap {
 
   /** Whole lines from the part that answers the question. Never reworded. */
   excerpt(article: { body: string; kind: string }, question: string): string {
+    // The guide's topics are short, and a warning left out could matter.
+    if (GUIDE_KINDS.includes(article.kind)) return article.body;
     const parts = article.body.split(/\n?## /).map((part, position) => {
       const [first, ...rest] = part.split("\n");
       return position === 0 && !article.body.startsWith("## ") ? { heading: "", lines: part.split("\n") } : { heading: first, lines: rest };

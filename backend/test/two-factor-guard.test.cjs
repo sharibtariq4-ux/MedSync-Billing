@@ -5,14 +5,18 @@ const { Reflector } = require("@nestjs/core");
 const { AccessTokenGuard } = require("../dist/auth/access-token.guard.js");
 const { AllowWithoutTwoFactor } = require("../dist/auth/allow-without-two-factor.decorator.js");
 
+const { AllowBeforePasswordChange } = require("../dist/auth/allow-before-password-change.decorator.js");
+
 class Open {}
 AllowWithoutTwoFactor()(Open);
 class Normal {}
+class FirstPassword {}
+AllowBeforePasswordChange()(FirstPassword);
 
-function run({ role = "DOCTOR", required = true, enabled = false, controller = Normal }) {
+function run({ role = "DOCTOR", required = true, enabled = false, controller = Normal, mustChangePassword = false }) {
   const request = { headers: { authorization: "Bearer token" } };
   const record = {
-    id: "u", organizationId: "o", email: "x@example.com", role,
+    id: "u", organizationId: "o", email: "x@example.com", role, mustChangePassword,
     totpEnabledAt: enabled ? new Date() : null, organization: { requireTwoFactor: required, accountType: "HOSPITAL" },
     memberCode: "DOC-2001", isSuperAdmin: false, primaryUserId: null, primaryUser: null,
   };
@@ -33,6 +37,12 @@ test("staff without required two-step sign-in are refused", async () => {
 
 test("they can still reach what they need to set it up", async () => {
   assert.equal((await run({ controller: Open })).allowed, true);
+});
+
+test("after a starter-key sign-in, only the choose-a-password routes work", async () => {
+  await assert.rejects(run({ role: "PATIENT", mustChangePassword: true }), /Choose your own password/);
+  await assert.rejects(run({ enabled: true, mustChangePassword: true }), /Choose your own password/);
+  assert.equal((await run({ role: "PATIENT", mustChangePassword: true, controller: FirstPassword })).allowed, true);
 });
 
 test("everyone else is unaffected, and two-step details don't leak into the request", async () => {

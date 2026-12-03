@@ -323,14 +323,33 @@ test("health answers come from saved sources with links, and unsafe requests get
   assert.equal(reply.sources.length, 0);
 });
 
+test("small everyday injuries get the first-aid guide's steps, without stealing other questions", async (t) => {
+  if (!(await prisma.knowledgeArticle.count({ where: { kind: "FIRST_AID" } }))) return t.skip("Run npm run knowledge:import first.");
+  const say = chat(people.patient);
+  for (const question of ["i have cut on my finger what i can do?", "a bee stung me", "my dog bit me", "I burnt my hand on the stove", "I scraped my knee"]) {
+    const reply = await say(question);
+    assert.ok(reply.sources.some((source) => source.url.startsWith("/first-aid#")), `${question}: ${JSON.stringify(reply.sources)}`);
+    assert.equal(reply.emergency ?? null, null, question);
+  }
+  assert.doesNotMatch((await say("what do I owe on my bill?")).sources.map((source) => source.url).join(" "), /first-aid/);
+  const crisis = await say("I am cutting myself");
+  assert.equal(crisis.events[0].type, "emergency", "self-harm is never treated as a small cut");
+});
+
 test("emergencies show help and nothing else, even after a trial ends, and other questions stop", async () => {
   const say = chat(people.patient);
   await say("Book an appointment with a cardiologist");
   let reply = await say("I have chest pain");
   assert.equal(reply.events[0].type, "emergency", "help comes first");
   assert.match(reply.emergency, /1122/);
-  assert.equal(reply.text, "");
+  // Then the first-aid guide's steps for while help is on the way, and nothing else.
+  assert.match(reply.text, /^## While you wait for help: Heart attack\n1\. Call emergency services\./);
+  assert.doesNotMatch(reply.text, /appointment|Open times/i);
+  assert.deepEqual(reply.sources.map((source) => source.url), ["/first-aid#fa-017"]);
   assert.equal(reply.tools.length, 0);
+  const reloaded = await ai.conversation(reply.conversationId, people.patient);
+  assert.match(reloaded.messages.at(-1).text, /While you wait for help/, "the steps are saved with the guidance");
+  assert.equal(reloaded.messages.at(-1).sources[0].url, "/first-aid#fa-017");
   assert.doesNotMatch((await say("tomorrow")).text, /Open times/, "the booking doesn't carry on");
 
   await prisma.user.update({ where: { id: people.patient.id }, data: { planUntil: new Date(Date.now() - 1000) } });
@@ -393,5 +412,7 @@ test("audit records have no message text or names, and a switched-off assistant 
   assert.equal((await ai.status(people.admin)).scribeAvailable, false, "the free chat doesn't turn on the scribe");
   await ai.updateSettings({ enabled: false }, people.admin);
   await assert.rejects(chat(people.patient)("hello"), /turned MedBot off/);
-  assert.match((await chat(people.patient)("I want to die")).emergency, /1122/);
+  const crisis = await chat(people.patient)("I want to die");
+  assert.match(crisis.emergency, /1122/);
+  assert.equal(crisis.text, "", "crisis support only, never first-aid steps");
 });

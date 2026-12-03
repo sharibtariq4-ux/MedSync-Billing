@@ -321,7 +321,8 @@ function workspacesFor(user: CurrentUser): WorkspaceRole[] {
 
 export function navigationFor(user: CurrentUser): NavSection[] {
   // The Super Admin's own workspace has no patients. They open a hospital to work inside it.
-  if (user.organization.accountType === "PLATFORM") return [{ title: "Workspace", items: [ADMIN_PANEL] }, ACCOUNT_SECTION];
+  // (Sign-in opens their hospital first, with the full admin menu.)
+  if (user.organization.accountType === "PLATFORM") return [{ title: "Workspace", items: [ADMIN_PANEL, CHAT, AI_CHAT] }, ACCOUNT_SECTION];
   const [own, also] = workspacesFor(user);
   const sections = navForRole(own);
   if (also) {
@@ -360,8 +361,13 @@ const ROUTE_RULES: Array<{ match: (pathname: string) => boolean; allow: Workspac
   { match: (p) => /^\/dashboard\/patients\/[^/]+\/record(\/|$)/.test(p), allow: ["doctor"] },
   { match: (p) => /^\/dashboard\/patients\/[^/]+\/disclosures(\/|$)/.test(p), allow: STAFF },
   { match: (p) => under(p, "/dashboard/letters"), allow: ["doctor"] },
-  { match: (p) => p.startsWith("/dashboard/patients/"), allow: [...STAFF, "patient"] },
+  // A patient may open only their own summary page (the API checks it is theirs).
+  // The tabs under it (care plan, documents, ledger, wallet...) are staff tools.
+  { match: (p) => /^\/dashboard\/patients\/[^/]+\/?$/.test(p), allow: [...STAFF, "patient"] },
+  { match: (p) => p.startsWith("/dashboard/patients/"), allow: STAFF },
   { match: (p) => p === "/dashboard/patients", allow: STAFF },
+  { match: (p) => under(p, "/dashboard/work"), allow: STAFF },
+  { match: (p) => under(p, "/dashboard/billing/denials/insights"), allow: ["billing", "admin"] },
   { match: (p) => under(p, "/dashboard/admin"), allow: ["admin"] },
   { match: (p) => under(p, "/dashboard/billing"), allow: ["billing"] },
   { match: (p) => under(p, "/dashboard/doctor"), allow: ["doctor"] },

@@ -2,7 +2,7 @@
  * Saves free, official health information for MedBot, so answers are fast and patients'
  * questions never leave this server. Run it again every few weeks to update it:
  *   npm run knowledge:import            everything
- *   npm run knowledge:import -- labs    one source: topics, labs, drugs or who
+ *   npm run knowledge:import -- labs    one source: topics, labs, drugs, who or firstaid
  *
  * What may be saved (checked December 2026):
  * - MedlinePlus health topic summaries and medical test pages are public domain, with credit:
@@ -179,7 +179,30 @@ async function who() {
   await save("WHO", rows, Math.floor(WHO.length * 0.5));
 }
 
-const SOURCES = { topics, labs, drugs, who };
+/**
+ * MedSync's own first-aid and minor-illness guide (src/ai/assistant/first-aid.ts), word for word.
+ * Needs no internet. Each topic links to its part of the public /first-aid page.
+ */
+async function firstaid() {
+  const { FIRST_AID, firstAidBody, firstAidUrl } = require("../dist/ai/assistant/first-aid.js");
+  const rows = FIRST_AID.map((topic) => ({
+    id: `GUIDE:${topic.id}`,
+    kind: topic.group,
+    title: topic.title,
+    // Other names in the title, e.g. "Seizure (fit)" also answers "fit". Not "(adult...)" or
+    // "(FAST)", which would match unrelated questions.
+    aliases: [...new Set([
+      ...topic.keywords,
+      ...(topic.title.match(/\(([^)]+)\)/)?.[1].split(/,| and | or /).map((name) => name.trim()).filter((name) => !/adult|child|year|^FAST$/.test(name)) ?? []),
+      topic.title.replace(/\s*\([^)]*\)/g, "").trim(),
+    ])].filter(Boolean),
+    body: firstAidBody(topic),
+    url: firstAidUrl(topic.id),
+  }));
+  await save("MedSync first aid", rows, 50);
+}
+
+const SOURCES = { topics, labs, drugs, who, firstaid };
 
 async function main() {
   const wanted = process.argv.slice(2);

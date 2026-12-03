@@ -421,10 +421,8 @@ export default function AiChatPage() {
                         <div className="border-t border-line pt-2">
                           <p className="flex items-center gap-1.5 text-xs font-semibold text-ink"><BookOpen className="size-3.5" aria-hidden="true" /> Sources</p>
                           <ul className="mt-1 space-y-1 text-xs">
-                            {entry.sources.filter((source) => /^https:\/\//.test(source.url)).map((source) => (
-                              <li key={source.url} className=".break-words {
-    overflow-wrap: break-word;
-}">
+                            {entry.sources.filter((source) => /^https:\/\//.test(source.url) || /^\/first-aid(#[a-z0-9-]+)?$/.test(source.url)).map((source) => (
+                              <li key={source.url} className="break-words">
                                 <a href={source.url} target="_blank" rel="noopener noreferrer" className="font-medium text-brand-blue underline-offset-2 hover:underline">{source.title}</a>
                                 <span className="text-ink-muted"> · {source.publisher}</span>
                               </li>

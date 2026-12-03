@@ -6,7 +6,8 @@ import Button from "../../../components/ui/Button";
 import Spinner from "../../../components/ui/Spinner";
 import StatusBadge, { type StatusTone } from "../../../components/ui/StatusBadge";
 import { fieldControlClass } from "../../../components/ui/TextField";
-import { listAuditEvents, type AuditEvent } from "../../../lib/api-client";
+import { listAuditEvents, listUsers, type AuditEvent, type OrgUser } from "../../../lib/api-client";
+import { ROLE_LABELS } from "../../../lib/roles";
 import { useAuth } from "../../../lib/auth/AuthProvider";
 import { formatDateTime, humanizeAction, personName } from "../../../lib/labels";
 import { zonedDayRange } from "../../../lib/zoned-time";
@@ -37,6 +38,24 @@ export default function AuditLogsPage() {
   const [to, setTo] = useState("");
   const [error, setError] = useState("");
   const [loadingMore, setLoadingMore] = useState(false);
+  // One person's history. "History" on User Management opens this page with ?user=<their id>.
+  // Pages under AuthProvider only render in the browser (after the session check), so the address is readable here.
+  const [person, setPerson] = useState<string>(() =>
+    typeof window === "undefined" ? "" : new URLSearchParams(window.location.search).get("user") ?? "",
+  );
+  const [people, setPeople] = useState<OrgUser[]>([]);
+
+  useEffect(() => {
+    listUsers().then(setPeople).catch(() => undefined);
+  }, []);
+
+  function choosePerson(id: string) {
+    setPerson(id);
+    const url = new URL(window.location.href);
+    if (id) url.searchParams.set("user", id);
+    else url.searchParams.delete("user");
+    window.history.replaceState(null, "", url);
+  }
 
   const range = {
     from: from ? zonedDayRange(from, timeZone).start.toISOString() : undefined,
@@ -45,7 +64,7 @@ export default function AuditLogsPage() {
 
   useEffect(() => {
     let cancelled = false;
-    listAuditEvents({ action, ...range, limit: 50 })
+    listAuditEvents({ action, userId: person, ...range, limit: 50 })
       .then((result) => {
         if (cancelled) return;
         setItems(result.items);
@@ -61,13 +80,13 @@ export default function AuditLogsPage() {
     };
     // range is derived from from/to/timeZone
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [action, from, to, timeZone]);
+  }, [action, person, from, to, timeZone]);
 
   async function loadMore() {
     if (!cursor) return;
     setLoadingMore(true);
     try {
-      const result = await listAuditEvents({ action, ...range, cursor, limit: 50 });
+      const result = await listAuditEvents({ action, userId: person ?? "", ...range, cursor, limit: 50 });
       setItems((current) => [...(current ?? []), ...result.items]);
       setCursor(result.nextCursor);
     } catch (loadError) {
@@ -91,6 +110,13 @@ export default function AuditLogsPage() {
               {actions.map((option) => <option key={option} value={option}>{humanizeAction(option)}</option>)}
             </select>
           </div>
+          <div className="md:w-64">
+            <label htmlFor="audit-person" className="mb-1 block text-xs font-semibold text-ink-muted">Person</label>
+            <select id="audit-person" className={`${fieldControlClass} py-2`} value={person ?? ""} onChange={(e) => choosePerson(e.target.value)}>
+              <option value="">Everyone</option>
+              {people.map((option) => <option key={option.id} value={option.id}>{personName(option)} ({ROLE_LABELS[option.role]})</option>)}
+            </select>
+          </div>
           <div>
             <label htmlFor="audit-from" className="mb-1 block text-xs font-semibold text-ink-muted">From</label>
             <input id="audit-from" type="date" className={`${fieldControlClass} py-2`} value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} />
@@ -99,8 +125,8 @@ export default function AuditLogsPage() {
             <label htmlFor="audit-to" className="mb-1 block text-xs font-semibold text-ink-muted">To</label>
             <input id="audit-to" type="date" className={`${fieldControlClass} py-2`} value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} />
           </div>
-          {(action || from || to) && (
-            <Button size="sm" variant="ghost" onClick={() => { setAction(""); setFrom(""); setTo(""); }}>Clear filters</Button>
+          {(action || person || from || to) && (
+            <Button size="sm" variant="ghost" onClick={() => { setAction(""); choosePerson(""); setFrom(""); setTo(""); }}>Clear filters</Button>
           )}
         </div>
 

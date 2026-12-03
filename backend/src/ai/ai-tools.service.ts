@@ -171,6 +171,7 @@ export class AiToolsService {
     const steps: Record<string, string> = {
       search_live_health_sources: "Checking today's official sources",
       summarize_health_sources: "Writing a simple summary",
+      search_first_aid_guide: "Checking MedSync's first-aid guide",
       find_open_slots: "Finding open appointment times",
     };
     return this.tools.find((tool) => tool.name === name)?.label ?? steps[name] ?? "Looking that up";

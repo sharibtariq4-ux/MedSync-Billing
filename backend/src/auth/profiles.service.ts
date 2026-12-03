@@ -40,11 +40,12 @@ export class ProfilesService {
   /** The profile a sign-in opens: the Super Admin's main one, otherwise the hospital used last. */
   choose<T extends Pick<User, "status" | "primaryUserId" | "isSuperAdmin" | "lastLoginAt">>(profiles: T[]): T | null {
     const active = profiles.filter((profile) => profile.status === UserStatus.ACTIVE);
-    return (
-      active.find((profile) => profile.isSuperAdmin && !profile.primaryUserId) ??
-      [...active].sort((a, b) => (b.lastLoginAt?.getTime() ?? 0) - (a.lastLoginAt?.getTime() ?? 0))[0] ??
-      null
-    );
+    const recent = (rows: T[]) => [...rows].sort((a, b) => (b.lastLoginAt?.getTime() ?? 0) - (a.lastLoginAt?.getTime() ?? 0))[0];
+    const main = active.find((profile) => profile.isSuperAdmin && !profile.primaryUserId);
+    // The Super Admin opens their last-used hospital, with the full menu and the Admin Panel. Their
+    // own platform workspace has no patients; it stays one click away under My Hospitals.
+    if (main) return recent(active.filter((profile) => profile.primaryUserId)) ?? main;
+    return recent(active) ?? null;
   }
 
   /** Creates the person's profile in another hospital, or updates the one already there. */

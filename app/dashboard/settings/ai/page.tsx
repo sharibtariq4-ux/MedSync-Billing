@@ -96,7 +96,8 @@ export default function AiSettingsPage() {
               <div>
                 <p className="text-sm font-semibold text-ink">What MedBot can look up for you</p>
                 <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-ink-muted">
-                  {status.tools.map((tool) => <li key={tool}>{tool}</li>)}
+                  {/* Some lookups share a label, such as two ways of reading the schedule. */}
+                  {[...new Set(status.tools)].map((tool) => <li key={tool}>{tool}</li>)}
                 </ul>
               </div>
             )}

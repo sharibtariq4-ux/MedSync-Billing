@@ -23,6 +23,7 @@ import { ClinicalModule } from "../clinical/clinical.module";
 import { AiToolsService } from "./ai-tools.service";
 import { ActionsService } from "./assistant/actions.service";
 import { AssistantService } from "./assistant/assistant.service";
+import { FIRST_AID, FIRST_AID_RULES } from "./assistant/first-aid";
 import { KnowledgeService } from "./assistant/knowledge.service";
 import { RecordsService } from "./assistant/records.service";
 import { HealthSummaryService } from "./assistant/sources/health-summary.service";
@@ -145,9 +146,18 @@ export class AiController {
   }
 }
 
+/** For the public /first-aid page that MedBot's answers link to. General information only. */
+@Controller("first-aid")
+export class FirstAidController {
+  @Get()
+  guide() {
+    return { rules: FIRST_AID_RULES, topics: FIRST_AID };
+  }
+}
+
 @Module({
   imports: [AuthModule, AppointmentModule, ProviderModule, BillingModule, PatientModule, EncounterModule, UserModule, OperationsModule, WorkModule, ClinicalModule, AccountsModule],
-  controllers: [AiController],
+  controllers: [AiController, FirstAidController],
   providers: [AiService, AiToolsService, AssistantService, ActionsService, KnowledgeService, RecordsService, MedicalSourcesService, HealthSummaryService],
 })
 export class AiModule {}

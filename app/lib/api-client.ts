@@ -69,7 +69,20 @@ export type CurrentUser = SessionUser & {
   permissions: string[];
   /** Two-step sign-in: on for this account, and whether the organization requires it. */
   twoFactor?: { enabled: boolean; required: boolean };
+  /** Signed in with the hospital's starter key: their own password (and maybe email) comes first. */
+  firstSignIn?: { needsEmail: boolean } | null;
 };
+
+/* ---------- Starter keys ---------- */
+
+export type StarterKey = { id: string; label: string; createdAt: string; lastUsedAt: string | null; revokedAt: string | null };
+export const listStarterKeys = () => apiRequest<{ keys: StarterKey[]; firstSignIns: number }>("/starter-keys");
+export const createStarterKey = (input: { label?: string; key?: string }) =>
+  apiRequest<StarterKey & { key: string }>("/starter-keys", { method: "POST", body: JSON.stringify(input) });
+export const revokeStarterKey = (id: string) => apiRequest<{ revoked: true }>(`/starter-keys/${id}`, { method: "DELETE" });
+/** After signing in with a starter key. */
+export const chooseFirstPassword = (input: { password: string; email?: string }) =>
+  apiRequest<{ saved: true }>("/auth/first-password", { method: "POST", body: JSON.stringify(input) });
 
 export type ApiPatientRecord = {
   id: string;
@@ -1879,7 +1892,7 @@ export type AuditEvent = {
   actor: { id: string; email: string; firstName: string | null; lastName: string | null; role: ApiRole } | null;
 };
 
-export function listAuditEvents(query: { action?: string; cursor?: string; from?: string; to?: string; limit?: number } = {}) {
+export function listAuditEvents(query: { action?: string; userId?: string; cursor?: string; from?: string; to?: string; limit?: number } = {}) {
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(query)) if (value !== undefined && value !== "") params.set(key, String(value));
   return apiRequest<{ items: AuditEvent[]; nextCursor: string | null; actions: string[] }>(`/audit-events?${params}`);

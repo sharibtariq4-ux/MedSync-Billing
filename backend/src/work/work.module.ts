@@ -1,4 +1,4 @@
-import { Controller, Get, Injectable, Module, UseGuards } from "@nestjs/common";
+import { Controller, ForbiddenException, Get, Injectable, Module, UseGuards } from "@nestjs/common";
 import { AppointmentStatus, ClaimStatus, CodingStatus, EligibilityStatus, EncounterStatus, PaymentStatus, UserRole } from "@prisma/client";
 import { AccessTokenGuard } from "../auth/access-token.guard";
 import { AuthModule } from "../auth/auth.module";
@@ -470,6 +470,8 @@ export class WorkController {
 
   @Get()
   list(@CurrentUser() user: AuthenticatedUser) {
+    // "My Work" is a staff to-do list. Patients have their own portal.
+    if (user.role === UserRole.PATIENT) throw new ForbiddenException("My Work is for staff accounts.");
     return this.work.forUser(user);
   }
 }

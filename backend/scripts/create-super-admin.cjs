@@ -95,7 +95,7 @@ function profile() {
 }
 
 async function setPassword(prisma) {
-  const admin = await prisma.user.findFirst({ where: { isSuperAdmin: true, primaryUserId: null }, select: { id: true, organizationId: true } });
+  const admin = await prisma.user.findFirst({ where: { isSuperAdmin: true, primaryUserId: null }, select: { id: true, organizationId: true, loginId: true } });
   if (!admin) throw new Error("There's no Super Admin yet. Run npm run admin:create first.");
   const passwordHash = await askPassword();
   const now = new Date();
@@ -106,7 +106,7 @@ async function setPassword(prisma) {
     await tx.session.updateMany({ where: { userId: { in: profiles.map((row) => row.id) }, revokedAt: null }, data: { revokedAt: now, revokedReason: "PASSWORD_CHANGED" } });
     await tx.auditEvent.create({ data: { organizationId: admin.organizationId, actorUserId: admin.id, action: "SUPER_ADMIN_PASSWORD_SET", entityType: "User", entityId: admin.id } });
   });
-  console.log(`Password saved. On the Admin sign-in page, use ${ID}, the Super Admin's email and this password.`);
+  console.log(`Password saved. On the Admin sign-in page, use ${admin.loginId ?? ID}, the Super Admin's email and this password.`);
 }
 
 async function create(prisma, email, withoutPassword) {

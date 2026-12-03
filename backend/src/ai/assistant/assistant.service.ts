@@ -9,7 +9,7 @@ import { PrismaService } from "../../prisma/prisma.service";
 import { ProviderService } from "../../providers/provider.service";
 import { AiToolsService } from "../ai-tools.service";
 import { ACTION_KINDS, ActionKind, ActionsService } from "./actions.service";
-import { KnowledgeHit, KnowledgeService, Source } from "./knowledge.service";
+import { GUIDE_KINDS, KnowledgeHit, KnowledgeService, Source } from "./knowledge.service";
 import { HealthSummaryService } from "./sources/health-summary.service";
 import { AHA_LINKS, LiveDocument, MedicalSourcesService } from "./sources/medical-sources.service";
 import { clockText, dayText, normalize, Period, readDate, readPeriod, readSpecialty, readTime, saysNo, saysYes } from "./language";
@@ -68,6 +68,10 @@ type Intent = {
 
 const WAITING: AppointmentStatus[] = [AppointmentStatus.SCHEDULED, AppointmentStatus.CONFIRMED];
 const NAME_END = /\b(please|for|with|on|at|in|tomorrow|today|yesterday|next|this|because|phone|age|aged|born|dob|mobile|number|male|female|appointment|visit|chart|record|history|summary|access|account|to|from|and|off|his|her|their)\b/i;
+/** A question about what to do for an injury or a minor illness. */
+const FIRST_AID_QUESTION =
+  /\b(what (should|can|do|could) (i|we|you) do|what (i|we) (can|should|could) do|what to do|what do i do|first aid|how (do|can|should|to) (i |we )?(treat|stop|help|handle|deal with|ease|relieve|soothe|clean|care for|get rid of|heal|cure)|home (remedy|remedies|treatment|care)|what helps|(i|i've|i have|ive|my \w+ (has|got)|he|she) (got |have |has )?(a |an )?(cut|burn\w*|scald\w*|sting|bite|bit|graze|scrape|blister|splinter|sprain\w*|nosebleed|twisted|stung|bitten))\b/;
+
 const HEALTH_WORDS =
   /\b(symptoms?|causes?|treatment|prevent\w*|prevention|disease|infection|condition|side effects?|vaccin\w*|medicines?|diabetes|fever|flu|blood pressure|cholesterol|cough|cold|pain|ache|rash|allerg\w*|asthma|cancer|pregnan\w*|diet|exercise|healthy|surgery|procedure|lab|insurance|deductible|copay|coinsurance|headache|nausea|vomiting|diarrhea|dizz\w*|tired|sleep|anxiety|depression|injury|wound|jaundice|anemia|obesity)\b/;
 
@@ -173,6 +177,13 @@ export class AssistantService {
     // "What is a deductible?" is a question to look up, even if a word also matches a page.
     if (/^(what (is|are|does)|define|explain|meaning of|tell me about|symptoms|causes|how (is|are|do|does|can) .*(spread|work|prevent\w*|treat\w*|caused))\b/.test(text) && !/\b(my|our|today|todays|tomorrow|schedule|appointments?|pending claims?|claim status|revenue|balance)\b/.test(text) && !this.hasCode(context)) {
       const answer = await this.healthAnswer(context, text, 34);
+      if (answer) return answer;
+    }
+
+    // "I have a cut on my finger, what can I do?" or "what to do for a bee sting": first aid,
+    // not a to-do list or a booking. Only answered when the guide or a health article matches.
+    if (FIRST_AID_QUESTION.test(text) && !/\b(bills?|balance|owe|pay\w*|appointments?|book\w*|cancel\w*|reschedul\w*|insurance|claims?|password|account)\b/.test(text)) {
+      const answer = await this.healthAnswer(context, text, 22);
       if (answer) return answer;
     }
 
@@ -361,8 +372,13 @@ export class AssistantService {
   /** The limit first, then general information if there is any, then the next step. */
   private async limited(context: Context, rule: string): Promise<Answer> {
     const answer = await this.healthAnswer(context, context.text, 34);
+    const fromGuide = context.tools.includes("search_first_aid_guide");
+    // For a symptom the first-aid guide covers, its advice is the point; the limit is said gently.
+    const intro = fromGuide && /^I can't diagnose/.test(rule)
+      ? "I can't diagnose you, but here's what usually helps, and when to get care:"
+      : `**${rule}**\n\nHere's general information only:`;
     return {
-      text: answer ? `**${rule}**\n\nHere's general information only:\n\n${answer.text}` : `**${rule}**`,
+      text: answer ? `${intro}\n\n${answer.text}` : `**${rule}**`,
       sources: answer?.sources,
       suggestions: context.user.role === UserRole.PATIENT ? ["Book an appointment", "How can I contact the hospital?"] : undefined,
     };
@@ -371,10 +387,40 @@ export class AssistantService {
   private async healthAnswer(context: Context, question: string, minimum = 0): Promise<Answer | null> {
     const [hit] = await this.knowledge.search(question, { limit: 1 });
     if (!hit || hit.score < minimum) return null;
-    context.tools.push("search_health_information");
+    context.tools.push(GUIDE_KINDS.includes(hit.kind) ? "search_first_aid_guide" : "search_health_information");
     context.state.topic = hit.title;
     context.state.intent = undefined;
+    if (GUIDE_KINDS.includes(hit.kind)) return this.guideAnswer(context, hit);
     return this.withLiveSources(context, question, hit);
+  }
+
+  /**
+   * A topic from MedSync's first-aid guide, shown whole and word for word. No live lookup or AI
+   * rewording, so nothing can delay it or leave a warning out.
+   */
+  private guideAnswer(context: Context, hit: KnowledgeHit): Answer {
+    const urgent = /^## Call emergency services if$/m.test(hit.body);
+    const local = context.timeZone === "Asia/Karachi"
+      ? "In Pakistan, call Rescue 1122 or the Edhi ambulance on 115."
+      : /^(America|US)\//.test(context.timeZone) ? "In the US, call 911." : "Call your local emergency number.";
+    const notes = [
+      urgent ? `**Emergency number:** ${local} If you're not sure how serious it is, treat it as serious.` : "",
+      "If this is about a baby or child, someone pregnant, an older person or someone with a long-term condition, or it's getting worse, contact a doctor or pharmacist.",
+      /\b(painkiller|antihistamine|fever reducer|medicines?|tablets?|cream|spray|laxative|antacid|decongestant|inhaler)\b/i.test(hit.body)
+        ? "For medicines from a pharmacy, follow the dose on the packet or ask a pharmacist. MedBot never gives doses or prescribes."
+        : "",
+      "This is general first-aid information, not a diagnosis.",
+    ].filter(Boolean);
+    // The guide's rule: for a child, advise a doctor or pharmacist; if unsure, treat it as serious.
+    const young = /\b(baby|babies|infant|newborn|toddler|child|children|kid|kids|son|daughter|bacha|bachay|bachi)\b/.test(context.text);
+    const forAdults = young && /\badults?\b/i.test(hit.title)
+      ? "**This topic is written for adults.** For a baby or child, contact a doctor or pharmacist. If they seem very unwell or you're not sure, get medical help now.\n\n"
+      : "";
+    return {
+      text: `${forAdults}## ${hit.title}\n${hit.body}\n\n${notes.join("\n\n")}`,
+      sources: hit.sources,
+      suggestions: context.user.role === UserRole.PATIENT ? ["Book an appointment", "How can I contact the hospital?"] : undefined,
+    };
   }
 
   /**

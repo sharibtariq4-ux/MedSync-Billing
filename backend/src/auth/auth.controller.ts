@@ -4,6 +4,8 @@ import { Throttle } from "@nestjs/throttler";
 import { Request, Response } from "express";
 import { AccessTokenGuard } from "./access-token.guard";
 import { AllowWithoutTwoFactor } from "./allow-without-two-factor.decorator";
+import { AllowBeforePasswordChange } from "./allow-before-password-change.decorator";
+import { FirstPasswordDto } from "./dto/first-password.dto";
 import { REFRESH_COOKIE, clearSession, readCookie, sendSession } from "./auth-cookies";
 import { AuthService, ClientContext, IssuedSession, StaleRefreshException } from "./auth.service";
 import { CurrentUser } from "./current-user.decorator";
@@ -144,8 +146,20 @@ export class AuthController {
   @Get("me")
   @UseGuards(AccessTokenGuard)
   @AllowWithoutTwoFactor()
+  @AllowBeforePasswordChange()
   currentUser(@CurrentUser() user: AuthenticatedUser) {
     return this.auth.currentUser(user);
+  }
+
+  /** After signing in with the hospital's starter key: the person's own password. */
+  @Post("first-password")
+  @HttpCode(200)
+  @UseGuards(AccessTokenGuard)
+  @AllowWithoutTwoFactor()
+  @AllowBeforePasswordChange()
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  chooseFirstPassword(@Body() dto: FirstPasswordDto, @CurrentUser() user: AuthenticatedUser, @Req() request: Request) {
+    return this.auth.chooseFirstPassword(user, dto, this.client(request));
   }
 
   private respondWithSession(response: Response, session: IssuedSession) {

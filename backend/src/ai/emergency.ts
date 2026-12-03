@@ -5,9 +5,11 @@
  * alarm only shows the guidance; a miss could delay care.
  */
 
+import { FIRST_AID, type FirstAidTopic } from "./assistant/first-aid";
+
 /** Always stops the chat, however it's worded. */
 const CRISIS: RegExp[] = [
-  /\b(suicid\w*|kill (myself|me|himself|herself)|end (my|it) (life|all)|(want|wish|going) to die|wish i (was|were) dead|better off dead|self[- ]?harm\w*|(hurt|cut)(ing)? myself)\b/i,
+  /\b(suicid\w*|kill (myself|me|himself|herself)|end (my|it) (life|all)|(want|wish|going) to die|wish i (was|were) dead|better off dead|self[- ]?harm\w*|(hurt(ing)?|cut(ting)?|burn(ing)?|harm(ing)?) (myself|himself|herself))\b/i,
   /\b(overdos(e|ed|ing)|poison(ed|ing)?|(swallowed|drank) (pills|tablets|bleach|acid|poison)|took too many (pills|tablets)|zeher|zehar|zehr)\b/i,
   /\b(khud ?kushi|khud ?khushi|marna chah\w*|mar jana chah\w*|jaan (dena|deni|de du\w*)|zindagi khat?am)\b/i,
   /خودکشی|خود کشی|مرنا چاہت|مر جانا چاہت|جان دے|جان لے لو|زندگی ختم|زہر/,
@@ -25,6 +27,12 @@ const EMERGENCY: RegExp[] = [
   /\b(anaphyla\w*|(throat|tongue) (is )?(closing|swelling|swollen)|severe allergic reactions?)\b/i,
   /\b(snake ?bites?|bitten by a snake|electrocuted|electric shock|drown(ed|ing)|severe burns?|badly burn(ed|t)|gun ?shot|stabbed|hit by a (car|bus|bike|truck)|head injur(y|ies)|car accident|road accident)\b/i,
   /\b(emergenc(y|ies)(?! (contact|phone|details))|call 911|911|1122|ambulances?)\b/i,
+  // Red flags from MedSync's first-aid guide.
+  /\b(electrical|electric|chemical|acid) burns?\b|\bburn(s|ed|t)? (on|to) (my|the|his|her|their|a|our) (face|hands?|feet|genitals)\b/i,
+  /\b(chemical|acid|bleach)\b.{0,30}\b(in|into) (my|the|his|her|their|an?) eyes?\b|\b(lost|losing|loss of) (my |his |her )?(vision|sight)\b/i,
+  /\brash\b.{0,40}\b(does ?n[o']?t|doesn'?t|won'?t|not) (fade|go away under (a )?(glass|pressure))\b|\bnon-?blanching rash\b/i,
+  /\b(swollen|swelling) (lips|tongue|throat)\b|\b(lips|tongue|throat) (is |are )?(swelling|swollen)\b/i,
+  /\b(cardiac arrest|heart (has )?stopped|no pulse|start(ed)? cpr|need cpr)\b/i,
   // Roman Urdu
   /\b(seen[ae]y?|chh?aati|chati) (m[ae]i?n?|me|mein) (\w+ )?(dard|takleef|jalan|bojh|dabao)\b/i,
   /\b(sa+n?s|saans|sans) (\w+ ){0,3}(nahi|nahin|nhi|ruk|phool|takleef|mushkil|dushwari)\w*/i,
@@ -54,6 +62,58 @@ export function assessEmergency(text: string): EmergencyLevel | null {
   if (CRISIS.some((pattern) => pattern.test(message))) return "STOP";
   if (!EMERGENCY.some((pattern) => pattern.test(message))) return null;
   return LEARNING.test(message) && !PERSONAL.test(message) ? "INFO" : "STOP";
+}
+
+/** Someone may hurt themselves. Only crisis support is shown then, never first-aid steps. */
+export function isSelfHarm(text: string): boolean {
+  const message = text.replace(/[’‘`´]/g, "'").replace(/\s+/g, " ").trim();
+  return [CRISIS[0], CRISIS[2], /خودکشی|خود کشی|مرنا چاہت|مر جانا چاہت|جان دے|جان لے لو|زندگی ختم/].some((pattern) => pattern.test(message));
+}
+
+/**
+ * Which first-aid topic helps while waiting for the ambulance. Most specific first. Only clear
+ * matches: a wrong set of steps is worse than none, so "can't breathe" alone shows none.
+ */
+const WHILE_YOU_WAIT: Array<[RegExp, string]> = [
+  [/\b(not breathing|stopped breathing|isn'?t breathing|no pulse|cardiac arrest|heart (has )?stopped|cpr)\b|\bsa+n?s (nahi|nahin|nhi) (aa?|chal) (rahi|raha)\b/i, "FA-001"],
+  [/\b(choking|chok(ed|es) on|food (is )?stuck|something stuck in (his|her|my|their) throat)\b/i, "FA-002"],
+  [/\b(anaphyla\w*|epi-?pen|adrenaline|(throat|tongue|lips|face) (is |are )?(closing|swelling|swollen)|(swollen|swelling) (lips|tongue|throat)|severe allergic reactions?)\b/i, "FA-012"],
+  [/\b(strokes?|face (is )?drooping|drooping face|slurred speech|falij|faalij)\b|\b(face|arm|leg) (is |went |feels? )?(numb|weak|paraly[sz]ed)\b|فالج/i, "FA-016"],
+  [/\b(heart attacks?|dil ka dau?ra)\b|\bchest (pains?|pressure|tightness|hurts?)\b|\b(pain|pressure|tightness|heaviness) in (my|the|his|her) chest\b|\b(seen[ae]y?|chh?aati|chati) (m[ae]i?n?|me|mein) (\w+ )?(dard|dabao|bojh)\b|دل کا دورہ|(سینے|چھاتی) (میں|پر) ?\S* ?(درد|دباؤ|بوجھ)/i, "FA-017"],
+  [/\b(seizures?|convulsions?|having (a fit|fits)|fitting|epilep\w*|mirgi)\b|\bdaur[ae] par\w*|مرگی|دورہ پڑ|دورے پڑ/i, "FA-015"],
+  [/\b(poison(ed|ing)?|overdos(e|ed|ing)|swallowed (bleach|acid|chemicals?|poison|batter(y|ies))|drank (bleach|acid|poison|kerosene|petrol)|took too many (pills|tablets)|zeh?a?r)\b/i, "FA-018"],
+  [/\b(severe|heavy|uncontroll\w+|non-?stop|won'?t stop|can'?t stop( the)?) bleeding\b|\bbleeding (heavily|a lot|badly|won'?t stop)\b|\b(deep cut|blood (is )?(spurting|pouring))\b|\b(khoon|khun) (\w+ ){0,3}(band nahi|band nhi|nahi ruk|nhi ruk|beh raha|bah raha)\w*|\b(bohat|bahut|boht|bht|zyada) (khoon|khun)\b/i, "FA-003"],
+  [/\b(chemical|acid|bleach)\b.{0,30}\b(in|into) (my|the|his|her|their|an?) eyes?\b/i, "FA-024"],
+  [/\b(severe burns?|badly burn(ed|t)|(chemical|acid) burns?|scald(ed|s)?|burn(s|ed|t)? (on|to) (my|the|his|her|their|a|our) (face|hands?|feet|genitals))\b/i, "FA-005"],
+  [/\b(head injur(y|ies)|hit (my|his|her|their) head|banged (my|his|her|their) head|concussion)\b/i, "FA-020"],
+  [/\b(asthma|wheez\w*|inhaler)\b/i, "FA-014"],
+  [/\b(low (blood )?sugar|hypo(glycaemia|glycemia)?|sugar (is )?(very )?low)\b/i, "FA-021"],
+  [/\b(heat ?stroke|sun ?stroke)\b/i, "FA-010"],
+  [/\b(hypothermia)\b/i, "FA-011"],
+  [/\b(fainted|passed out|fainting)\b/i, "FA-009"],
+];
+
+/** Babies need different CPR and choking steps, which the guide doesn't cover. */
+const BABY = /\b(baby|babies|infant|newborn|toddler|under (1|one) (year|yr))\b|\b(bacha|bachay|bachi) (ne|ko)\b/i;
+
+/** The first-aid topic for "while you wait for help", or null. Never for self-harm. */
+export function emergencyFirstAid(text: string): FirstAidTopic | null {
+  if (isSelfHarm(text)) return null;
+  const message = text.replace(/[’‘`´]/g, "'").replace(/\s+/g, " ").trim();
+  const match = WHILE_YOU_WAIT.find(([pattern]) => pattern.test(message));
+  if (!match) return null;
+  if (BABY.test(message) && (match[1] === "FA-001" || match[1] === "FA-002")) return null;
+  return FIRST_AID.find((topic) => topic.id === match[1]) ?? null;
+}
+
+/** The guide's steps under the emergency message, word for word. */
+export function whileYouWait(topic: FirstAidTopic): string {
+  const steps = topic.whatToDo.map((step, index) => `${index + 1}. ${step}`).join("\n");
+  const avoid = topic.doNot.length ? `\n\n**Do not:**\n${topic.doNot.map((line) => `- ${line.replace(/^Do not /, "")}`).join("\n")}` : "";
+  return (
+    `## While you wait for help: ${topic.title}\n${steps}${avoid}\n\n` +
+    "Call for help first. Then follow the emergency operator's instructions over anything here. This is general first aid, not a diagnosis."
+  );
 }
 
 /** Emergency numbers for where the hospital is. 911 and 988 work only in the US (911 and 988 also in Canada). */

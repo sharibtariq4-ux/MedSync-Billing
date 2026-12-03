@@ -23,6 +23,8 @@ const ID_EXAMPLES: Record<ApiRole, string> = {
   ADMIN: "ADM-0001",
 };
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+/** Admin IDs, such as ADM-0001 or ADMIN-0101. Administrators also type their email. */
+const ADMIN_ID = /^adm(in)?-/i;
 
 type LoginFormProps = {
   /** The portal being signed into; the server refuses accounts of any other role. */
@@ -76,7 +78,7 @@ function LoginFormInner({
   const [password, setPassword] = useState("");
   const [fieldErrors, setFieldErrors] = useState<{ identifier?: string; email?: string; password?: string; code?: string }>({});
   // On the general page, administrators type their ID, so their email is asked for too.
-  const needsEmail = isAdminPortal || /^adm-/i.test(identifier.trim());
+  const needsEmail = isAdminPortal || ADMIN_ID.test(identifier.trim());
   const [notice, setNotice] = useState<Notice | null>(null);
   const [submitting, setSubmitting] = useState(false);
   /** Which demo button was pressed, so that one shows the spinner. */
@@ -112,7 +114,7 @@ function LoginFormInner({
     if (id.length < 3 || (id.includes("@") && !EMAIL_PATTERN.test(id))) errors.identifier = "Enter your ID.";
     else if (isAdminPortal && id.includes("@")) errors.identifier = "Enter your Admin ID here, such as ADM-0001.";
     if (input.email && !EMAIL_PATTERN.test(input.email.trim())) errors.email = "Enter a valid email address.";
-    else if (needsEmail && !input.email.trim() && id.toUpperCase().startsWith("ADM-")) errors.email = "Enter your email address.";
+    else if (needsEmail && !input.email.trim() && (isAdminPortal || ADMIN_ID.test(id))) errors.email = "Enter your email address.";
     setFieldErrors(errors);
     if (Object.keys(errors).length) return null;
     return { identifier: id, email: input.email.trim().toLowerCase() || undefined };
@@ -248,6 +250,7 @@ function LoginFormInner({
             autoComplete="current-password"
             value={password}
             onChange={(event) => setPassword(event.target.value)}
+            hint={t("First sign-in? Type the starter key your hospital gave you.")}
             error={fieldErrors.password && t(fieldErrors.password)}
             labelAside={
               <Link href={forgotPasswordPath(portal?.slug)} className="text-xs font-semibold text-brand-blue hover:text-teal">

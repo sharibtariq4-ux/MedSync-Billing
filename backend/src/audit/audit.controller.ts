@@ -14,6 +14,8 @@ import { PrismaService } from "../prisma/prisma.service";
 export class ListAuditDto {
   @IsOptional() @IsString() @MaxLength(80) action?: string;
   @IsOptional() @IsString() @MaxLength(40) actorUserId?: string;
+  /** One person's history: what they did, and what was done to their account. */
+  @IsOptional() @IsString() @MaxLength(40) userId?: string;
   @IsOptional() @IsString() @MaxLength(40) entityType?: string;
   @IsOptional() @IsISO8601() from?: string;
   @IsOptional() @IsISO8601() to?: string;
@@ -32,6 +34,7 @@ export class AuditService {
       organizationId: user.organizationId,
       ...(query.action ? { action: query.action } : {}),
       ...(query.actorUserId ? { actorUserId: query.actorUserId } : {}),
+      ...(query.userId ? { OR: [{ actorUserId: query.userId }, { entityType: "User", entityId: query.userId }] } : {}),
       ...(query.entityType ? { entityType: query.entityType } : {}),
       ...(query.from || query.to
         ? { createdAt: { ...(query.from ? { gte: new Date(query.from) } : {}), ...(query.to ? { lt: new Date(query.to) } : {}) } }

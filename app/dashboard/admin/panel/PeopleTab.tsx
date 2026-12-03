@@ -268,6 +268,9 @@ function NewIdDialog({ role, context, onClose, onCreated }: { role: ApiRole; con
             <p className="mt-4 font-mono text-3xl font-bold text-brand-blue" dir="ltr">{created}</p>
             <p className="mt-2 text-sm text-ink" dir="auto">{hospital?.name}</p>
             <p className="font-mono text-sm text-ink" dir="ltr">{hospital?.joinCode}</p>
+            <p className="mt-4 text-xs leading-5 text-ink-muted">
+              {t("Or they can sign in right away with this ID and the hospital's starter key (User Management → Starter keys), then choose their own password.")}
+            </p>
             <Button className="mt-6" onClick={onClose}>{t("Done")}</Button>
           </div>
         ) : (

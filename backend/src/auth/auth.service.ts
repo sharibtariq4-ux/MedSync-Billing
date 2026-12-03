@@ -21,6 +21,7 @@ import { VerifyEmailDto } from "./dto/email-verification.dto";
 import { AuthenticatedUser } from "./auth.types";
 import { createOpaqueToken, hashToken } from "./tokens";
 import { ProfilesService } from "./profiles.service";
+import { FirstSignInHandler, isStandInEmail } from "./starter-key";
 import { TwoFactorService } from "./two-factor.service";
 import { CODE_TTL_MINUTES, RESEND_COOLDOWN_SECONDS, VerificationService } from "./verification.service";
 import { MailService } from "../mail/mail.service";
@@ -74,6 +75,40 @@ export class AuthService {
     private readonly twoFactor: TwoFactorService,
     private readonly profiles: ProfilesService,
   ) {}
+
+  /** Set by the accounts module, which knows how to open an ID (it depends on this service). */
+  private firstSignIn: FirstSignInHandler | null = null;
+  setFirstSignInHandler(handler: FirstSignInHandler) {
+    this.firstSignIn = handler;
+  }
+
+  /**
+   * After signing in with the starter key: the person's own password (and email, if the ID had
+   * none). Their other sessions end; this one carries on.
+   */
+  async chooseFirstPassword(user: AuthenticatedUser, input: { password: string; email?: string }, client: ClientContext) {
+    const main = await this.prisma.user.findUniqueOrThrow({ where: { id: user.accountId }, select: { id: true, mustChangePassword: true, email: true, organizationId: true } });
+    if (!main.mustChangePassword) throw new BadRequestException("Your password is already set. Change it in Settings > Security.");
+    const email = input.email?.trim().toLowerCase();
+    if (isStandInEmail(main.email) && !email) throw new BadRequestException("Enter your email address.");
+    if (email && email !== main.email) {
+      const taken = await this.prisma.user.count({ where: { loginEmail: email, id: { not: main.id } } });
+      if (taken) throw new ConflictException("Another account already uses this email address.");
+    }
+    const passwordHash = await hash(input.password, BCRYPT_ROUNDS);
+    const now = new Date();
+    await this.prisma.$transaction(async (tx) => {
+      const ids = await this.profiles.ids(main.id, tx);
+      await tx.user.update({ where: { id: main.id }, data: { passwordHash, passwordChangedAt: now, mustChangePassword: false, failedLoginCount: 0, lockedUntil: null } });
+      if (email && email !== main.email) await tx.user.updateMany({ where: { id: { in: ids } }, data: { email } });
+      await tx.session.updateMany({
+        where: { userId: { in: ids }, revokedAt: null, id: { not: user.sessionId } },
+        data: { revokedAt: now, revokedReason: "PASSWORD_CHANGED" },
+      });
+    });
+    await this.audit(user.organizationId, user.id, "AUTH_FIRST_PASSWORD_SET", "User", user.id, client.ipAddress);
+    return { saved: true };
+  }
 
   async registerOrganization(dto: RegisterOrganizationDto, client: ClientContext) {
     const expectedToken = this.config.get<string>("BOOTSTRAP_TOKEN");
@@ -315,6 +350,11 @@ export class AuthService {
 
   async login(dto: LoginDto, client: ClientContext) {
     const user = await this.profiles.findMain(dto.identifier);
+    // An ID nobody has used yet can sign in once with the hospital's starter key.
+    if (!user && !dto.identifier.includes("@") && this.firstSignIn) {
+      const opened = await this.firstSignIn({ code: dto.identifier.trim().toUpperCase(), key: dto.password, email: dto.email, ipAddress: client.ipAddress });
+      if (opened) return this.finishSignIn(opened, client);
+    }
     const now = new Date();
     const locked = Boolean(user?.lockedUntil && user.lockedUntil > now);
     const passwordMatches = await compare(dto.password, user?.passwordHash ?? await dummyHash);
@@ -567,19 +607,25 @@ export class AuthService {
         providerProfile: { select: { id: true, specialty: true } },
         memberCode: true,
         totpEnabledAt: true,
-        primaryUser: { select: { totpEnabledAt: true } },
+        mustChangePassword: true,
+        primaryUser: { select: { totpEnabledAt: true, mustChangePassword: true, loginEmail: true } },
+        loginEmail: true,
       },
     });
     if (!record) throw new NotFoundException("Account not found.");
     const [profiles, plan] = await Promise.all([this.profiles.list(user.accountId), planOf(this.prisma, user)]);
 
-    const { avatarKey, patientProfile, providerProfile, preferences, totpEnabledAt: ownTotp, primaryUser, organization, ...profile } = record;
+    const { avatarKey, patientProfile, providerProfile, preferences, totpEnabledAt: ownTotp, primaryUser, organization, mustChangePassword: ownMust, loginEmail: ownLogin, ...profile } = record;
     const totpEnabledAt = primaryUser ? primaryUser.totpEnabledAt : ownTotp;
+    const mustChangePassword = primaryUser ? primaryUser.mustChangePassword : ownMust;
+    // An account made from an ID without an email has a stand-in address until the person adds theirs.
+    const needsEmail = isStandInEmail((primaryUser ? primaryUser.loginEmail : ownLogin) ?? record.email);
     const { requireTwoFactor, ...organizationInfo } = organization;
     return {
       ...profile,
       organization: { ...organizationInfo, pkrPerUsd: organizationInfo.pkrPerUsd?.toString() ?? null },
       isSuperAdmin: user.isSuperAdmin,
+      firstSignIn: mustChangePassword ? { needsEmail } : null,
       plan,
       hospitals: profiles
         .filter((row) => row.status === UserStatus.ACTIVE)

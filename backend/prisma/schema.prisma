@@ -153,6 +153,7 @@ model Organization {
   subscription                 Subscription?
   departments                  Department[]
   memberIds                    MemberId[]
+  starterKeys                  StarterKey[]
   enrollmentCodes              EnrollmentCode[]
   chatRooms                    ChatRoom[]
   chatMessages                 ChatMessage[]
@@ -343,6 +344,8 @@ model User {
   emailVerifiedAt       DateTime?
   lastLoginAt           DateTime?
   passwordChangedAt     DateTime?
+  /// Signed in with the hospital's starter key: must choose their own password before anything else.
+  mustChangePassword    Boolean                 @default(false)
   failedLoginCount      Int                     @default(0)
   lockedUntil           DateTime?
   createdAt             DateTime                @default(now())
@@ -2763,6 +2766,22 @@ model MemberId {
   organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
   @@index([organizationId, role, status])
+}
+
+/// A hospital's shared first sign-in key. An ID that no one has used yet can sign in once with it,
+/// then must choose its own password. Only the hash is kept; the key is shown once, when made.
+model StarterKey {
+  id             String       @id @default(cuid())
+  organizationId String
+  label          String
+  keyHash        String
+  createdById    String
+  createdAt      DateTime     @default(now())
+  lastUsedAt     DateTime?
+  revokedAt      DateTime?
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, revokedAt])
 }
 
 /// A patient's earlier ID, kept so a printed card still signs them in.
