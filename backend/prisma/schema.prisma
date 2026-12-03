@@ -150,6 +150,10 @@ model Organization {
   joinCode                     String?                 @unique
   /// "Hospital Email" people enter to ask to join.
   hospitalEmail                String?                 @unique
+  /// How long a new staff ID works before it expires.
+  idExpiryDays                 Int                     @default(14)
+  /// Also email the hospital's administrators about each new sign-up.
+  emailNewSignUps              Boolean                 @default(false)
   subscription                 Subscription?
   departments                  Department[]
   memberIds                    MemberId[]
@@ -311,6 +315,14 @@ model User {
   accessOffBy           String?
   /// Rejected sign-up or join request.
   rejectedAt            DateTime?
+  /// Shown to the person when they try to sign in.
+  rejectionReason       String?
+  /// The administrator asked for changes: the person edits their details and sends them again.
+  changesNote           String?
+  changesRequestedAt    DateTime?
+  termsAcceptedAt       DateTime?
+  /// Deleted by an administrator. The row stays for records and the audit log.
+  deletedAt             DateTime?
   chatEnabled           Boolean                 @default(true)
   /// A billing agency's biller working in this hospital. Doesn't use the hospital's staff limit.
   viaAgencyId           String?
@@ -2754,12 +2766,18 @@ model MemberId {
   code           String       @id
   organizationId String
   role           UserRole
-  firstName      String
-  lastName       String
+  /// Expected name and phone, checked against the sign-up. Optional.
+  firstName      String?
+  lastName       String?
   email          String?
   phone          String?
-  /// AVAILABLE, CLAIMED or DELETED
+  /// The administrator's own note, never shown to the person.
+  note           String?
+  /// AVAILABLE (unused), CLAIMED (used by one sign-up) or DELETED (revoked). Expired = AVAILABLE past expiresAt.
   status         String       @default("AVAILABLE")
+  /// Null for IDs made before expiry existed: they don't expire.
+  expiresAt      DateTime?
+  claimedAt      DateTime?
   claimedById    String?
   createdById    String
   createdAt      DateTime     @default(now())
@@ -2800,6 +2818,8 @@ model EnrollmentCode {
   patientId      String
   appointmentId  String?
   tokenHash      String       @unique
+  /// The short code printed under the QR code, for typing in.
+  shortCodeHash  String?      @unique
   createdById    String
   expiresAt      DateTime
   usedAt         DateTime?

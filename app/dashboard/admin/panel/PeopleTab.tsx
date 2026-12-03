@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type SubmitEvent } from "react";
-import { Ban, Building2, CalendarPlus, Check, IdCard, Pencil, Power, Trash2, UserPlus, X } from "lucide-react";
+import { useMemo, useState, type SubmitEvent } from "react";
+import { Ban, Building2, CalendarPlus, Check, Copy, Eye, IdCard, Mail, MessageCircle, Pencil, Power, Trash2, UserPlus, UserX } from "lucide-react";
 import Alert from "../../../components/ui/Alert";
 import Button from "../../../components/ui/Button";
 import Dialog from "../../../components/ui/Dialog";
@@ -16,21 +16,27 @@ import {
   approvePerson,
   createMemberId,
   deleteMemberId,
+  deletePerson,
   editPerson,
   extendPatientPlan,
   getPanelPeople,
-  rejectPerson,
   removeDoctorHospital,
   setPersonAccess,
   setPersonChat,
   SHIFTS,
+  type CreatedId,
   type PanelPerson,
+  type PersonStatusFilter,
 } from "../../../lib/accounts-client";
+import type { Weekday } from "../../../lib/api-client";
 import { useAuth } from "../../../lib/auth/AuthProvider";
+import { copyText } from "../../../lib/clipboard";
 import { formatDate } from "../../../lib/labels";
 import { Localized, useT } from "../../../lib/language";
-import type { ApiRole } from "../../../lib/roles";
+import { portalForRole, portalRegisterPath } from "../../../lib/portals";
+import { ROLE_LABELS, type ApiRole } from "../../../lib/roles";
 import LoadOlder from "../../components/LoadOlder";
+import PersonDetailsDialog from "../../components/PersonDetailsDialog";
 import { AccessBadge, ConfirmDialog, errorText, Loading, PanelRow, usePanelData, type Confirm, type PanelContext } from "./shared";
 
 const NEW_ID: Partial<Record<ApiRole, string>> = {
@@ -40,11 +46,23 @@ const NEW_ID: Partial<Record<ApiRole, string>> = {
   ADMIN: "Create Admin ID",
 };
 
+const DAYS: Weekday[] = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
+const firstSlot = (schedule: PanelPerson["weeklySchedule"]) => Object.values(schedule ?? {}).find((slots) => slots?.length)?.[0];
+
 /** Patients, doctors, receptionists, billers and hospital administrators. */
 export default function PeopleTab({ role, context }: { role: ApiRole; context: PanelContext }) {
   const t = useT();
   const { user } = useAuth();
-  const { query, isSuperAdmin, hospitals } = context;
+  const { isSuperAdmin, hospitals } = context;
+  const [status, setStatus] = useState<"" | PersonStatusFilter>("");
+  const [shift, setShift] = useState("");
+  const [specialty, setSpecialty] = useState("");
+  const query = useMemo(() => ({
+    ...context.query,
+    ...(status ? { status } : {}),
+    ...(shift ? { shift } : {}),
+    ...(specialty.trim().length > 1 ? { specialty: specialty.trim() } : {}),
+  }), [context.query, status, shift, specialty]);
   const key = JSON.stringify([role, query]);
   const { data, error, reload, setData } = usePanelData(key, () => getPanelPeople(role, query));
   const [message, setMessage] = useState<{ tone: "success" | "error"; text: string } | null>(null);
@@ -53,6 +71,7 @@ export default function PeopleTab({ role, context }: { role: ApiRole; context: P
   const [editing, setEditing] = useState<PanelPerson | null>(null);
   const [assigning, setAssigning] = useState<PanelPerson | null>(null);
   const [creating, setCreating] = useState(false);
+  const [viewing, setViewing] = useState<string | null>(null);
   const isPatient = role === "PATIENT";
   const isDoctor = role === "DOCTOR";
   const canCreate = !isPatient && (role !== "ADMIN" || isSuperAdmin);
@@ -75,17 +94,55 @@ export default function PeopleTab({ role, context }: { role: ApiRole; context: P
   function askAccess(person: PanelPerson, access: "OFF" | "BLOCKED") {
     const block = access === "BLOCKED";
     setConfirm({
-      title: block ? "Block this person?" : "Turn this access off?",
+      title: block ? "Block this person?" : "Suspend this person?",
       text: "They're signed out of this hospital right away and can't open it until you turn access on again. Their records are kept.",
-      action: block ? "Block" : "Turn off",
+      action: block ? "Block" : "Suspend",
       danger: true,
       run: () => setPersonAccess(person.userId!, access),
     });
   }
 
-  if (!data) return <Loading error={error} />;
+  function askDelete(person: PanelPerson) {
+    setConfirm({
+      title: "Delete this account?",
+      text: "They're signed out and can't sign in again. Their records and history are kept, and the audit log shows who deleted the account.",
+      action: "Delete account",
+      danger: true,
+      run: () => deletePerson(person.userId!),
+    });
+  }
+
+  const filters = (
+    <div className="flex flex-wrap gap-3">
+      <label className="text-sm font-semibold text-ink">{t("Status")}
+        <select className={`${fieldControlClass} mt-1.5 sm:w-48`} value={status} onChange={(event) => setStatus(event.target.value as "" | PersonStatusFilter)}>
+          <option value="">{t("All")}</option>
+          <option value="PENDING">{t("Pending")}</option>
+          <option value="ACTIVE">{t("Active")}</option>
+          <option value="SUSPENDED">{t("Suspended")}</option>
+          <option value="REJECTED">{t("Rejected")}</option>
+        </select>
+      </label>
+      {isDoctor && (
+        <label className="text-sm font-semibold text-ink">{t("Speciality")}
+          <input className={`${fieldControlClass} mt-1.5 sm:w-56`} maxLength={120} value={specialty} placeholder={t("e.g. Cardiology")} onChange={(event) => setSpecialty(event.target.value)} />
+        </label>
+      )}
+      {role === "RECEPTIONIST" && (
+        <label className="text-sm font-semibold text-ink">{t("Shift timing")}
+          <select className={`${fieldControlClass} mt-1.5 sm:w-48`} value={shift} onChange={(event) => setShift(event.target.value)}>
+            <option value="">{t("All")}</option>
+            {SHIFTS.map((row) => <option key={row} value={row}>{t(row)}</option>)}
+          </select>
+        </label>
+      )}
+    </div>
+  );
+
+  if (!data) return <div className="space-y-6">{filters}<Loading error={error} /></div>;
   return (
     <div className="space-y-6">
+      {filters}
       <div className="flex flex-wrap gap-3">
         {isPatient && (
           // New patients go to the hospital that's open now.
@@ -108,8 +165,15 @@ export default function PeopleTab({ role, context }: { role: ApiRole; context: P
                 id={request.memberCode}
                 name={request.name}
                 hospital={request.hospital.name}
-                status={<StatusBadge tone={request.enrollment === "PENDING" ? "warning" : "danger"}>{t(request.enrollment === "PENDING" ? "Pending" : "Rejected")}</StatusBadge>}
+                status={
+                  <StatusBadge tone={request.enrollment === "PENDING" ? "warning" : request.enrollment === "CHANGES_REQUESTED" ? "info" : "danger"}>
+                    {t(request.enrollment === "PENDING" ? "Pending" : request.enrollment === "CHANGES_REQUESTED" ? "Changes asked" : "Rejected")}
+                  </StatusBadge>
+                }
                 details={[
+                  ["Reason", request.enrollment === "REJECTED" ? request.rejectionReason : null],
+                  ["Changes asked", request.enrollment === "CHANGES_REQUESTED" ? request.changesNote : null],
+                  ["Signed up", formatDate(request.createdAt)],
                   ["Father's name", request.fatherName],
                   ["Phone", request.phone && <span dir="ltr">{request.phone}</span>],
                   ["Email", request.email],
@@ -120,10 +184,10 @@ export default function PeopleTab({ role, context }: { role: ApiRole; context: P
                   ["Request", request.joiningAnotherHospital ? t("Wants to join one more hospital") : null],
                 ]}
               >
+                <Button variant="secondary" icon={<Eye className="size-4" aria-hidden="true" />} disabled={Boolean(busy)} onClick={() => { setMessage(null); setViewing(request.id); }}>{t(request.enrollment === "PENDING" ? "View details, reject or ask for changes" : "View details")}</Button>
                 {request.enrollment === "PENDING" && (
                   <>
                     <Button icon={<Check className="size-4" aria-hidden="true" />} loading={busy === request.id} disabled={Boolean(busy)} onClick={() => void run(request.id, () => approvePerson(request.id), "Approved.")}>{t("Approve")}</Button>
-                    <Button variant="danger" icon={<X className="size-4" aria-hidden="true" />} disabled={Boolean(busy)} onClick={() => setConfirm({ title: "Reject this request?", text: "They can't use this hospital. They can send a new request later.", action: "Reject", danger: true, run: () => rejectPerson(request.id) })}>{t("Reject")}</Button>
                     {isPatient && <p className="self-center text-sm text-ink-muted">{t("Check who they are before you approve. Approving gives them this patient's record.")}</p>}
                   </>
                 )}
@@ -138,8 +202,15 @@ export default function PeopleTab({ role, context }: { role: ApiRole; context: P
           <h2 className="mb-3 text-lg font-bold text-ink">{t("IDs not used yet")}</h2>
           <ul className="space-y-3">
             {data.openIds.map((row) => (
-              <PanelRow key={row.code} id={row.code} name={row.name} hospital={row.hospital.name} status={<StatusBadge tone="info">{t("Ready for sign-up")}</StatusBadge>} details={[["Email", row.email], ["Phone", row.phone && <span dir="ltr">{row.phone}</span>]]}>
-                <Button variant="danger" icon={<Trash2 className="size-4" aria-hidden="true" />} disabled={Boolean(busy)} onClick={() => setConfirm({ title: "Delete this ID?", text: "Nobody can sign up with it, and it's never given to anyone else.", action: "Delete ID", danger: true, run: () => deleteMemberId(row.code) })}>{t("Delete ID")}</Button>
+              <PanelRow key={row.code} id={row.code} name={row.name || t("Name not set")} hospital={row.hospital.name}
+                status={row.expired ? <StatusBadge tone="neutral">{t("Expired")}</StatusBadge> : <StatusBadge tone="info">{t("Ready for sign-up")}</StatusBadge>}
+                details={[
+                  ["Email", row.email],
+                  ["Phone", row.phone && <span dir="ltr">{row.phone}</span>],
+                  ["Note", row.note],
+                  [row.expired ? "Expired on" : "Works until", row.expiresAt && <span dir="ltr">{formatDate(row.expiresAt)}</span>],
+                ]}>
+                {!row.expired && <Button variant="danger" icon={<Trash2 className="size-4" aria-hidden="true" />} disabled={Boolean(busy)} onClick={() => setConfirm({ title: "Revoke this ID?", text: "Nobody can sign up with it, and it's never given to anyone else.", action: "Revoke ID", danger: true, run: () => deleteMemberId(row.code) })}>{t("Revoke ID")}</Button>}
               </PanelRow>
             ))}
           </ul>
@@ -164,6 +235,7 @@ export default function PeopleTab({ role, context }: { role: ApiRole; context: P
                     <span className="flex flex-wrap gap-1.5">
                       {isDoctor && <StatusBadge tone="success">{t("Approved")}</StatusBadge>}
                       <AccessBadge access={person.access} />
+                      {person.locked && <StatusBadge tone="warning">{t("Locked: too many wrong passwords")}</StatusBadge>}
                     </span>
                   }
                   details={[
@@ -182,9 +254,9 @@ export default function PeopleTab({ role, context }: { role: ApiRole; context: P
                   {person.userId && person.access !== "PENDING" && !isMe && (
                     <>
                       {on ? (
-                        <Button variant="secondary" icon={<Power className="size-4" aria-hidden="true" />} disabled={Boolean(busy)} onClick={() => askAccess(person, "OFF")}>{t("Turn off")}</Button>
+                        <Button variant="secondary" icon={<Power className="size-4" aria-hidden="true" />} disabled={Boolean(busy)} onClick={() => askAccess(person, "OFF")}>{t("Suspend")}</Button>
                       ) : (
-                        <Button icon={<Power className="size-4" aria-hidden="true" />} loading={busy === person.id} disabled={Boolean(busy) || locked} title={locked ? t("The Super Admin turned this off.") : undefined} onClick={() => void run(person.id, () => setPersonAccess(person.userId!, "ON"), "Access is on.")}>{t(person.access === "BLOCKED" ? "Unblock" : "Turn on")}</Button>
+                        <Button icon={<Power className="size-4" aria-hidden="true" />} loading={busy === person.id} disabled={Boolean(busy) || locked} title={locked ? t("The Super Admin turned this off.") : undefined} onClick={() => void run(person.id, () => setPersonAccess(person.userId!, "ON"), "Access is on.")}>{t(person.access === "BLOCKED" ? "Unblock" : "Reactivate")}</Button>
                       )}
                       {person.access !== "BLOCKED" && !locked && <Button variant="danger" icon={<Ban className="size-4" aria-hidden="true" />} disabled={Boolean(busy)} onClick={() => askAccess(person, "BLOCKED")}>{t("Block")}</Button>}
                     </>
@@ -196,6 +268,12 @@ export default function PeopleTab({ role, context }: { role: ApiRole; context: P
                     person.hospital.id === user.organizationId && <Link href={`/dashboard/patients/${person.id}`} className="inline-flex h-11 items-center gap-2 rounded-xl border border-line px-4 text-sm font-semibold text-ink hover:bg-surface-muted"><Pencil className="size-4" aria-hidden="true" /> {t("Open and edit")}</Link>
                   ) : (
                     !isMe && <Button variant="secondary" icon={<Pencil className="size-4" aria-hidden="true" />} disabled={Boolean(busy)} onClick={() => setEditing(person)}>{t("Edit")}</Button>
+                  )}
+                  {person.userId && !isMe && (
+                    <Button variant="secondary" icon={<Eye className="size-4" aria-hidden="true" />} disabled={Boolean(busy)} onClick={() => { setMessage(null); setViewing(person.userId); }}>{t("Details and sign-in help")}</Button>
+                  )}
+                  {person.userId && !isMe && !locked && (
+                    <Button variant="ghost" className="text-red-600" icon={<UserX className="size-4" aria-hidden="true" />} disabled={Boolean(busy)} onClick={() => askDelete(person)}>{t("Delete")}</Button>
                   )}
                   {isDoctor && isSuperAdmin && <Button variant="secondary" icon={<Building2 className="size-4" aria-hidden="true" />} disabled={Boolean(busy)} onClick={() => setAssigning(person)}>{t("Hospitals")}</Button>}
                   {isSuperAdmin && person.userId && on && !isPatient && person.hospitals.length > 1 && (
@@ -215,9 +293,45 @@ export default function PeopleTab({ role, context }: { role: ApiRole; context: P
       </section>
 
       {confirm && <ConfirmDialog confirm={confirm} onClose={() => setConfirm(null)} onDone={() => { setConfirm(null); setMessage({ tone: "success", text: "Saved." }); reload(); void context.reloadHospitals(); }} />}
+      {viewing && (
+        <PersonDetailsDialog reach="panel" personId={viewing} onClose={() => setViewing(null)}
+          onChanged={(text) => { setViewing(null); setMessage({ tone: "success", text }); reload(); }} />
+      )}
       {creating && <NewIdDialog role={role} context={context} onClose={() => setCreating(false)} onCreated={reload} />}
       {editing && <EditDialog person={editing} role={role} departments={hospitals.find((row) => row.id === editing.hospital.id)?.departments ?? []} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); setMessage({ tone: "success", text: "Saved." }); reload(); }} />}
       {assigning && <HospitalsDialog person={assigning} context={context} onClose={() => setAssigning(null)} onChanged={() => { setAssigning(null); setMessage({ tone: "success", text: "Saved." }); reload(); }} />}
+    </div>
+  );
+}
+
+/** The message the Admin sends with a new ID: the ID, the hospital code and where to sign up. */
+export function shareText(role: ApiRole, made: CreatedId, origin: string) {
+  const link = `${origin}${portalRegisterPath(portalForRole(role).slug)}`;
+  return [
+    `Your MedSync ${ROLE_LABELS[role]} ID: ${made.code}`,
+    `Hospital: ${made.hospital.name}`,
+    made.hospital.joinCode ? `Hospital code: ${made.hospital.joinCode}` : null,
+    `Sign up here: ${link}`,
+    `This ID works until ${formatDate(made.expiresAt)} and can be used once.`,
+  ].filter(Boolean).join("\n");
+}
+
+/** Copy, WhatsApp and email buttons for a new ID. */
+export function ShareId({ role, made }: { role: ApiRole; made: CreatedId }) {
+  const t = useT();
+  const [copied, setCopied] = useState(false);
+  const text = shareText(role, made, typeof window === "undefined" ? "" : window.location.origin);
+  return (
+    <div className="mt-5 flex flex-wrap justify-center gap-2">
+      <Button variant="secondary" icon={<Copy className="size-4" aria-hidden="true" />} onClick={() => void copyText(text).then(setCopied)}>{t(copied ? "Copied" : "Copy")}</Button>
+      <a href={`https://wa.me/?text=${encodeURIComponent(text)}`} target="_blank" rel="noopener noreferrer"
+        className="inline-flex h-11 items-center gap-2 rounded-xl border border-line px-4 text-sm font-semibold text-ink hover:bg-surface-muted">
+        <MessageCircle className="size-4" aria-hidden="true" /> WhatsApp
+      </a>
+      <a href={`mailto:?subject=${encodeURIComponent(`Your MedSync ${ROLE_LABELS[role]} ID`)}&body=${encodeURIComponent(text)}`}
+        className="inline-flex h-11 items-center gap-2 rounded-xl border border-line px-4 text-sm font-semibold text-ink hover:bg-surface-muted">
+        <Mail className="size-4" aria-hidden="true" /> {t("Email")}
+      </a>
     </div>
   );
 }
@@ -236,21 +350,27 @@ function NewIdDialog({ role, context, onClose, onCreated }: { role: ApiRole; con
   const [lastName, setLastName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
+  const [note, setNote] = useState("");
+  const [days, setDays] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [created, setCreated] = useState("");
-  const hospital = context.hospitals.find((row) => row.id === organizationId);
+  const [created, setCreated] = useState<CreatedId | null>(null);
 
   async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
-    const phoneProblem = phoneError(phone);
-    if (!organizationId || !firstName.trim() || !lastName.trim()) return setError("Choose a hospital and enter the name.");
+    const phoneProblem = phone ? phoneError(phone) : undefined;
+    if (!organizationId) return setError("Choose a hospital.");
     if (phoneProblem) return setError(phoneProblem);
+    if (days && (!/^\d{1,3}$/.test(days) || Number(days) < 1 || Number(days) > 365)) return setError("The ID can work for 1 to 365 days.");
     setBusy(true);
     setError("");
     try {
-      const { code } = await createMemberId({ role, organizationId, firstName: firstName.trim(), lastName: lastName.trim(), email: email.trim() || undefined, phone: phone || undefined });
-      setCreated(code);
+      setCreated(await createMemberId({
+        role, organizationId,
+        firstName: firstName.trim() || undefined, lastName: lastName.trim() || undefined,
+        email: email.trim() || undefined, phone: phone || undefined,
+        note: note.trim() || undefined, expiresInDays: days ? Number(days) : undefined,
+      }));
       onCreated();
     } catch (createError) {
       setError(errorText(createError));
@@ -265,9 +385,11 @@ function NewIdDialog({ role, context, onClose, onCreated }: { role: ApiRole; con
         {created ? (
           <div className="text-center" role="status">
             <p className="text-sm text-ink-muted">{t("Give this ID and hospital code to the person. They use both to sign up.")}</p>
-            <p className="mt-4 font-mono text-3xl font-bold text-brand-blue" dir="ltr">{created}</p>
-            <p className="mt-2 text-sm text-ink" dir="auto">{hospital?.name}</p>
-            <p className="font-mono text-sm text-ink" dir="ltr">{hospital?.joinCode}</p>
+            <p className="mt-4 font-mono text-3xl font-bold text-brand-blue" dir="ltr">{created.code}</p>
+            <p className="mt-2 text-sm text-ink" dir="auto">{created.hospital.name}</p>
+            <p className="font-mono text-sm text-ink" dir="ltr">{created.hospital.joinCode}</p>
+            <p className="mt-2 text-sm text-ink-muted">{t("Works until")} <span dir="ltr">{formatDate(created.expiresAt)}</span> · {t("can be used once")}</p>
+            <ShareId role={role} made={created} />
             <p className="mt-4 text-xs leading-5 text-ink-muted">
               {t("Or they can sign in right away with this ID and the hospital's starter key (User Management → Starter keys), then choose their own password.")}
             </p>
@@ -282,12 +404,15 @@ function NewIdDialog({ role, context, onClose, onCreated }: { role: ApiRole; con
                 {allowed.map((row) => <option key={row.id} value={row.id}>{row.name}</option>)}
               </select>
             </label>
+            <p className="text-sm text-ink-muted">{t("Everything below is optional. If you enter a name or phone, the sign-up is flagged when it doesn't match.")}</p>
             <div className="grid gap-4 sm:grid-cols-2">
-              <TextField label={t("First name")} maxLength={80} required value={firstName} onChange={(event) => setFirstName(event.target.value)} />
-              <TextField label={t("Surname / Last name")} maxLength={80} required value={lastName} onChange={(event) => setLastName(event.target.value)} />
+              <TextField label={t("Expected first name")} maxLength={80} value={firstName} onChange={(event) => setFirstName(event.target.value)} />
+              <TextField label={t("Expected last name")} maxLength={80} value={lastName} onChange={(event) => setLastName(event.target.value)} />
             </div>
             <TextField label={t("Email (optional)")} type="email" dir="ltr" maxLength={254} value={email} onChange={(event) => setEmail(event.target.value)} />
             <PhoneField label={t("Phone (optional)")} value={phone} onChange={setPhone} autoComplete="off" />
+            <TextField label={t("Note (optional)")} maxLength={200} value={note} onChange={(event) => setNote(event.target.value)} hint={t("Only admins see this.")} />
+            <TextField label={t("Works for (days)")} inputMode="numeric" maxLength={3} value={days} placeholder={String(14)} onChange={(event) => setDays(event.target.value)} hint={t("Leave empty to use the hospital's setting (14 days unless changed).")} />
             {error && <Alert tone="error">{t(error)}</Alert>}
             <Button type="submit" size="lg" fullWidth loading={busy}>{t(NEW_ID[role] ?? "Create ID")}</Button>
           </form>
@@ -303,7 +428,10 @@ function EditDialog({ person, role, departments, onClose, onSaved }: { person: P
     firstName: person.firstName ?? "", lastName: person.lastName ?? "", fatherName: person.fatherName ?? "", phone: person.phone ?? "",
     shift: person.shift ?? "", departmentId: person.department?.id ?? "", specialty: person.specialty ?? "",
     experienceYears: person.experienceYears?.toString() ?? "", consultationFee: person.consultationFee ?? "",
+    start: firstSlot(person.weeklySchedule)?.start ?? "09:00", end: firstSlot(person.weeklySchedule)?.end ?? "17:00",
   });
+  const [days, setDays] = useState<Weekday[]>(DAYS.filter((day) => (person.weeklySchedule?.[day]?.length ?? 0) > 0));
+  const hadTimings = days.length > 0;
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const set = (key: keyof typeof form) => (value: string) => setForm((current) => ({ ...current, [key]: value }));
@@ -317,6 +445,8 @@ function EditDialog({ person, role, departments, onClose, onSaved }: { person: P
     if (phoneProblem) return setError(phoneProblem);
     if (isDoctor && form.experienceYears && !/^\d{1,2}$/.test(form.experienceYears)) return setError("Enter the experience in years.");
     if (isDoctor && form.consultationFee && !/^\d{1,7}(\.\d{1,2})?$/.test(form.consultationFee)) return setError("Enter a valid fee.");
+    if (isDoctor && hadTimings && !days.length) return setError("Choose at least one day for the timetable.");
+    if (isDoctor && days.length && !(form.start < form.end)) return setError("The From time must be before the To time.");
     setBusy(true);
     setError("");
     try {
@@ -332,6 +462,7 @@ function EditDialog({ person, role, departments, onClose, onSaved }: { person: P
               ...(form.specialty.trim() ? { specialty: form.specialty.trim() } : {}),
               ...(form.experienceYears ? { experienceYears: Number(form.experienceYears) } : {}),
               ...(form.consultationFee ? { consultationFee: Number(form.consultationFee) } : {}),
+              ...(days.length ? { timings: { days, start: form.start, end: form.end } } : {}),
             }
           : {}),
       });
@@ -375,6 +506,24 @@ function EditDialog({ person, role, departments, onClose, onSaved }: { person: P
               </label>
             )}
           </div>
+          {isDoctor && (
+            <fieldset>
+              <legend className="mb-2 text-sm font-semibold text-ink">{t("Timetable")}</legend>
+              <div className="flex flex-wrap gap-2">
+                {DAYS.map((day) => (
+                  <button key={day} type="button" aria-pressed={days.includes(day)} onClick={() => setDays((current) => (current.includes(day) ? current.filter((item) => item !== day) : [...current, day]))}
+                    className={`rounded-xl border px-3 py-2 text-sm font-semibold capitalize ${days.includes(day) ? "border-brand-blue bg-brand-blue/10 text-brand-blue" : "border-line text-ink-muted"}`}>
+                    {t(day)}
+                  </button>
+                ))}
+              </div>
+              <div className="mt-3 grid grid-cols-2 gap-4">
+                <TextField label={t("From")} type="time" value={form.start} onChange={(event) => set("start")(event.target.value)} />
+                <TextField label={t("To")} type="time" value={form.end} onChange={(event) => set("end")(event.target.value)} />
+              </div>
+              <p className="mt-1.5 text-xs text-ink-muted">{t("Patients can book on these days and times.")}</p>
+            </fieldset>
+          )}
           {error && <Alert tone="error">{t(error)}</Alert>}
           <Button type="submit" size="lg" fullWidth loading={busy}>{t("Save")}</Button>
         </form>

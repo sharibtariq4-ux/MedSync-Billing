@@ -6,6 +6,7 @@ import type { AdminSummary, AppointmentStatus } from "../../../lib/api-client";
 import { APPOINTMENT_STATUS, formatDateTime, humanizeAction, personName } from "../../../lib/labels";
 import { ROLE_LABELS, type ApiRole } from "../../../lib/roles";
 import { DashboardState, SeeAll, Stat, StatGrid, useDashboardSummary } from "./shared";
+import SignUpsCard from "./SignUpsCard";
 
 export default function AdminDashboard() {
   const { summary, error, refresh } = useDashboardSummary<AdminSummary>();
@@ -18,6 +19,7 @@ export default function AdminDashboard() {
 
   return (
     <div className="space-y-6">
+      <SignUpsCard />
       <StatGrid>
         <Stat label="Active staff" value={staffTotal} hint={staff.map(([role, count]) => `${count} ${ROLE_LABELS[role].toLowerCase()}`).join(" · ") || "No staff yet"} href="/dashboard/admin/users" />
         <Stat label="Active patients" value={summary.patients.active} hint={`${summary.patients.newLast7Days} new this week · ${summary.patients.withPortalAccount} with portal access`} href="/dashboard/patients" />

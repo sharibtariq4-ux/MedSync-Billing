@@ -129,21 +129,7 @@ export class VerificationService {
     });
     if (recent) return;
 
-    const token = createOpaqueToken();
-    await this.prisma.$transaction([
-      this.prisma.passwordResetToken.deleteMany({ where: { userId: user.id, usedAt: null } }),
-      this.prisma.passwordResetToken.create({
-        data: {
-          organizationId: user.organizationId,
-          userId: user.id,
-          tokenHash: hashToken(token),
-          expiresAt: new Date(Date.now() + RESET_TTL_MINUTES * 60_000),
-        },
-      }),
-    ]);
-
-    const origin = this.config.get<string>("FRONTEND_ORIGIN", "http://localhost:3000").replace(/\/$/, "");
-    const link = `${origin}/reset-password?token=${encodeURIComponent(token)}`;
+    const { link } = await this.issueResetLink(user);
     const greeting = user.firstName ? `Hello ${user.firstName},` : "Hello,";
     try {
       await this.mail.send({
@@ -162,6 +148,23 @@ export class VerificationService {
       await this.prisma.passwordResetToken.deleteMany({ where: { userId: user.id, usedAt: null } });
       throw error;
     }
+  }
+
+  /**
+   * A new single-use reset link (30 minutes). Earlier unused links stop working. Used for the
+   * emailed link, and by administrators and receptionists who send or copy one for someone.
+   */
+  async issueResetLink(user: { id: string; organizationId: string }): Promise<{ link: string; expiresAt: Date }> {
+    const token = createOpaqueToken();
+    const expiresAt = new Date(Date.now() + RESET_TTL_MINUTES * 60_000);
+    await this.prisma.$transaction([
+      this.prisma.passwordResetToken.deleteMany({ where: { userId: user.id, usedAt: null } }),
+      this.prisma.passwordResetToken.create({
+        data: { organizationId: user.organizationId, userId: user.id, tokenHash: hashToken(token), expiresAt },
+      }),
+    ]);
+    const origin = this.config.get<string>("FRONTEND_ORIGIN", "http://localhost:3000").replace(/\/$/, "");
+    return { link: `${origin}/reset-password?token=${encodeURIComponent(token)}`, expiresAt };
   }
 
   private hashCode(userId: string, code: string): string {

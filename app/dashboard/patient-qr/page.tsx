@@ -3,13 +3,14 @@
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { Download, Printer, QrCode, Share2, UserPlus } from "lucide-react";
+import { Download, IdCard, Printer, QrCode, Share2, UserPlus } from "lucide-react";
 import Alert from "../../components/ui/Alert";
 import Button from "../../components/ui/Button";
 import Card from "../../components/ui/Card";
 import Spinner from "../../components/ui/Spinner";
 import TextField, { fieldControlClass } from "../../components/ui/TextField";
-import { createPatientQr, type PatientQr } from "../../lib/accounts-client";
+import { createPatientId, createPatientQr, type PatientQr } from "../../lib/accounts-client";
+import PhoneField, { phoneError } from "../../components/ui/PhoneField";
 import {
   getProviderAvailability,
   listAppointments,
@@ -56,6 +57,7 @@ function PatientQrMaker() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [qr, setQr] = useState<PatientQr | null>(null);
+  const [newId, setNewId] = useState<{ firstName: string; lastName: string; phone: string } | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -125,6 +127,27 @@ function PatientQrMaker() {
     }
   }
 
+  /** A new chart with only an ID (name and phone are optional), then picked for the QR code. */
+  async function makePatientId() {
+    if (!newId) return;
+    const phoneProblem = newId.phone ? phoneError(newId.phone) : undefined;
+    if (phoneProblem) return setError(phoneProblem);
+    setBusy(true);
+    setError("");
+    try {
+      const made = await createPatientId({
+        firstName: newId.firstName.trim() || undefined, lastName: newId.lastName.trim() || undefined, phone: newId.phone || undefined,
+      });
+      setPatients((await listPatientsFromApi()).filter((person) => person.status === "ACTIVE"));
+      setPatientId(made.id);
+      setNewId(null);
+    } catch (createError) {
+      setError(messageOf(createError));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   if (qr) {
     return <QrCard qr={qr} timeZone={timeZone} onAgain={() => { setQr(null); setPatientId(""); setVisitId(""); setSlot(""); setQ(""); }} />;
   }
@@ -154,7 +177,7 @@ function PatientQrMaker() {
               <TextField label={t("Search by name, ID or phone")} value={q} maxLength={80} autoComplete="off" onChange={(event) => setQ(event.target.value)} />
               {q.trim() && (
                 <ul className="mt-3 divide-y divide-line rounded-xl border border-line">
-                  {!matches.length && <li className="p-3 text-sm text-ink-muted">{t("No patients found. Add the patient first.")}</li>}
+                  {!matches.length && <li className="p-3 text-sm text-ink-muted">{t("No patients found. Add the patient first, or create a Patient ID below.")}</li>}
                   {matches.map((row) => (
                     <li key={row.id}>
                       <button type="button" onClick={() => { setPatientId(row.id); setVisitId(""); }} className="flex w-full justify-between gap-3 p-3 text-start text-sm hover:bg-surface-muted">
@@ -164,6 +187,22 @@ function PatientQrMaker() {
                     </li>
                   ))}
                 </ul>
+              )}
+              {newId ? (
+                <div className="mt-4 space-y-3 rounded-xl border border-line p-4">
+                  <p className="text-sm text-ink-muted">{t("Name and phone are optional. The patient fills in the rest when they sign up.")}</p>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <TextField label={t("First name (optional)")} maxLength={80} value={newId.firstName} onChange={(event) => setNewId({ ...newId, firstName: event.target.value })} />
+                    <TextField label={t("Last name (optional)")} maxLength={80} value={newId.lastName} onChange={(event) => setNewId({ ...newId, lastName: event.target.value })} />
+                  </div>
+                  <PhoneField label={t("Phone (optional)")} value={newId.phone} onChange={(phone) => setNewId({ ...newId, phone })} autoComplete="off" />
+                  <div className="flex gap-2">
+                    <Button loading={busy} onClick={() => void makePatientId()}>{t("Create Patient ID")}</Button>
+                    <Button variant="ghost" disabled={busy} onClick={() => setNewId(null)}>{t("Cancel")}</Button>
+                  </div>
+                </div>
+              ) : (
+                <Button className="mt-4" variant="secondary" icon={<IdCard className="size-4" aria-hidden="true" />} onClick={() => setNewId({ firstName: "", lastName: "", phone: "" })}>{t("Create Patient ID")}</Button>
               )}
             </>
           )}

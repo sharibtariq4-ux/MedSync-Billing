@@ -36,6 +36,7 @@ const personSelect = {
 
 const nameOf = (person: { firstName: string | null; lastName: string | null }) =>
   [person.firstName, person.lastName].filter(Boolean).join(" ");
+const DAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
 
 /**
  * The Admin Panel. A hospital's administrator works only in their own hospital; the Super
@@ -113,7 +114,11 @@ export class PanelService {
         where: {
           ...scope,
           role: query.role,
-          OR: [{ status: UserStatus.PENDING_APPROVAL }, { rejectedAt: { gt: new Date(Date.now() - 90 * 86_400_000) } }],
+          deletedAt: null,
+          OR: query.status === "PENDING" ? [{ status: UserStatus.PENDING_APPROVAL }]
+            : query.status === "REJECTED" ? [{ rejectedAt: { not: null }, status: UserStatus.INACTIVE }]
+              : query.status ? [{ id: "none" }]
+                : [{ status: UserStatus.PENDING_APPROVAL }, { rejectedAt: { gt: new Date(Date.now() - 90 * 86_400_000) } }],
           ...(term ? { AND: { OR: [...names, { requestedCode: contains(term) }] } } : {}),
         },
         include: { organization: { select: { id: true, name: true } } },
@@ -125,6 +130,8 @@ export class PanelService {
               ...scope,
               role: query.role,
               status: "AVAILABLE",
+              // Expired IDs stay listed for 30 days, so the administrator sees why a sign-up failed.
+              OR: [{ expiresAt: null }, { expiresAt: { gt: new Date(Date.now() - 30 * 86_400_000) } }],
               ...(term ? { OR: [{ code: contains(term) }, { firstName: contains(term) }, { lastName: contains(term) }] } : {}),
             },
             include: { organization: { select: { id: true, name: true } } },
@@ -143,7 +150,9 @@ export class PanelService {
           phone: row.phone,
           email: row.rejectedAt && !row.primaryUserId ? null : row.email,
           hospital: row.organization,
-          enrollment: row.status === UserStatus.PENDING_APPROVAL ? "PENDING" : "REJECTED",
+          enrollment: row.status === UserStatus.PENDING_APPROVAL ? (row.changesNote ? "CHANGES_REQUESTED" : "PENDING") : "REJECTED",
+          rejectionReason: row.rejectionReason,
+          changesNote: row.changesNote,
           joiningAnotherHospital: Boolean(row.primaryUserId),
           specialty: (details.specialty as string | undefined) ?? null,
           experienceYears: (details.experienceYears as number | undefined) ?? null,
@@ -155,13 +164,17 @@ export class PanelService {
       // An ID with a waiting request is shown once, with that request.
       openIds: openIds.filter((row) => !requests.some((request) => request.status === UserStatus.PENDING_APPROVAL && request.requestedCode === row.code)).map((row) => ({
         code: row.code, name: nameOf(row), email: row.email, phone: row.phone, hospital: row.organization, createdAt: row.createdAt,
+        note: row.note, expiresAt: row.expiresAt, expired: Boolean(row.expiresAt && row.expiresAt <= new Date()),
       })),
     };
   }
 
   private async patientRows(query: PeopleQueryDto, scope: { organizationId?: string }, names: Prisma.PatientWhereInput[]) {
+    if (query.status === "PENDING" || query.status === "REJECTED") return [];
+    const access: Prisma.PatientWhereInput = query.status === "ACTIVE" ? { user: { status: UserStatus.ACTIVE, deletedAt: null } }
+      : query.status === "SUSPENDED" ? { user: { status: UserStatus.INACTIVE, rejectedAt: null, deletedAt: null } } : {};
     const rows = await this.prisma.patient.findMany({
-      where: { ...scope, mergedIntoId: null, NOT: { id: query.after }, ...(names.length ? { OR: [...names, { fatherName: names[0].firstName as Prisma.StringNullableFilter }] } : {}) },
+      where: { ...scope, ...access, mergedIntoId: null, NOT: { id: query.after }, ...(names.length ? { OR: [...names, { fatherName: names[0].firstName as Prisma.StringNullableFilter }] } : {}) },
       include: {
         organization: { select: { id: true, name: true } },
         user: { include: { primaryUser: { select: { planUntil: true, planTrial: true } } } },
@@ -178,7 +191,8 @@ export class PanelService {
     });
     return rows.map((row) => ({
       id: row.id,
-      userId: row.user?.id ?? null,
+      userId: row.user && !row.user.deletedAt ? row.user.id : null,
+      locked: Boolean(row.user?.lockedUntil && row.user.lockedUntil > new Date()),
       memberCode: row.memberCode,
       name: nameOf(row),
       firstName: row.firstName,
@@ -195,12 +209,16 @@ export class PanelService {
   }
 
   private async staffRows(query: PeopleQueryDto, scope: { organizationId?: string }, names: Prisma.UserWhereInput[]) {
+    if (query.status === "PENDING" || query.status === "REJECTED") return [];
     const rows = await this.prisma.user.findMany({
       where: {
         ...scope,
         role: query.role,
-        status: { not: UserStatus.PENDING_APPROVAL },
+        status: query.status === "ACTIVE" ? UserStatus.ACTIVE : query.status === "SUSPENDED" ? UserStatus.INACTIVE : { not: UserStatus.PENDING_APPROVAL },
         rejectedAt: null,
+        deletedAt: null,
+        ...(query.shift ? { shift: query.shift } : {}),
+        ...(query.specialty?.trim() ? { providerProfile: { specialty: { contains: query.specialty.trim(), mode: "insensitive" } } } : {}),
         NOT: { id: query.after },
         isSuperAdmin: false,
         AND: [
@@ -212,7 +230,7 @@ export class PanelService {
       include: {
         organization: { select: { id: true, name: true } },
         department: { select: { id: true, name: true } },
-        providerProfile: { select: { fullName: true, specialty: true, experienceYears: true, consultationFee: true } },
+        providerProfile: { select: { fullName: true, specialty: true, experienceYears: true, consultationFee: true, weeklySchedule: true } },
       },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       take: PAGE_SIZE,
@@ -250,6 +268,8 @@ export class PanelService {
         specialty: row.providerProfile?.specialty ?? null,
         experienceYears: row.providerProfile?.experienceYears ?? null,
         consultationFee: row.providerProfile?.consultationFee?.toFixed(2) ?? null,
+        weeklySchedule: row.providerProfile?.weeklySchedule ?? null,
+        locked: Boolean(row.lockedUntil && row.lockedUntil > new Date()),
         viaAgency: Boolean(row.viaAgencyId),
         doctor: null,
         ...this.access(row),
@@ -257,8 +277,8 @@ export class PanelService {
     });
   }
 
-  private access(user: Pick<User, "status" | "blockedAt" | "accessOffBy" | "chatEnabled" | "lastLoginAt"> | null) {
-    if (!user) return { access: "NO_ACCOUNT" as const, offByPlatform: false, chatEnabled: false, lastLoginAt: null };
+  private access(user: (Pick<User, "status" | "blockedAt" | "accessOffBy" | "chatEnabled" | "lastLoginAt"> & { deletedAt?: Date | null }) | null) {
+    if (!user || user.deletedAt) return { access: "NO_ACCOUNT" as const, offByPlatform: false, chatEnabled: false, lastLoginAt: null };
     return {
       access: user.status === UserStatus.ACTIVE
         ? ("ON" as const)
@@ -274,9 +294,9 @@ export class PanelService {
     return this.enrollment.approve(id, user, ipAddress);
   }
 
-  async reject(id: string, user: AuthenticatedUser, ipAddress?: string) {
+  async reject(id: string, reason: string, user: AuthenticatedUser, ipAddress?: string) {
     await this.target(id, user);
-    return this.enrollment.reject(id, user, ipAddress);
+    return this.enrollment.reject(id, user, ipAddress, reason);
   }
 
   async setAccess(id: string, dto: SetAccessDto, user: AuthenticatedUser, ipAddress?: string) {
@@ -392,6 +412,7 @@ export class PanelService {
         data: { shift: dto.shift === undefined ? undefined : dto.shift || null, departmentId: department },
       });
       if (person.role === UserRole.DOCTOR) {
+        if (dto.timings && dto.timings.start >= dto.timings.end) throw new BadRequestException("The end time must be after the start time.");
         await tx.provider.updateMany({
           where: { userId: id },
           data: {
@@ -399,6 +420,9 @@ export class PanelService {
             experienceYears: dto.experienceYears,
             consultationFee: dto.consultationFee,
             departmentId: department,
+            ...(dto.timings
+              ? { weeklySchedule: Object.fromEntries(DAYS.filter((day) => dto.timings!.days.includes(day)).map((day) => [day, [{ start: dto.timings!.start, end: dto.timings!.end }]])) }
+              : {}),
           },
         });
       }
@@ -423,25 +447,33 @@ export class PanelService {
       const plan = await tx.packagePlan.findUniqueOrThrow({ where: { type: account.accountType } });
       const allowed = this.allowed(plan, dto.role);
       if (allowed !== null) {
-        const used = await tx.user.count({ where: { organizationId: dto.organizationId, role: dto.role, status: UserStatus.ACTIVE, viaAgencyId: null } });
-        const waiting = await tx.memberId.count({ where: { organizationId: dto.organizationId, role: dto.role, status: "AVAILABLE" } });
+        // Active people, sign-ups waiting for approval, and IDs nobody has used yet all take a place.
+        const used = await tx.user.count({
+          where: { organizationId: dto.organizationId, role: dto.role, viaAgencyId: null, deletedAt: null, status: { in: [UserStatus.ACTIVE, UserStatus.PENDING_APPROVAL] } },
+        });
+        const waiting = await tx.memberId.count({
+          where: { organizationId: dto.organizationId, role: dto.role, status: "AVAILABLE", OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] },
+        });
         if (used + waiting >= allowed) throw new ForbiddenException({ code: "PACKAGE_LIMIT", message: "Upgrade Package to Add More Staff." });
       }
       const [{ code }] = await tx.$queryRaw<Array<{ code: string }>>`SELECT medsync_next_id(${dto.role}::text) AS code`;
+      const days = dto.expiresInDays ?? account.idExpiryDays;
       const created = await tx.memberId.create({
         data: {
           code,
           organizationId: dto.organizationId,
           role: dto.role,
-          firstName: dto.firstName.trim(),
-          lastName: dto.lastName.trim(),
+          firstName: dto.firstName?.trim() || null,
+          lastName: dto.lastName?.trim() || null,
           email: dto.email?.trim().toLowerCase() || null,
           phone,
+          note: dto.note?.trim() || null,
+          expiresAt: new Date(Date.now() + days * 86_400_000),
           createdById: user.id,
         },
       });
-      await this.audit(tx, user, dto.organizationId, "MEMBER_ID_CREATED", "MemberId", code, { role: dto.role }, ipAddress);
-      return { code: created.code };
+      await this.audit(tx, user, dto.organizationId, "MEMBER_ID_CREATED", "MemberId", code, { role: dto.role, expiresInDays: days }, ipAddress);
+      return { code: created.code, expiresAt: created.expiresAt, hospital: { name: account.name, joinCode: account.joinCode, hospitalEmail: account.hospitalEmail } };
     });
   }
 
@@ -449,10 +481,10 @@ export class PanelService {
     const row = await this.prisma.memberId.findFirst({ where: { code, ...this.scope(user) } });
     if (!row) throw new NotFoundException("That ID wasn't found.");
     if (row.role === UserRole.ADMIN) this.assertSuperAdmin(user);
-    // The row stays, so a deleted ID is never given to someone else.
+    // The row stays, so a revoked ID is never given to someone else.
     const deleted = await this.prisma.memberId.updateMany({ where: { code, status: "AVAILABLE" }, data: { status: "DELETED" } });
-    if (deleted.count !== 1) throw new ConflictException("This ID is already in use. Turn the person's access off instead.");
-    await this.audit(this.prisma, user, row.organizationId, "MEMBER_ID_DELETED", "MemberId", code, {}, ipAddress);
+    if (deleted.count !== 1) throw new ConflictException("This ID was already used for a sign-up, so it can't be revoked. Reject the sign-up or suspend the person instead.");
+    await this.audit(this.prisma, user, row.organizationId, "MEMBER_ID_REVOKED", "MemberId", code, {}, ipAddress);
     return { deleted: true };
   }
 

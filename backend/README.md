@@ -38,9 +38,48 @@ The API prefix is `/api/v1`; the health endpoint is `GET /api/v1/health`.
 | Patients | Staff add the patient, which creates `PAT-1001`. The patient signs up with that ID. |
 | Invitations | `POST /invitations`, accepted at `/invite/<token>`. These people get an ID too. |
 
-IDs are easy to guess, so **an ID proves nothing by itself**. A patient's chart opens only with their private QR code, a verified email that matches the chart, or an administrator's approval. QR codes work once, for 14 days. Only their hash is stored, and a new code replaces the patient's earlier ones. The code comes after `#` in the link, so it isn't sent to web servers or saved in their logs.
+IDs are easy to guess, so **an ID proves nothing by itself**. A patient's chart opens only with their private QR code, a verified email that matches the chart, or an administrator's approval. QR codes work once, for 7 days, and have an 8-character code printed under them for typing in. Only their hash is stored, and a new code replaces the patient's earlier ones. The code comes after `#` in the link, so it isn't sent to web servers or saved in their logs.
 
 Sign-in uses an ID or email with a password, or a one-time code sent by email or text. Administrators need both their ID and email.
+
+### Admin approvals (Stage 13)
+
+**Staff flow.** Admin creates an ID → gives it with the hospital code or email → the person signs up → status *Pending* → the Admin approves → the person logs in.
+
+1. **Create ID.** Admin Panel → Doctors / Receptionists / Billers → *Create ID* (`POST /panel/ids`). Expected names, phone and a note are optional. The ID works for the hospital's *New staff IDs work for (days)* setting (14 days unless changed in Organization Settings → Sign-up), or the days typed in. The result can be copied or shared by WhatsApp or email, with the sign-up link.
+2. **Sign up.** The server checks that the ID exists, belongs to the hospital typed in, matches the form's role ("That is a Doctor ID. Use the Doctor sign-up form."), is unused and is unexpired. The password must be at least 12 characters and match the confirmation. The ID is marked *Used* in the same transaction, so it can't be used twice. A name or phone that doesn't match what the Admin expected is flagged, not refused.
+3. **Answer.** Admin Panel → *Pending approvals* (tabs: All, Doctors, Billers, Receptionists, Patients; a red number shows how many are waiting). *View details* shows every field. The CNIC is masked (`35202-*****-1`); *Reveal* is for administrators only and writes `CNIC_REVEALED` to the audit log. The answers are:
+   - **Approve.**
+   - **Reject.** A reason is required. The person sees it when they log in.
+   - **Ask for changes.** The person's next login returns `CHANGES_REQUESTED` with a 30-minute pass. They edit the same form at `/resubmit` and send it again, and it goes back to *Pending*.
+4. **Log in.** Only *Active* accounts open. Others see "waiting for Admin approval", the rejection reason, or "suspended".
+
+IDs are listed under Admin Panel → *Staff IDs* as Unused, Used, Expired or Revoked. Only unused IDs can be revoked.
+
+**Patient flow.** Staff create a patient (or *Create Patient ID* on the Patient QR page; name and phone are optional), then generate a QR code: single use, 7 days, printable, and replaced by a new one. A patient who signs up with the QR is *Active* at once. Without it, they're *Pending* until a receptionist or administrator approves them on *Patient Sign-ups*.
+
+**Managing people.** Each role tab has search, status filters (Pending, Active, Suspended, Rejected), speciality (doctors), shift (receptionists) and paging. The actions are:
+- Edit (doctors: fee and timetable).
+- Suspend or reactivate (this signs them out).
+- Send a 30-minute single-use password link by email or text, or copy it.
+- Unlock after 5 wrong passwords.
+- Force logout.
+- Delete: a soft delete that keeps the records.
+
+Administrators never see or set passwords.
+
+**Notifications.** In-app for administrators (and receptionists for patient sign-ups). There is also an optional email to administrators: Organization Settings → Sign-up → *Email administrators about each new sign-up*. The person gets an email (and a text when Twilio is set up) on approval, rejection or a request for changes.
+
+| Route | Who |
+|---|---|
+| `GET /panel/summary`, `/panel/approvals`, `/panel/ids`, `/panel/people/:id/details` | Admin (`users.manage`) |
+| `POST /panel/people/:id/{approve,reject,request-changes,reveal-cnic,reset-link,unlock,logout}`, `DELETE /panel/people/:id` | Admin |
+| `GET /patient-access/requests`, `/patient-access/people/:id`, `/patient-access/charts/:id/account` | Receptionist or Admin (`patients.invite`), patients of their own hospital only |
+| `POST /patient-access/people/:id/{approve,reject,request-changes,reset-link,unlock}`, `POST /patient-access/ids` | Receptionist or Admin, patients only. The CNIC stays masked, with no reveal. |
+| `POST /auth/sign-up/resubmit/details`, `POST /auth/sign-up/resubmit` | The person, with the pass from their login |
+| `POST /organization/join-code` | Admin: a new hospital code (the old one stops working) |
+
+Sample data: `npm run seed:ids` adds 3 unused IDs for each staff role and 2 empty patient charts to the development hospital, and prints them with the hospital code. Use `-- --reset` to revoke the unused sample IDs and make new ones.
 
 ### One person, several hospitals
 

@@ -161,7 +161,7 @@ test("a guessed patient ID gives no access without approval; the private QR code
   const guess = await signUp({ memberCode: chart.memberCode, hospitalCode: hospital.joinCode });
   assert.equal(guess.next, "WAIT_FOR_APPROVAL");
   assert.equal((await prisma.patient.findUnique({ where: { id: chart.id } })).userId, null, "the chart isn't linked");
-  await assert.rejects(auth.login({ identifier: guess.email, password: PASSWORD }, {}), /administrator still needs to approve/);
+  await assert.rejects(auth.login({ identifier: guess.email, password: PASSWORD }, {}), /waiting for Admin approval/);
 
   const receptionist = await as(await makeUser(hospital, "RECEPTIONIST"));
   const first = await enrollment.createQr({ patientId: chart.id }, receptionist);
@@ -185,8 +185,9 @@ test("a guessed patient ID gives no access without approval; the private QR code
   // The earlier guess can never be approved onto a chart someone else now owns.
   const waiting = await prisma.user.findUnique({ where: { loginEmail: guess.email } });
   await assert.rejects(panel.approve(waiting.id, hospitalAdmin), /already linked/);
-  await panel.reject(waiting.id, hospitalAdmin);
-  await assert.rejects(auth.login({ identifier: guess.email, password: PASSWORD }, {}), /incorrect/);
+  await assert.rejects(panel.reject(waiting.id, "", hospitalAdmin), /reason/);
+  await panel.reject(waiting.id, "We couldn't confirm who you are.", hospitalAdmin);
+  await assert.rejects(auth.login({ identifier: guess.email, password: PASSWORD }, {}), /not approved\. Reason: We couldn't confirm who you are\./);
 });
 
 test("patient records sent by the API never include the ID card number", async () => {
@@ -218,7 +219,7 @@ test("a doctor signs up with their ID, can't sign in until approved, then has a 
   await assert.rejects(signUp({ ...doctor, specialty: undefined }), /speciality/);
   const result = await signUp(doctor);
   assert.equal(result.next, "WAIT_FOR_APPROVAL");
-  await assert.rejects(auth.login({ identifier: result.email, password: PASSWORD }, {}), /approve/);
+  await assert.rejects(auth.login({ identifier: result.email, password: PASSWORD }, {}), /waiting for Admin approval/);
   const row = await prisma.user.findUnique({ where: { loginEmail: result.email } });
   await panel.approve(row.id, superAdmin);
   await assert.rejects(panel.approve(row.id, superAdmin), /already answered/);
@@ -284,7 +285,7 @@ test("turning access off in one hospital leaves the other working, and a hospita
 
   await panel.setAccess(main.id, { access: "ON" }, hospitalAdmin);
   await panel.setAccess(main.id, { access: "OFF", everywhere: true }, superAdmin);
-  await assert.rejects(auth.login({ identifier: main.memberCode, password: PASSWORD }, {}), /turned off/);
+  await assert.rejects(auth.login({ identifier: main.memberCode, password: PASSWORD }, {}), /suspended/);
   await assert.rejects(panel.setAccess(main.id, { access: "ON" }, hospitalAdmin), /only they can turn it back on/);
   await panel.setAccess(main.id, { access: "ON", everywhere: true }, superAdmin);
   assert.ok((await auth.login({ identifier: main.memberCode, password: PASSWORD }, {})).accessToken);

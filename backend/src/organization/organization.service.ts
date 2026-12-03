@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import { AuthenticatedUser } from "../auth/auth.types";
 import { isValidNpi } from "../billing/billing-rules";
@@ -31,6 +31,10 @@ const organizationSelect = {
   billingNpi: true,
   billingTaxonomyCode: true,
   taxId: true,
+  joinCode: true,
+  hospitalEmail: true,
+  idExpiryDays: true,
+  emailNewSignUps: true,
   createdAt: true,
   updatedAt: true,
 } as const;
@@ -66,12 +70,16 @@ export class OrganizationService {
     }
     if (!Object.keys(data).length) return this.get(user);
 
+    if (typeof data.hospitalEmail === "string") data.hospitalEmail = data.hospitalEmail.toLowerCase();
     const organization = await this.prisma.$transaction(async (transaction) => {
-      const updated = await transaction.organization.update({
-        where: { id: user.organizationId },
-        data,
-        select: organizationSelect,
-      });
+      const updated = await transaction.organization
+        .update({ where: { id: user.organizationId }, data, select: organizationSelect })
+        .catch((error: unknown) => {
+          if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+            throw new ConflictException("Another hospital already uses that hospital email.");
+          }
+          throw error;
+        });
       await transaction.auditEvent.create({
         data: {
           organizationId: user.organizationId,
@@ -86,5 +94,20 @@ export class OrganizationService {
       return updated;
     });
     return organization;
+  }
+
+  /** A new hospital code. The old one stops working for sign-ups straight away. */
+  async regenerateJoinCode(user: AuthenticatedUser, ipAddress?: string) {
+    return this.prisma.$transaction(async (transaction) => {
+      await transaction.$executeRaw`UPDATE "Organization" SET "joinCode" = medsync_join_code("name") WHERE "id" = ${user.organizationId}`;
+      const { joinCode } = await transaction.organization.findUniqueOrThrow({ where: { id: user.organizationId }, select: { joinCode: true } });
+      await transaction.auditEvent.create({
+        data: {
+          organizationId: user.organizationId, actorUserId: user.id, action: "HOSPITAL_CODE_REGENERATED",
+          entityType: "Organization", entityId: user.organizationId, ipAddress,
+        },
+      });
+      return { joinCode };
+    });
   }
 }

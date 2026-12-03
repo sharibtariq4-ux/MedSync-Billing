@@ -10,6 +10,7 @@ import TextField, { fieldControlClass } from "../../../components/ui/TextField";
 import Toggle from "../../../components/ui/Toggle";
 import {
   getOrganization,
+  regenerateJoinCode,
   updateOrganization,
   type OrganizationPatch,
   type OrganizationSettings,
@@ -50,6 +51,9 @@ type Form = {
   telehealthBaseUrl: string;
   reviewRequestsEnabled: boolean;
   publicReviewUrl: string;
+  hospitalEmail: string;
+  idExpiryDays: string;
+  emailNewSignUps: boolean;
 };
 
 function toForm(org: OrganizationSettings): Form {
@@ -72,6 +76,9 @@ function toForm(org: OrganizationSettings): Form {
     telehealthBaseUrl: org.telehealthBaseUrl ?? "",
     reviewRequestsEnabled: org.reviewRequestsEnabled ?? false,
     publicReviewUrl: org.publicReviewUrl ?? "",
+    hospitalEmail: org.hospitalEmail ?? "",
+    idExpiryDays: String(org.idExpiryDays ?? 14),
+    emailNewSignUps: org.emailNewSignUps ?? false,
   };
 }
 
@@ -144,10 +151,12 @@ function OrganizationForm({
     if (form.billingNpi && !/^\d{10}$/.test(form.billingNpi)) nextErrors.billingNpi = "The NPI is 10 digits.";
     if (form.taxId && !/^\d{2}-?\d{7}$/.test(form.taxId)) nextErrors.taxId = "Enter the tax ID as 12-3456789.";
     if (form.billingTaxonomyCode && !/^[0-9]{3}[0-9A-Z]{6}X$/.test(form.billingTaxonomyCode)) nextErrors.billingTaxonomyCode = "10 characters ending in X, like 207Q00000X.";
+    if (form.hospitalEmail.trim() !== baseline.hospitalEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.hospitalEmail.trim())) nextErrors.hospitalEmail = "Enter a valid hospital email.";
+    if (!/^\d{1,3}$/.test(form.idExpiryDays) || Number(form.idExpiryDays) < 1 || Number(form.idExpiryDays) > 365) nextErrors.idExpiryDays = "Enter 1 to 365 days.";
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length) return;
 
-    const patch = Object.fromEntries(changes.map((key) => [key, form[key]])) as OrganizationPatch;
+    const patch = Object.fromEntries(changes.map((key) => [key, key === "idExpiryDays" ? Number(form.idExpiryDays) : key === "hospitalEmail" ? form.hospitalEmail.trim() : form[key]])) as OrganizationPatch;
     const saved = await save.run(() => updateOrganization(patch));
     if (!saved) return;
     onSaved(saved);
@@ -281,6 +290,22 @@ function OrganizationForm({
         </div>
       </Card>
 
+      <Card title="Sign-up" description="People type the hospital email or the hospital code on the sign-up form, together with the ID you gave them.">
+        <div className="grid gap-5 sm:grid-cols-2">
+          <TextField label="Hospital email" type="email" dir="ltr" maxLength={254} value={form.hospitalEmail} onChange={(e) => set("hospitalEmail", e.target.value)} error={errors.hospitalEmail} />
+          <JoinCode initial={organization.joinCode ?? null} />
+          <TextField label="New staff IDs work for (days)" inputMode="numeric" maxLength={3} value={form.idExpiryDays} onChange={(e) => set("idExpiryDays", e.target.value)} error={errors.idExpiryDays} hint="Unused IDs stop working after this. 14 days unless you change it." />
+        </div>
+        <div className="mt-5">
+          <Toggle
+            label="Email administrators about each new sign-up"
+            description="A red number on Pending approvals always shows new sign-ups. When on, administrators also get an email."
+            checked={form.emailNewSignUps}
+            onChange={(checked) => set("emailNewSignUps", checked)}
+          />
+        </div>
+      </Card>
+
       <Card title="Patient portal">
         <Toggle
           label="Allow patients to register online"
@@ -306,4 +331,45 @@ function OrganizationForm({
 
 function Meta({ children }: { children: ReactNode }) {
   return <span className="text-ink-muted">{children}</span>;
+}
+
+/** The hospital code, and a button to make a new one if the old one was shared too widely. */
+function JoinCode({ initial }: { initial: string | null }) {
+  const [code, setCode] = useState(initial);
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function regenerate() {
+    setBusy(true);
+    setError("");
+    try {
+      setCode((await regenerateJoinCode()).joinCode);
+      setAsking(false);
+    } catch (regenerateError) {
+      setError(regenerateError instanceof Error ? regenerateError.message : "A new code couldn't be made.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div>
+      <p className="mb-1.5 text-sm font-semibold text-ink">Hospital code</p>
+      <div className="flex items-center gap-3">
+        <span className="font-mono text-lg font-bold text-brand-blue" dir="ltr">{code ?? "—"}</span>
+        {!asking && <Button size="sm" variant="secondary" onClick={() => setAsking(true)}>Regenerate</Button>}
+      </div>
+      {asking && (
+        <div className="mt-2 space-y-2 rounded-xl border border-line p-3 text-sm">
+          <p className="text-ink">The old code stops working at once. People who haven&apos;t signed up yet need the new one.</p>
+          <div className="flex gap-2">
+            <Button size="sm" variant="danger" loading={busy} onClick={() => void regenerate()}>Make a new code</Button>
+            <Button size="sm" variant="ghost" disabled={busy} onClick={() => setAsking(false)}>Cancel</Button>
+          </div>
+        </div>
+      )}
+      {error && <p className="mt-1.5 text-xs font-medium text-red-600">{error}</p>}
+    </div>
+  );
 }

@@ -11,7 +11,7 @@ import { ApiError, login, loginTwoFactor } from "../../lib/api-client";
 import { announceNavigation } from "../effects/NavigationProgress";
 import type { DemoAccount } from "../../lib/demo-accounts";
 import { forgotPasswordPath, portalForRole, portalLoginPath, verifyEmailPath } from "../../lib/portals";
-import { requestSignInCode, signInWithCode } from "../../lib/accounts-client";
+import { RESUBMIT_KEY, requestSignInCode, signInWithCode } from "../../lib/accounts-client";
 import { LanguageToggle, Localized, useT } from "../../lib/language";
 import { ROLE_LABELS, safeNextPath, workspaceHome, type ApiRole, type WorkspaceRole } from "../../lib/roles";
 
@@ -186,6 +186,23 @@ function LoginFormInner({
             <Link href={portalLoginPath(correct.slug)} className="font-semibold text-brand-blue hover:text-teal">
               Go to the {correct.name} portal →
             </Link>
+          ),
+        });
+        return;
+      }
+      if (error.code === "CHANGES_REQUESTED" && typeof error.data.resubmitToken === "string") {
+        const token = error.data.resubmitToken;
+        setNotice({
+          tone: "warning",
+          text: typeof error.data.note === "string" ? `${t("The Admin asked you to change your sign-up:")} ${error.data.note}` : error.message,
+          action: (
+            <button type="button" className="font-semibold text-brand-blue hover:text-teal" onClick={() => {
+              // Kept only in this tab; the resubmit page reads it and removes it after sending.
+              sessionStorage.setItem(RESUBMIT_KEY, token);
+              router.push("/resubmit");
+            }}>
+              {t("Edit my details")} →
+            </button>
           ),
         });
         return;

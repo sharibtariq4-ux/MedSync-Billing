@@ -644,13 +644,22 @@ export type OrganizationSettings = {
   /** Billing taxonomy code, e.g. 207Q00000X. */
   billingTaxonomyCode?: string | null;
   taxId: string | null;
+  /** People type this, or the hospital email, on the sign-up form. */
+  joinCode?: string | null;
+  hospitalEmail?: string | null;
+  /** How many days a new staff ID works. */
+  idExpiryDays?: number;
+  /** Also email administrators about each new sign-up. */
+  emailNewSignUps?: boolean;
   createdAt: string;
   updatedAt: string;
 };
 
 export type OrganizationPatch = Partial<
-  Omit<OrganizationSettings, "id" | "slug" | "status" | "createdAt" | "updatedAt">
+  Omit<OrganizationSettings, "id" | "slug" | "status" | "joinCode" | "hospitalEmail" | "createdAt" | "updatedAt"> & { hospitalEmail: string }
 >;
+/** A new hospital code. The old one stops working at once. */
+export const regenerateJoinCode = () => apiRequest<{ joinCode: string }>("/organization/join-code", { method: "POST" });
 
 /** How many rupees one US dollar is worth. Null shows only the hospital's own currency. */
 export type ExchangeRate = { currency: string; pkrPerUsd: string | null; pkrRateAt: string | null; pkrRateSource: string | null };

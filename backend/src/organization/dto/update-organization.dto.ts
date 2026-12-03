@@ -1,5 +1,5 @@
 import { CURRENCIES } from "../../common/currency";
-import { IsBoolean, IsEmail, IsIn, IsNumber, IsOptional, IsString, IsUrl, Matches, MaxLength, MinLength, ValidateIf } from "class-validator";
+import { IsBoolean, IsEmail, IsIn, IsInt, IsNumber, IsOptional, IsString, IsUrl, Matches, Max, MaxLength, Min, MinLength, ValidateIf } from "class-validator";
 
 export class ExchangeRateDto {
   /** Rupees for one US dollar. Null hides the other currency. */
@@ -19,6 +19,13 @@ export class UpdateOrganizationDto {
   contactEmail?: string;
 
   @IsOptional() @IsString() @MaxLength(40) phone?: string;
+
+  /** People type this, or the hospital code, on the sign-up form. */
+  @IsOptional() @IsEmail({}, { message: "Enter a valid hospital email." }) @MaxLength(254) hospitalEmail?: string;
+  /** How many days a new staff ID works. */
+  @IsOptional() @IsInt() @Min(1) @Max(365) idExpiryDays?: number;
+  /** Also email administrators about each new sign-up. */
+  @IsOptional() @IsBoolean() emailNewSignUps?: boolean;
   @IsOptional() @IsString() @MaxLength(200) streetAddress?: string;
   @IsOptional() @IsString() @MaxLength(100) city?: string;
   @IsOptional() @IsString() @MaxLength(100) region?: string;

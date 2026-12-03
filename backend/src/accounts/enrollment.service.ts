@@ -1,5 +1,5 @@
 import { randomBytes, randomInt } from "node:crypto";
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException, OnModuleInit } from "@nestjs/common";
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException, OnModuleInit, Optional } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { EnrollmentCode, OrganizationStatus, PatientStatus, Prisma, User, UserRole, UserStatus } from "@prisma/client";
 import { compare, hash } from "bcryptjs";
@@ -17,9 +17,11 @@ import { requirePhone } from "../common/phone";
 import { emailLayout, escapeHtml, MailService } from "../mail/mail.service";
 import { NotificationService } from "../notifications/notification.service";
 import { PrismaService } from "../prisma/prisma.service";
-import { CreateEnrollmentCodeDto, JoinHospitalDto, SignUpDto } from "./dto/accounts.dto";
+import { SmsService } from "../sms/sms.service";
+import { CreateEnrollmentCodeDto, JoinHospitalDto, ResubmitDto, SignUpDto } from "./dto/accounts.dto";
 
 type Tx = Prisma.TransactionClient;
+type DoctorInput = Pick<SignUpDto, "specialty" | "experienceYears" | "qualification" | "licenseNumber" | "consultationFee" | "timings">;
 type DoctorDetails = {
   specialty?: string;
   experienceYears?: number;
@@ -30,10 +32,48 @@ type DoctorDetails = {
 };
 
 const BCRYPT_ROUNDS = 12;
-const QR_DAYS = 14;
+const QR_DAYS = 7;
 /** No 0/O, 1/I/L or U, so a printed code is easy to read and type. 16 letters is about 78 bits. */
 const QR_LETTERS = "23456789ABCDEFGHJKMNPQRSTVWXYZ";
+/** In the QR code's link. */
 const QR_LENGTH = 16;
+/**
+ * Printed under the QR code for typing in: about 39 bits. Enough because each one works once, for
+ * 7 days, for one chart, and checking codes is rate limited.
+ */
+const SHORT_LENGTH = 8;
+const ROLE_NAMES: Record<UserRole, string> = {
+  ADMIN: "Admin", DOCTOR: "Doctor", RECEPTIONIST: "Receptionist", BILLING_SPECIALIST: "Biller", PATIENT: "Patient",
+};
+
+/** Why a staff ID can't be used for this sign-up, or null when it can. */
+export function idProblem(
+  row: { organizationId: string; role: UserRole; status: string; expiresAt: Date | null } | null,
+  want: { organizationId: string; role: UserRole },
+  now = new Date(),
+): string | null {
+  if (!row) return "We couldn't find that ID. Check it with the hospital.";
+  if (row.organizationId !== want.organizationId) return "That ID belongs to a different hospital. Check the hospital email or code.";
+  if (row.role !== want.role) return `That is a ${ROLE_NAMES[row.role]} ID. Use the ${ROLE_NAMES[row.role]} sign-up form.`;
+  if (row.status === "CLAIMED") return "That ID was already used for a sign-up. Log in instead, or ask the hospital for a new ID.";
+  if (row.status !== "AVAILABLE") return "That ID was cancelled by the hospital. Ask them for a new one.";
+  if (row.expiresAt && row.expiresAt <= now) return "That ID has expired. Ask the hospital for a new one.";
+  return null;
+}
+
+/** What doesn't match the name and phone the administrator expected, if they entered any. */
+export function expectedMismatch(
+  expected: { firstName: string | null; lastName: string | null; phone: string | null },
+  given: { firstName: string; lastName: string; phone: string },
+): string[] {
+  const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+  const digits = (value: string) => value.replace(/\D/g, "").slice(-10);
+  return [
+    expected.firstName && !same(expected.firstName, given.firstName) ? "first name" : null,
+    expected.lastName && !same(expected.lastName, given.lastName) ? "last name" : null,
+    expected.phone && digits(expected.phone) !== digits(given.phone) ? "phone" : null,
+  ].filter((item): item is string => Boolean(item));
+}
 
 /** Accepts a typed code, or the whole link from a scanned QR code. */
 export function normalizeQr(value: string): string {
@@ -61,6 +101,7 @@ export class EnrollmentService implements OnModuleInit {
     private readonly mail: MailService,
     private readonly notifications: NotificationService,
     private readonly appointments: AppointmentService,
+    @Optional() private readonly sms?: SmsService,
   ) {}
 
   onModuleInit() {
@@ -79,7 +120,7 @@ export class EnrollmentService implements OnModuleInit {
     const code = input.code.trim().toUpperCase();
     if (!/^[A-Z]{2,6}-\d{3,}$/.test(code) || input.key.length < 10) return null;
     const issued = await this.prisma.memberId.findMany({
-      where: { code, status: "AVAILABLE", organization: { status: OrganizationStatus.ACTIVE } },
+      where: { code, status: "AVAILABLE", OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }], organization: { status: OrganizationStatus.ACTIVE } },
       select: { organizationId: true, role: true, firstName: true, lastName: true, email: true, phone: true },
     });
     const charts = await this.prisma.patient.findMany({
@@ -135,6 +176,7 @@ export class EnrollmentService implements OnModuleInit {
   /* ---------- Sign-up ---------- */
 
   async signUp(dto: SignUpDto, client: ClientContext) {
+    if (dto.confirmPassword !== undefined && dto.confirmPassword !== dto.password) throw new BadRequestException("Passwords do not match.");
     const phone = requirePhone(dto.phone);
     const emergencyPhone = dto.emergencyPhone ? requirePhone(dto.emergencyPhone, "emergency contact number") : null;
     if (dto.role === UserRole.PATIENT && !emergencyPhone) throw new BadRequestException("Enter an emergency contact number.");
@@ -148,17 +190,31 @@ export class EnrollmentService implements OnModuleInit {
     const notReady = "That ID isn't ready for sign-up at this hospital. Check it with the hospital, or log in if you already signed up.";
 
     let matchesChartEmail = false;
+    let mismatch: string[] = [];
     if (dto.role === UserRole.PATIENT) {
+      if (!code.startsWith("PAT-")) throw new BadRequestException("That isn't a Patient ID. Use the sign-up form for your role.");
       const chart = await this.prisma.patient.findFirst({
-        where: { organizationId, memberCode: code, userId: null, mergedIntoId: null, status: PatientStatus.ACTIVE },
-        select: { id: true, email: true },
+        where: { memberCode: code, mergedIntoId: null, status: PatientStatus.ACTIVE },
+        select: { id: true, email: true, organizationId: true, userId: true },
       });
-      if (!chart || (qr && qr.patientId !== chart.id)) throw new BadRequestException(notReady);
+      if (!chart) throw new BadRequestException("We couldn't find that Patient ID. Check it with the hospital.");
+      if (chart.organizationId !== organizationId) throw new BadRequestException("That Patient ID belongs to a different hospital. Check the hospital email or code.");
+      if (chart.userId || (qr && qr.patientId !== chart.id)) throw new BadRequestException(notReady);
+      // A QR code proves the patient, so a waiting guess never blocks them.
+      const waiting = qr ? 0 : await this.prisma.user.count({ where: { organizationId, requestedCode: code, status: UserStatus.PENDING_APPROVAL, deletedAt: null } });
+      if (waiting) throw new BadRequestException("Someone already signed up with this Patient ID and is waiting for approval. Ask the hospital.");
       matchesChartEmail = chart.email?.trim().toLowerCase() === email;
     } else {
-      const issued = await this.prisma.memberId.count({ where: { code, organizationId, role: dto.role, status: "AVAILABLE" } });
-      if (!issued) throw new BadRequestException(notReady);
+      const issued = await this.prisma.memberId.findUnique({ where: { code } });
+      const problem = idProblem(issued, { organizationId, role: dto.role });
+      if (problem || !issued) throw new BadRequestException(problem);
+      mismatch = expectedMismatch(issued, { firstName: dto.firstName, lastName: dto.lastName, phone });
     }
+    // A rejected sign-up gives its email back, so the person can try again with a new ID.
+    await this.prisma.user.updateMany({
+      where: { loginEmail: email, rejectedAt: { not: null }, status: UserStatus.INACTIVE, primaryUserId: null, hospitalProfiles: { none: {} } },
+      data: { email: `rejected-${randomBytes(6).toString("hex")}@medsync.invalid` },
+    });
 
     const passwordHash = await hash(dto.password, BCRYPT_ROUNDS);
     const now = new Date();
@@ -188,10 +244,20 @@ export class EnrollmentService implements OnModuleInit {
               ...(dto.role === UserRole.DOCTOR ? this.doctorDetails(dto) : {}),
               // Opens by itself only once this email address has been verified.
               ...(matchesChartEmail ? { matchesChartEmail: true } : {}),
+              ...(mismatch.length ? { idMismatch: mismatch } : {}),
             },
             passwordChangedAt: now,
+            termsAcceptedAt: now,
           },
         });
+        if (dto.role !== UserRole.PATIENT) {
+          // One ID, one sign-up: it's used now, even while the sign-up waits for approval.
+          const claimed = await tx.memberId.updateMany({
+            where: { code, organizationId, role: dto.role, status: "AVAILABLE", OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] },
+            data: { status: "CLAIMED", claimedById: created.id, claimedAt: now },
+          });
+          if (claimed.count !== 1) throw new ConflictException("That ID was just used for another sign-up. Ask the hospital for a new one.");
+        }
         await tx.auditEvent.create({
           data: {
             organizationId,
@@ -244,7 +310,7 @@ export class EnrollmentService implements OnModuleInit {
     return { pendingApproval: true as const };
   }
 
-  private checkDoctor(dto: SignUpDto) {
+  private checkDoctor(dto: DoctorInput) {
     const missing = [
       [dto.specialty?.trim(), "speciality"],
       [dto.experienceYears !== undefined, "experience"],
@@ -257,7 +323,7 @@ export class EnrollmentService implements OnModuleInit {
     if (dto.timings!.start >= dto.timings!.end) throw new BadRequestException("The end time must be after the start time.");
   }
 
-  private doctorDetails(dto: SignUpDto) {
+  private doctorDetails(dto: DoctorInput) {
     return {
       specialty: dto.specialty!.trim(),
       experienceYears: dto.experienceYears!,
@@ -363,8 +429,9 @@ export class EnrollmentService implements OnModuleInit {
       appointmentId = visit.id;
     }
 
-    let raw = "";
-    for (let i = 0; i < QR_LENGTH; i += 1) raw += QR_LETTERS[randomInt(QR_LETTERS.length)];
+    const letters = (length: number) => Array.from({ length }, () => QR_LETTERS[randomInt(QR_LETTERS.length)]).join("");
+    const raw = letters(QR_LENGTH);
+    const short = letters(SHORT_LENGTH);
     const expiresAt = new Date(Date.now() + QR_DAYS * 86_400_000);
     await this.prisma.$transaction(async (tx) => {
       // A new code replaces the patient's earlier ones, so a lost printout stops working.
@@ -378,6 +445,7 @@ export class EnrollmentService implements OnModuleInit {
           patientId: patient.id,
           appointmentId,
           tokenHash: hashToken(raw),
+          shortCodeHash: hashToken(short),
           createdById: user.id,
           expiresAt,
         },
@@ -395,11 +463,11 @@ export class EnrollmentService implements OnModuleInit {
         : null,
     ]);
     const origin = this.config.get<string>("FRONTEND_ORIGIN", "http://localhost:3000").replace(/\/$/, "");
-    const code = raw.match(/.{4}/g)!.join("-");
     // Browsers never send the part after # to a server, so the code stays out of server logs.
-    const link = `${origin}/join#${code}`;
+    const link = `${origin}/join#${raw.match(/.{4}/g)!.join("-")}`;
     return {
-      code,
+      /** Printed under the QR code, for "Or type the code under the QR". */
+      code: short.match(/.{4}/g)!.join("-"),
       link,
       qrDataUrl: await toDataURL(link, { margin: 2, width: 480 }),
       expiresAt,
@@ -421,7 +489,10 @@ export class EnrollmentService implements OnModuleInit {
 
   private async findQr(value: string): Promise<EnrollmentCode> {
     const raw = normalizeQr(value);
-    const qr = raw.length === QR_LENGTH ? await this.prisma.enrollmentCode.findUnique({ where: { tokenHash: hashToken(raw) } }) : null;
+    // The long code is in the QR's link; the short one is printed under it. Codes made before Stage 13 are long only.
+    const qr = raw.length === QR_LENGTH
+      ? await this.prisma.enrollmentCode.findUnique({ where: { tokenHash: hashToken(raw) } })
+      : raw.length === SHORT_LENGTH ? await this.prisma.enrollmentCode.findUnique({ where: { shortCodeHash: hashToken(raw) } }) : null;
     const open = qr
       ? await this.prisma.organization.count({ where: { id: qr.organizationId, status: OrganizationStatus.ACTIVE } })
       : 0;
@@ -443,7 +514,7 @@ export class EnrollmentService implements OnModuleInit {
 
   async approve(userId: string, actor: AuthenticatedUser, ipAddress?: string) {
     const target = await this.prisma.user.findUniqueOrThrow({ where: { id: userId } });
-    if (target.status !== UserStatus.PENDING_APPROVAL) throw new BadRequestException("This request was already answered.");
+    if (target.status !== UserStatus.PENDING_APPROVAL || target.deletedAt) throw new BadRequestException("This request was already answered.");
     if (target.role === UserRole.DOCTOR) await this.profiles.assertCanApproveDoctor(actor);
     if (target.role === UserRole.ADMIN && !actor.isSuperAdmin) throw new ForbiddenException("Only the Super Admin can approve administrators.");
     if (!target.emailVerifiedAt && !target.primaryUserId && this.mail.isConfigured()) {
@@ -472,21 +543,21 @@ export class EnrollmentService implements OnModuleInit {
     return { status: opened.status, memberCode: opened.memberCode };
   }
 
-  async reject(userId: string, actor: AuthenticatedUser, ipAddress?: string) {
+  /**
+   * The reason is shown to the person when they sign in. Their email stays until they sign up
+   * again with a new ID. The ID they used stays used: one ID, one sign-up.
+   */
+  async reject(userId: string, actor: AuthenticatedUser, ipAddress?: string, reason = "") {
+    const why = reason.trim();
+    if (why.length < 3) throw new BadRequestException("Write the reason. The person will see it.");
     const target = await this.prisma.user.findUniqueOrThrow({ where: { id: userId } });
     if (target.status !== UserStatus.PENDING_APPROVAL) throw new BadRequestException("This request was already answered.");
     if (target.role === UserRole.DOCTOR) await this.profiles.assertCanApproveDoctor(actor);
     if (target.role === UserRole.ADMIN && !actor.isSuperAdmin) throw new ForbiddenException("Only the Super Admin can reject administrators.");
-    // Sent first, because a rejected sign-up gives up its email so the person can try again.
-    await this.tellPerson(target, "Your request wasn't approved", "Contact the hospital if you have questions.");
     await this.prisma.$transaction(async (tx) => {
       const changed = await tx.user.updateMany({
         where: { id: userId, status: UserStatus.PENDING_APPROVAL },
-        data: {
-          status: UserStatus.INACTIVE,
-          rejectedAt: new Date(),
-          ...(target.primaryUserId ? {} : { email: `rejected-${target.id}@medsync.invalid` }),
-        },
+        data: { status: UserStatus.INACTIVE, rejectedAt: new Date(), rejectionReason: why, changesNote: null, changesRequestedAt: null },
       });
       if (changed.count !== 1) throw new ConflictException("This request was just answered by someone else.");
       await tx.auditEvent.create({
@@ -501,7 +572,98 @@ export class EnrollmentService implements OnModuleInit {
         },
       });
     });
+    await this.tellPerson(target, "Your sign-up wasn't approved", `Reason: ${why}`);
     return { status: UserStatus.INACTIVE };
+  }
+
+  /** The person keeps waiting, edits their details and sends them again (resubmit). */
+  async requestChanges(userId: string, actor: AuthenticatedUser, note: string, ipAddress?: string) {
+    const text = note.trim();
+    if (text.length < 3) throw new BadRequestException("Write what should be changed. The person will see it.");
+    const target = await this.prisma.user.findUniqueOrThrow({ where: { id: userId } });
+    if (target.status !== UserStatus.PENDING_APPROVAL || target.deletedAt) throw new BadRequestException("This request was already answered.");
+    if (target.role === UserRole.DOCTOR) await this.profiles.assertCanApproveDoctor(actor);
+    if (target.role === UserRole.ADMIN && !actor.isSuperAdmin) throw new ForbiddenException("Only the Super Admin can answer administrators.");
+    await this.prisma.$transaction(async (tx) => {
+      await tx.user.update({ where: { id: userId }, data: { changesNote: text, changesRequestedAt: new Date() } });
+      await tx.auditEvent.create({
+        data: {
+          organizationId: target.organizationId,
+          actorUserId: await this.profiles.actorIn(tx, actor, target.organizationId),
+          action: "SIGN_UP_CHANGES_REQUESTED",
+          entityType: "User",
+          entityId: userId,
+          details: { role: target.role },
+          ipAddress,
+        },
+      });
+    });
+    await this.tellPerson(target, "Please update your sign-up", `${text} Log in to edit your details and send them again.`);
+    return { changesRequested: true };
+  }
+
+  /** What a person asked to change sees in their form. The CNIC is never sent back. */
+  async resubmitDetails(userId: string) {
+    const user = await this.waitingForChanges(userId);
+    const details = (user.enrollment ?? {}) as DoctorDetails;
+    return {
+      role: user.role,
+      memberCode: user.requestedCode,
+      note: user.changesNote,
+      firstName: user.firstName, lastName: user.lastName, fatherName: user.fatherName, phone: user.phone, age: user.age,
+      gender: user.gender, address: user.address, emergencyPhone: user.emergencyPhone, email: user.email, shift: user.shift,
+      hasNationalId: Boolean(user.nationalIdEncrypted),
+      specialty: details.specialty ?? null, experienceYears: details.experienceYears ?? null, qualification: details.qualification ?? null,
+      licenseNumber: details.licenseNumber ?? null, consultationFee: details.consultationFee ?? null, timings: details.timings ?? null,
+    };
+  }
+
+  /** Saves the edited details and puts the request back in the approval queue. */
+  async resubmit(userId: string, dto: ResubmitDto, ipAddress?: string) {
+    const user = await this.waitingForChanges(userId);
+    const phone = requirePhone(dto.phone);
+    const emergencyPhone = dto.emergencyPhone ? requirePhone(dto.emergencyPhone, "emergency contact number") : null;
+    if (user.role === UserRole.PATIENT && !emergencyPhone) throw new BadRequestException("Enter an emergency contact number.");
+    if (user.role === UserRole.RECEPTIONIST && !dto.shift) throw new BadRequestException("Choose your shift.");
+    const doctor = user.role === UserRole.DOCTOR ? (this.checkDoctor(dto), this.doctorDetails(dto)) : {};
+    const nationalIdEncrypted = dto.nationalId?.trim()
+      ? encryptNationalId(dto.nationalId, this.config.get<string>("DATA_ENCRYPTION_KEY"))
+      : undefined;
+    const issued = user.requestedCode && user.role !== UserRole.PATIENT ? await this.prisma.memberId.findUnique({ where: { code: user.requestedCode } }) : null;
+    const mismatch = issued ? expectedMismatch(issued, { firstName: dto.firstName, lastName: dto.lastName, phone }) : [];
+    const kept = (user.enrollment ?? {}) as Record<string, unknown>;
+    await this.prisma.$transaction(async (tx) => {
+      await tx.user.update({
+        where: { id: user.id },
+        data: {
+          firstName: dto.firstName.trim(), lastName: dto.lastName.trim(), fatherName: dto.fatherName.trim(), phone,
+          age: dto.age, ageRecordedAt: new Date(), gender: dto.gender, address: dto.address.trim(), emergencyPhone,
+          ...(nationalIdEncrypted ? { nationalIdEncrypted } : {}),
+          shift: user.role === UserRole.RECEPTIONIST ? dto.shift : undefined,
+          enrollment: {
+            ...(kept.matchesChartEmail ? { matchesChartEmail: true } : {}),
+            ...doctor,
+            ...(mismatch.length ? { idMismatch: mismatch } : {}),
+            resubmittedAt: new Date().toISOString(),
+          },
+          changesNote: null,
+          changesRequestedAt: null,
+        },
+      });
+      await tx.auditEvent.create({
+        data: { organizationId: user.organizationId, actorUserId: user.id, action: "SIGN_UP_RESUBMITTED", entityType: "User", entityId: user.id, ipAddress },
+      });
+    });
+    await this.announceRequest(await this.prisma.user.findUniqueOrThrow({ where: { id: user.id } }));
+    return { resubmitted: true };
+  }
+
+  private async waitingForChanges(userId: string) {
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!user || user.status !== UserStatus.PENDING_APPROVAL || !user.changesNote || user.deletedAt) {
+      throw new BadRequestException("There's nothing to change. Log in again to see your request's status.");
+    }
+    return user;
   }
 
   /** Turns a waiting profile on and connects it to its ID, chart or doctor record. */
@@ -509,11 +671,15 @@ export class EnrollmentService implements OnModuleInit {
     const waiting = await tx.user.findUniqueOrThrow({ where: { id: userId } });
     const code = waiting.requestedCode;
     if (waiting.role !== UserRole.PATIENT && code) {
+      // Sign-up already marked the ID used by this person. A starter-key sign-in uses it here.
       const claimed = await tx.memberId.updateMany({
-        where: { code, organizationId: waiting.organizationId, role: waiting.role, status: "AVAILABLE" },
-        data: { status: "CLAIMED", claimedById: userId },
+        where: {
+          code, organizationId: waiting.organizationId, role: waiting.role,
+          OR: [{ status: "CLAIMED", claimedById: userId }, { status: "AVAILABLE", OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] }],
+        },
+        data: { status: "CLAIMED", claimedById: userId, claimedAt: new Date() },
       });
-      if (claimed.count !== 1) throw new ConflictException(`${code} was already used or deleted. Reject this request and create a new ID.`);
+      if (claimed.count !== 1) throw new ConflictException(`${code} was revoked, has expired or belongs to someone else. Reject this request and create a new ID.`);
     }
     const changed = await tx.user.updateMany({
       where: { id: userId, status: UserStatus.PENDING_APPROVAL },
@@ -521,6 +687,9 @@ export class EnrollmentService implements OnModuleInit {
         status: UserStatus.ACTIVE,
         requestedCode: null,
         rejectedAt: null,
+        rejectionReason: null,
+        changesNote: null,
+        changesRequestedAt: null,
         accessOffBy: null,
         ...(waiting.role !== UserRole.PATIENT && code ? { memberCode: code } : {}),
       },
@@ -577,9 +746,14 @@ export class EnrollmentService implements OnModuleInit {
     const other = await tx.patient.count({ where: { userId: user.id } });
     if (other) throw new ConflictException("You already have a patient record at this hospital. Ask the receptionist to merge the two records.");
     const details: Record<string, unknown> = { ...this.chartDetails(user), email: user.email };
-    const blanks = Object.fromEntries(
-      Object.entries(details).filter(([key, value]) => value != null && chart[key as keyof typeof chart] == null),
-    );
+    // A chart made with only an ID has empty names; the patient's own ones fill them.
+    if (!chart.firstName.trim()) details.firstName = user.firstName ?? "";
+    if (!chart.lastName.trim()) details.lastName = user.lastName ?? "";
+    const blank = (key: string) => {
+      const value = chart[key as keyof typeof chart];
+      return value == null || ((key === "firstName" || key === "lastName") && String(value).trim() === "");
+    };
+    const blanks = Object.fromEntries(Object.entries(details).filter(([key, value]) => value != null && blank(key)));
     const linked = await tx.patient.updateMany({ where: { id: chart.id, userId: null }, data: { ...blanks, userId: user.id } });
     if (linked.count !== 1) throw new ConflictException("This patient record was just linked to another account.");
   }
@@ -635,8 +809,18 @@ export class EnrollmentService implements OnModuleInit {
       type: "STAFF_ACCESS_REQUESTED",
       title: user.role === UserRole.PATIENT ? "New patient request" : "New enrollment request",
       body: `${name} (${user.requestedCode ?? user.memberCode ?? "no ID yet"}) asked to join as a ${role}.`,
-      link: "/dashboard/admin/panel",
+      link: "/dashboard/admin/panel?tab=approvals",
     });
+    // Receptionists approve patients too.
+    if (user.role === UserRole.PATIENT) {
+      await this.notifications.notifyRoles(user.organizationId, [UserRole.RECEPTIONIST], {
+        type: "STAFF_ACCESS_REQUESTED",
+        title: "New patient request",
+        body: `${name} (${user.requestedCode ?? "no ID yet"}) asked to join as a patient.`,
+        link: "/dashboard/patient-requests",
+      });
+    }
+    await this.emailAdmins(user, name, role);
     if (user.role !== UserRole.DOCTOR) return;
     const hospital = await this.prisma.organization.findUnique({ where: { id: user.organizationId }, select: { name: true } });
     const admins = await this.prisma.user.findMany({
@@ -662,16 +846,45 @@ export class EnrollmentService implements OnModuleInit {
     }
   }
 
-  /** In the app, and by email when it's set up, because someone whose access is off can't open the app. */
-  async tellPerson(user: Pick<User, "id" | "organizationId" | "email">, title: string, detail: string) {
+  /** Only when the hospital turned it on (Organization settings). No health details are sent. */
+  private async emailAdmins(user: User, name: string, role: string) {
+    const hospital = await this.prisma.organization.findUnique({ where: { id: user.organizationId }, select: { name: true, emailNewSignUps: true } });
+    if (!hospital?.emailNewSignUps || !this.mail.isConfigured()) return;
+    const admins = await this.prisma.user.findMany({
+      where: { organizationId: user.organizationId, role: UserRole.ADMIN, status: UserStatus.ACTIVE, deletedAt: null },
+      select: { email: true },
+    });
+    const text = `${name} (${user.requestedCode ?? "no ID"}) signed up at ${hospital.name} as a ${role} and is waiting for approval. Open Pending approvals in MedSync to answer.`;
+    for (const admin of admins) {
+      try {
+        await this.mail.send({ to: admin.email, subject: "New sign-up waiting for approval", text, html: emailLayout("New sign-up waiting", `<p style="margin:0;line-height:1.6">${escapeHtml(text)}</p>`) });
+      } catch (error) {
+        this.logger.warn(`Sign-up email to an administrator failed: ${String(error)}`);
+      }
+    }
+  }
+
+  /**
+   * In the app, by email when it's set up, and by text when the hospital has Twilio, because
+   * someone whose access is off can't open the app.
+   */
+  async tellPerson(user: Pick<User, "id" | "organizationId" | "email"> & { phone?: string | null }, title: string, detail: string) {
     const hospital = await this.prisma.organization.findUnique({ where: { id: user.organizationId }, select: { name: true } });
     const body = `${hospital?.name ?? "Your hospital"}: ${detail}`;
     await this.notifications.notifyUser(user.organizationId, user.id, { type: "ACCESS_CHANGED", title, body });
-    if (!this.mail.isConfigured()) return;
-    try {
-      await this.mail.send({ to: user.email, subject: title, text: body, html: emailLayout(title, `<p style="margin:0;line-height:1.6">${escapeHtml(body)}</p>`) });
-    } catch (error) {
-      this.logger.warn(`Access email failed: ${String(error)}`);
+    if (this.mail.isConfigured() && !user.email.endsWith(".invalid")) {
+      try {
+        await this.mail.send({ to: user.email, subject: title, text: body, html: emailLayout(title, `<p style="margin:0;line-height:1.6">${escapeHtml(body)}</p>`) });
+      } catch (error) {
+        this.logger.warn(`Access email failed: ${String(error)}`);
+      }
+    }
+    if (user.phone && this.sms && (await this.sms.isConfigured(user.organizationId))) {
+      try {
+        await this.sms.send(user.organizationId, user.phone, `MedSync - ${title}. ${body}`);
+      } catch (error) {
+        this.logger.warn(`Access text failed: ${String(error)}`);
+      }
     }
   }
 }

@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { useAuth } from "../../../lib/auth/AuthProvider";
 import { InviteToPortalButton, PatientAppointmentsCard } from "./RecordExtras";
+import SignInHelp from "./SignInHelp";
 import VisitHistoryCard from "./VisitHistoryCard";
 import FamilyCard from "./FamilyCard";
 import PatientTasksCard from "./PatientTasksCard";
@@ -199,6 +200,7 @@ function PatientDetailsContent() {
                   name={`${patient.firstName} ${patient.lastName}`}
                   hasPortalAccount={hasPortalAccount}
                 />
+                <SignInHelp patientId={patient.id} hasPortalAccount={hasPortalAccount} />
                 {can("clinical.read") && (
                   <Link href={`/dashboard/patients/${patient.id}/record`} className="rounded-md border border-line px-4 py-2 text-center text-sm hover:bg-surface-muted">
                     Health record & labs

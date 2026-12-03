@@ -19,10 +19,11 @@ import { MailService } from "../mail/mail.service";
 import { ChatModule } from "../chat/chat.module";
 import { DirectoryService } from "./directory.service";
 import {
-  ChangePackageDto, ChatPermissionDto, CodeLoginDto, CodeResetDto, CreateAccountDto, CreateEnrollmentCodeDto, CreateIdDto, DepartmentDto,
-  EditPersonDto, EnabledDto, ExtendPlanDto, JoinHospitalDto, MyDetailsDto, OrganizationDto, PanelQueryDto, PeopleQueryDto, QrPreviewDto, RequestCodeDto,
-  SetAccessDto, SignUpDto, UpdateAccountDto, UpdatePlanDto,
+  ApprovalsQueryDto, ChangePackageDto, ChangesDto, ChatPermissionDto, CodeLoginDto, CodeResetDto, CreateAccountDto, CreateEnrollmentCodeDto, CreateIdDto, DepartmentDto,
+  EditPersonDto, EnabledDto, ExtendPlanDto, IdsQueryDto, JoinHospitalDto, MyDetailsDto, NewPatientIdDto, OrganizationDto, PanelQueryDto, PeopleQueryDto, QrPreviewDto,
+  RejectDto, RequestCodeDto, ResetLinkDto, ResubmitDto, ResubmitTokenDto, SetAccessDto, SignUpDto, UpdateAccountDto, UpdatePlanDto,
 } from "./dto/accounts.dto";
+import { AccessHelpService } from "./access-help.service";
 import { EnrollmentService } from "./enrollment.service";
 import { PanelService } from "./panel.service";
 import { SignInCodeService } from "./sign-in-code.service";
@@ -68,6 +69,21 @@ export class AccountSignInController {
   @Throttle(CREDENTIAL_LIMIT)
   previewQr(@Body() dto: QrPreviewDto) {
     return this.enrollment.previewQr(dto.qrCode);
+  }
+
+  /** After "Ask for changes": the pass from the login answer opens the person's own details. */
+  @Post("sign-up/resubmit/details")
+  @HttpCode(200)
+  @Throttle(CREDENTIAL_LIMIT)
+  async resubmitDetails(@Body() dto: ResubmitTokenDto) {
+    return this.enrollment.resubmitDetails(await this.auth.resubmitUserId(dto.token));
+  }
+
+  @Post("sign-up/resubmit")
+  @HttpCode(200)
+  @Throttle(CREDENTIAL_LIMIT)
+  async resubmit(@Body() dto: ResubmitDto, @Req() request: Request) {
+    return this.enrollment.resubmit(await this.auth.resubmitUserId(dto.token), dto, request.ip);
   }
 
   @Post("verify-email")
@@ -155,7 +171,70 @@ export class MyHospitalsController {
 @UseGuards(AccessTokenGuard, PermissionsGuard)
 @RequirePermissions(Permission.UsersManage)
 export class PanelController {
-  constructor(private readonly panel: PanelService) {}
+  constructor(
+    private readonly panel: PanelService,
+    private readonly help: AccessHelpService,
+  ) {}
+
+  /** The Admin home: counts and recent sign-ups. */
+  @Get("summary")
+  summary(@Query() query: PanelQueryDto, @CurrentUser() user: AuthenticatedUser) {
+    return this.help.summary(user, query.organizationId);
+  }
+
+  @Get("approvals")
+  approvals(@Query() query: ApprovalsQueryDto, @CurrentUser() user: AuthenticatedUser) {
+    return this.help.approvals(query, user, "EVERYONE");
+  }
+
+  @Get("people/:id/details")
+  details(@Param("id") id: string, @CurrentUser() user: AuthenticatedUser) {
+    return this.help.details(id, user, "EVERYONE");
+  }
+
+  /** Shows the full CNIC once and writes it to the audit log. */
+  @Post("people/:id/reveal-cnic")
+  @HttpCode(200)
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  revealCnic(@Param("id") id: string, @CurrentUser() user: AuthenticatedUser, @Req() request: Request) {
+    return this.help.revealCnic(id, user, request.ip);
+  }
+
+  @Post("people/:id/request-changes")
+  @HttpCode(200)
+  requestChanges(@Param("id") id: string, @Body() dto: ChangesDto, @CurrentUser() user: AuthenticatedUser, @Req() request: Request) {
+    return this.help.requestChanges(id, dto.note, user, "EVERYONE", request.ip);
+  }
+
+  @Post("people/:id/reset-link")
+  @HttpCode(200)
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  resetLink(@Param("id") id: string, @Body() dto: ResetLinkDto, @CurrentUser() user: AuthenticatedUser, @Req() request: Request) {
+    return this.help.resetLink(id, dto.via, user, "EVERYONE", request.ip);
+  }
+
+  @Post("people/:id/unlock")
+  @HttpCode(200)
+  unlock(@Param("id") id: string, @CurrentUser() user: AuthenticatedUser, @Req() request: Request) {
+    return this.help.unlock(id, user, "EVERYONE", request.ip);
+  }
+
+  @Post("people/:id/logout")
+  @HttpCode(200)
+  forceLogout(@Param("id") id: string, @CurrentUser() user: AuthenticatedUser, @Req() request: Request) {
+    return this.help.forceLogout(id, user, request.ip);
+  }
+
+  /** Soft delete: records and history stay. */
+  @Delete("people/:id")
+  remove(@Param("id") id: string, @CurrentUser() user: AuthenticatedUser, @Req() request: Request) {
+    return this.help.remove(id, user, request.ip);
+  }
+
+  @Get("ids")
+  ids(@Query() query: IdsQueryDto, @CurrentUser() user: AuthenticatedUser) {
+    return this.help.ids(query, user);
+  }
 
   @Get("hospitals")
   hospitals(@CurrentUser() user: AuthenticatedUser) {
@@ -180,8 +259,8 @@ export class PanelController {
 
   @Post("people/:id/reject")
   @HttpCode(200)
-  reject(@Param("id") id: string, @CurrentUser() user: AuthenticatedUser, @Req() request: Request) {
-    return this.panel.reject(id, user, request.ip);
+  reject(@Param("id") id: string, @Body() dto: RejectDto, @CurrentUser() user: AuthenticatedUser, @Req() request: Request) {
+    return this.panel.reject(id, dto.reason, user, request.ip);
   }
 
   @Put("people/:id/access")
@@ -309,6 +388,70 @@ export class PanelController {
   }
 }
 
+/**
+ * Patients only, in the signed-in person's own hospital: the patient approval queue and sign-in
+ * help. For receptionists and administrators. The CNIC is masked and can't be revealed here.
+ */
+@Controller("patient-access")
+@UseGuards(AccessTokenGuard, PermissionsGuard)
+@RequirePermissions(Permission.PatientsInvite)
+export class PatientAccessController {
+  constructor(private readonly help: AccessHelpService) {}
+
+  @Get("requests")
+  requests(@CurrentUser() user: AuthenticatedUser) {
+    return this.help.approvals({}, user, "PATIENTS");
+  }
+
+  @Get("charts/:id/account")
+  chartAccount(@Param("id") id: string, @CurrentUser() user: AuthenticatedUser) {
+    return this.help.accountOfChart(id, user);
+  }
+
+  @Get("people/:id")
+  details(@Param("id") id: string, @CurrentUser() user: AuthenticatedUser) {
+    return this.help.details(id, user, "PATIENTS");
+  }
+
+  @Post("people/:id/approve")
+  @HttpCode(200)
+  approve(@Param("id") id: string, @CurrentUser() user: AuthenticatedUser, @Req() request: Request) {
+    return this.help.approve(id, user, "PATIENTS", request.ip);
+  }
+
+  @Post("people/:id/reject")
+  @HttpCode(200)
+  reject(@Param("id") id: string, @Body() dto: RejectDto, @CurrentUser() user: AuthenticatedUser, @Req() request: Request) {
+    return this.help.reject(id, dto.reason, user, "PATIENTS", request.ip);
+  }
+
+  @Post("people/:id/request-changes")
+  @HttpCode(200)
+  requestChanges(@Param("id") id: string, @Body() dto: ChangesDto, @CurrentUser() user: AuthenticatedUser, @Req() request: Request) {
+    return this.help.requestChanges(id, dto.note, user, "PATIENTS", request.ip);
+  }
+
+  @Post("people/:id/reset-link")
+  @HttpCode(200)
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  resetLink(@Param("id") id: string, @Body() dto: ResetLinkDto, @CurrentUser() user: AuthenticatedUser, @Req() request: Request) {
+    return this.help.resetLink(id, dto.via, user, "PATIENTS", request.ip);
+  }
+
+  @Post("people/:id/unlock")
+  @HttpCode(200)
+  unlock(@Param("id") id: string, @CurrentUser() user: AuthenticatedUser, @Req() request: Request) {
+    return this.help.unlock(id, user, "PATIENTS", request.ip);
+  }
+
+  /** A Patient ID (names and phone optional), ready for a QR code. */
+  @Post("ids")
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  newPatientId(@Body() dto: NewPatientIdDto, @CurrentUser() user: AuthenticatedUser, @Req() request: Request) {
+    return this.help.newPatientId(dto, user, request.ip);
+  }
+}
+
 /** The hospital's shared first sign-in keys. Administrators only. */
 @Controller("starter-keys")
 @UseGuards(AccessTokenGuard, PermissionsGuard)
@@ -335,8 +478,8 @@ export class StarterKeysController {
 
 @Module({
   imports: [AuthModule, AppointmentModule, ChatModule],
-  controllers: [AccountSignInController, MyHospitalsController, PanelController, StarterKeysController],
-  providers: [EnrollmentService, SignInCodeService, PanelService, DirectoryService, StarterKeysService],
+  controllers: [AccountSignInController, MyHospitalsController, PanelController, PatientAccessController, StarterKeysController],
+  providers: [EnrollmentService, SignInCodeService, PanelService, DirectoryService, StarterKeysService, AccessHelpService],
   // Used by MedBot for access changes an administrator confirms.
   exports: [PanelService],
 })

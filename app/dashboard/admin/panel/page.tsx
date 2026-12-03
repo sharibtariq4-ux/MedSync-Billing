@@ -2,21 +2,25 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
-import { CalendarDays, ConciergeBell, KeyRound, MessagesSquare, Package, Receipt, Stethoscope, Users, type LucideIcon } from "lucide-react";
+import { CalendarDays, ClipboardCheck, ConciergeBell, IdCard, KeyRound, MessagesSquare, Package, Receipt, Stethoscope, Users, type LucideIcon } from "lucide-react";
 import Alert from "../../../components/ui/Alert";
-import { getPanelHospitals, type PanelHospital } from "../../../lib/accounts-client";
+import { getPanelHospitals, getPanelSummary, type PanelHospital } from "../../../lib/accounts-client";
 import { Localized, useT } from "../../../lib/language";
 import { PageHeader } from "../../components/WorkspacePage";
 import { AccessControlTab, AppointmentsTab, ChatsTab } from "./ActivityTabs";
+import ApprovalsList from "../../components/ApprovalsList";
+import IdsTab from "./IdsTab";
 import PackagesTab from "./PackagesTab";
 import PeopleTab from "./PeopleTab";
 import { errorText, Loading, SearchBar, type PanelContext } from "./shared";
 
 const TABS = [
+  { key: "approvals", label: "Pending approvals", icon: ClipboardCheck },
   { key: "patients", label: "Patients", icon: Users },
   { key: "doctors", label: "Doctors", icon: Stethoscope },
   { key: "receptionists", label: "Receptionists", icon: ConciergeBell },
   { key: "billers", label: "Billers", icon: Receipt },
+  { key: "ids", label: "Staff IDs", icon: IdCard },
   { key: "appointments", label: "Appointments", icon: CalendarDays },
   { key: "access", label: "Access Control", icon: KeyRound },
   { key: "chats", label: "Chat Management", icon: MessagesSquare },
@@ -36,12 +40,13 @@ function AdminPanel() {
   const t = useT();
   const router = useRouter();
   const requested = useSearchParams().get("tab");
-  const tab: TabKey = TABS.find((item) => item.key === requested)?.key ?? "patients";
+  const tab: TabKey = TABS.find((item) => item.key === requested)?.key ?? "approvals";
   const [data, setData] = useState<{ isSuperAdmin: boolean; hospitals: PanelHospital[] } | null>(null);
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
   const [q, setQ] = useState("");
   const [hospitalId, setHospitalId] = useState("");
+  const [waiting, setWaiting] = useState<number | null>(null);
 
   const reloadHospitals = useCallback(async () => {
     try {
@@ -61,6 +66,17 @@ function AdminPanel() {
       cancelled = true;
     };
   }, []);
+
+  // The red number on "Pending approvals", whichever tab is open.
+  useEffect(() => {
+    let cancelled = false;
+    getPanelSummary(hospitalId || undefined)
+      .then((summary) => !cancelled && setWaiting(summary.pending.total))
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [hospitalId]);
 
   // Searches after a short pause in typing, not after every letter.
   useEffect(() => {
@@ -86,7 +102,7 @@ function AdminPanel() {
         title={t("Admin Panel")}
         description={t(data?.isSuperAdmin ? "You can manage every hospital, doctor and billing agency." : "You can manage your own hospital.")}
       />
-      <nav aria-label={t("Admin Panel")} className="mb-5 grid grid-cols-2 gap-2 md:grid-cols-4">
+      <nav aria-label={t("Admin Panel")} className="mb-5 grid grid-cols-2 gap-2 md:grid-cols-5">
         {TABS.map((item, index) => {
           const current = item.key === tab;
           return (
@@ -94,6 +110,9 @@ function AdminPanel() {
               className={`flex min-h-16 items-center gap-3 rounded-2xl border px-4 py-3 text-start text-sm font-bold sm:text-base ${current ? "border-brand-blue bg-brand-blue text-white" : "border-line bg-surface text-ink hover:border-brand-blue/50"}`}>
               <item.icon className="size-5 shrink-0" aria-hidden="true" />
               <span>{index + 1}. {t(item.label)}</span>
+              {item.key === "approvals" && waiting !== null && waiting > 0 && (
+                <span className={`ms-auto rounded-full px-2 py-0.5 text-xs font-bold ${current ? "bg-white text-brand-blue" : "bg-red-600 text-white"}`} aria-label={`${waiting} ${t("waiting")}`}>{waiting}</span>
+              )}
             </button>
           );
         })}
@@ -104,6 +123,8 @@ function AdminPanel() {
           <div className="mb-5">
             <SearchBar value={search} onChange={setSearch} hospitals={context.hospitals} hospitalId={hospitalId} onHospital={setHospitalId} showHospitals={context.isSuperAdmin} />
           </div>
+          {tab === "approvals" && <ApprovalsList reach="panel" organizationId={hospitalId || undefined} search={q} onCountChange={setWaiting} />}
+          {tab === "ids" && <IdsTab context={context} />}
           {tab === "patients" && <PeopleTab key={tab} role="PATIENT" context={context} />}
           {tab === "doctors" && <PeopleTab key={tab} role="DOCTOR" context={context} />}
           {tab === "receptionists" && <PeopleTab key={tab} role="RECEPTIONIST" context={context} />}

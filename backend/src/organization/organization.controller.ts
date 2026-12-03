@@ -33,6 +33,13 @@ export class OrganizationController {
     return this.rates.refresh(user, request.ip);
   }
 
+  @Post("join-code")
+  @HttpCode(200)
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  regenerateJoinCode(@CurrentUser() user: AuthenticatedUser, @Req() request: Request) {
+    return this.organizations.regenerateJoinCode(user, request.ip);
+  }
+
   @Get()
   get(@CurrentUser() user: AuthenticatedUser) {
     return this.organizations.get(user);

@@ -15,6 +15,7 @@
     "prisma:deploy": "prisma migrate deploy",
     "seed:demo": "node --env-file=.env scripts/seed-demo.cjs",
     "seed:sample": "node --env-file=.env scripts/seed-sample.cjs",
+    "seed:ids": "node --env-file=.env scripts/seed-ids.cjs",
     "admin:create": "npm run build && node --env-file=.env scripts/create-super-admin.cjs",
     "admin:password": "node --env-file=.env scripts/create-super-admin.cjs --password",
     "db:check": "node --env-file=.env scripts/check-db.cjs",

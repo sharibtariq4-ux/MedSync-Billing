@@ -432,13 +432,53 @@ export class AuthService {
     const profiles = await this.profiles.list(accountId);
     const profile = this.profiles.choose(profiles);
     if (profile) return profile;
-    if (profiles.some((row) => row.status === UserStatus.PENDING_APPROVAL)) {
+    const waiting = profiles.find((row) => row.status === UserStatus.PENDING_APPROVAL && !row.deletedAt);
+    if (waiting?.changesNote) {
+      // The password was just proven, so this short-lived pass lets them edit their sign-up and nothing else.
+      const resubmitToken = await this.jwt.signAsync(
+        { sub: waiting.id, purpose: "resubmit" },
+        { secret: this.resubmitSecret(), expiresIn: "30m" },
+      );
       throw new ForbiddenException({
-        code: "PENDING_APPROVAL",
-        message: "Your sign-up was received. An administrator still needs to approve it before you can sign in.",
+        code: "CHANGES_REQUESTED",
+        message: `The Admin asked you to change your sign-up: ${waiting.changesNote}`,
+        note: waiting.changesNote,
+        role: waiting.role,
+        resubmitToken,
       });
     }
-    throw new ForbiddenException({ code: "ACCESS_OFF", message: "Your access is turned off. Contact your administrator." });
+    if (waiting) {
+      throw new ForbiddenException({ code: "PENDING_APPROVAL", message: "Your account is waiting for Admin approval." });
+    }
+    const rejected = profiles.find((row) => row.rejectedAt && !row.deletedAt);
+    if (rejected && profiles.every((row) => row.status !== UserStatus.ACTIVE)) {
+      throw new ForbiddenException({
+        code: "SIGN_UP_REJECTED",
+        message: rejected.rejectionReason
+          ? `Your sign-up was not approved. Reason: ${rejected.rejectionReason}`
+          : "Your sign-up was not approved. Contact the hospital if you have questions.",
+        reason: rejected.rejectionReason,
+      });
+    }
+    if (profiles.length && profiles.every((row) => row.deletedAt)) {
+      throw new ForbiddenException({ code: "ACCOUNT_DELETED", message: "This account was deleted. Contact the hospital." });
+    }
+    throw new ForbiddenException({ code: "ACCESS_OFF", message: "Your account is suspended. Contact your administrator." });
+  }
+
+  private resubmitSecret() {
+    return `${this.config.getOrThrow<string>("JWT_ACCESS_SECRET")}:resubmit`;
+  }
+
+  /** The waiting sign-up a resubmit pass belongs to. */
+  async resubmitUserId(token: string): Promise<string> {
+    try {
+      const payload = await this.jwt.verifyAsync<{ sub: string; purpose: string }>(token, { secret: this.resubmitSecret() });
+      if (payload.purpose === "resubmit") return payload.sub;
+    } catch {
+      // Falls through to the same message.
+    }
+    throw new UnauthorizedException("This page has expired. Log in again to edit your details.");
   }
 
   /** Counts a wrong password or code toward the sign-in pause. */

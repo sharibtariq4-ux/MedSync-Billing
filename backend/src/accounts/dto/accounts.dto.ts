@@ -64,6 +64,8 @@ export class SignUpDto extends HospitalLookupDto {
   @IsOptional() @IsString() @MinLength(5) @MaxLength(30) nationalId?: string;
   @IsOptional() @IsString() @MaxLength(20) emergencyPhone?: string;
   @IsBoolean() @Equals(true, { message: "You must accept the terms and privacy notice." }) acceptTerms!: boolean;
+  /** Checked again on the server when the form sends it. */
+  @IsOptional() @IsString() @MaxLength(128) confirmPassword?: string;
 
   /* Doctors (checked in the service) */
   @IsOptional() @IsString() @MaxLength(120) specialty?: string;
@@ -77,6 +79,52 @@ export class SignUpDto extends HospitalLookupDto {
   @ValidateIf((dto: SignUpDto) => dto.role === UserRole.RECEPTIONIST)
   @IsIn(SHIFTS, { message: "Choose your shift." })
   shift?: string;
+}
+
+/** The sign-up details a person asked to make changes can edit. Their ID, hospital, email and password stay. */
+export class ResubmitDto {
+  @IsString() @MaxLength(2000) token!: string;
+  @IsString() @MinLength(1, { message: "Enter your first name." }) @MaxLength(80) firstName!: string;
+  @IsString() @MinLength(1, { message: "Enter your surname." }) @MaxLength(80) lastName!: string;
+  @IsString() @MinLength(1, { message: "Enter your father's name." }) @MaxLength(120) fatherName!: string;
+  @IsString() @MaxLength(20) phone!: string;
+  @IsInt() @Min(0) @Max(130) age!: number;
+  @IsString() @MinLength(3, { message: "Enter your address." }) @MaxLength(200) address!: string;
+  @IsIn(GENDERS, { message: "Choose a gender." }) gender!: string;
+  /** Empty keeps the number already saved. */
+  @IsOptional() @ValidateIf((_dto, value) => value !== "") @IsString() @MinLength(5) @MaxLength(30) nationalId?: string;
+  @IsOptional() @IsString() @MaxLength(20) emergencyPhone?: string;
+  @IsOptional() @IsString() @MaxLength(120) specialty?: string;
+  @IsOptional() @IsInt() @Min(0) @Max(80) experienceYears?: number;
+  @IsOptional() @IsString() @MaxLength(200) qualification?: string;
+  @IsOptional() @IsString() @MaxLength(60) licenseNumber?: string;
+  @IsOptional() @IsNumber(money) @Min(0) @Max(1_000_000) consultationFee?: number;
+  @IsOptional() @ValidateNested() @Type(() => TimingsDto) timings?: TimingsDto;
+  @IsOptional() @IsIn(SHIFTS, { message: "Choose your shift." }) shift?: string;
+}
+
+export class ResubmitTokenDto {
+  @IsString() @MaxLength(2000) token!: string;
+}
+
+export class RejectDto {
+  @IsString() @MinLength(3, { message: "Write the reason. The person will see it." }) @MaxLength(500) reason!: string;
+}
+
+export class ChangesDto {
+  @IsString() @MinLength(3, { message: "Write what should be changed." }) @MaxLength(1000) note!: string;
+}
+
+export class ResetLinkDto {
+  /** EMAIL or SMS sends it; COPY returns a link to share yourself. Every link works once, for 30 minutes. */
+  @IsIn(["EMAIL", "SMS", "COPY"]) via!: "EMAIL" | "SMS" | "COPY";
+}
+
+/** A patient chart with only an ID, for the QR code. The patient fills in the rest when they sign up. */
+export class NewPatientIdDto {
+  @IsOptional() @IsString() @MaxLength(80) firstName?: string;
+  @IsOptional() @IsString() @MaxLength(80) lastName?: string;
+  @IsOptional() @IsString() @MaxLength(20) phone?: string;
 }
 
 export class QrPreviewDto {
@@ -125,6 +173,20 @@ export class PanelQueryDto {
 
 export class PeopleQueryDto extends PanelQueryDto {
   @IsIn(Object.values(UserRole)) role!: UserRole;
+  @IsOptional() @IsIn(["PENDING", "ACTIVE", "SUSPENDED", "REJECTED"]) status?: "PENDING" | "ACTIVE" | "SUSPENDED" | "REJECTED";
+  @IsOptional() @IsString() @MaxLength(120) specialty?: string;
+  @IsOptional() @IsIn(SHIFTS) shift?: string;
+}
+
+export class ApprovalsQueryDto {
+  @IsOptional() @IsIn(Object.values(UserRole)) role?: UserRole;
+  @IsOptional() @IsString() @MaxLength(40) organizationId?: string;
+}
+
+export class IdsQueryDto {
+  @IsOptional() @IsIn([UserRole.DOCTOR, UserRole.RECEPTIONIST, UserRole.BILLING_SPECIALIST, UserRole.ADMIN]) role?: UserRole;
+  @IsOptional() @IsIn(["UNUSED", "USED", "EXPIRED", "REVOKED"]) status?: "UNUSED" | "USED" | "EXPIRED" | "REVOKED";
+  @IsOptional() @IsString() @MaxLength(40) organizationId?: string;
 }
 
 export class OrganizationDto {
@@ -156,15 +218,21 @@ export class EditPersonDto {
   @IsOptional() @IsString() @MinLength(1) @MaxLength(120) specialty?: string;
   @IsOptional() @IsInt() @Min(0) @Max(80) experienceYears?: number;
   @IsOptional() @IsNumber(money) @Min(0) @Max(1_000_000) consultationFee?: number;
+  /** A doctor's weekly timetable: the same From/To on each chosen day. */
+  @IsOptional() @ValidateNested() @Type(() => TimingsDto) timings?: TimingsDto;
 }
 
 export class CreateIdDto {
   @IsIn(STAFF_ROLES) role!: UserRole;
   @IsString() @MaxLength(40) organizationId!: string;
-  @IsString() @MinLength(1) @MaxLength(80) firstName!: string;
-  @IsString() @MinLength(1) @MaxLength(80) lastName!: string;
+  /** Optional expected details, checked against the sign-up. */
+  @IsOptional() @IsString() @MaxLength(80) firstName?: string;
+  @IsOptional() @IsString() @MaxLength(80) lastName?: string;
   @IsOptional() @IsEmail() @MaxLength(254) email?: string;
   @IsOptional() @IsString() @MaxLength(20) phone?: string;
+  @IsOptional() @IsString() @MaxLength(300) note?: string;
+  /** Defaults to the hospital's setting (14 days unless changed). */
+  @IsOptional() @IsInt() @Min(1) @Max(365) expiresInDays?: number;
 }
 
 export class ChatPermissionDto {

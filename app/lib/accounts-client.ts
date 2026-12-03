@@ -50,12 +50,27 @@ export type SignUpInput = HospitalLookup & {
   consultationFee?: number;
   timings?: { days: Weekday[]; start: string; end: string };
   shift?: string;
+  /** Checked again on the server. */
+  confirmPassword?: string;
 };
 export type SignUpResult = { next: "VERIFY_EMAIL" | "LOG_IN" | "WAIT_FOR_APPROVAL"; email: string; memberCode: string };
 
 const open = { skipRefresh: true };
 export const signUp = (input: SignUpInput) => post<SignUpResult>("/auth/sign-up", input, open);
 export type QrPreview = { hospital: string; memberCode: string | null; hasAccount: boolean };
+/** After the Admin asked for changes: the pass comes from the login answer (CHANGES_REQUESTED). */
+export type ResubmitDetails = {
+  role: ApiRole; memberCode: string | null; note: string | null;
+  firstName: string | null; lastName: string | null; fatherName: string | null; phone: string | null; age: number | null;
+  gender: string | null; address: string | null; emergencyPhone: string | null; email: string; shift: string | null; hasNationalId: boolean;
+  specialty: string | null; experienceYears: number | null; qualification: string | null; licenseNumber: string | null;
+  consultationFee: number | null; timings: { days: Weekday[]; start: string; end: string } | null;
+};
+export type ResubmitInput = Omit<SignUpInput, keyof HospitalLookup | "role" | "memberCode" | "email" | "password" | "acceptTerms" | "confirmPassword"> & { token: string };
+export const getResubmitDetails = (token: string) => post<ResubmitDetails>("/auth/sign-up/resubmit/details", { token }, open);
+export const resubmitSignUp = (input: ResubmitInput) => post<{ resubmitted: true }>("/auth/sign-up/resubmit", input, open);
+/** Kept only for this browser tab, and only until the person sends their changes. */
+export const RESUBMIT_KEY = "medsync.resubmit";
 export const previewQr = (qrCode: string) => post<QrPreview>("/auth/qr-preview", { qrCode }, open);
 export const requestSignInCode = (input: { identifier: string; email?: string; channel: "EMAIL" | "SMS"; purpose: "LOGIN" | "RESET" }) =>
   post<{ sent: true; minutes: number }>("/auth/code/request", input, open);
@@ -164,7 +179,8 @@ export type PanelHospital = {
   departments: Array<{ id: string; name: string }>;
 };
 export type NamedHospital = { id: string; name: string };
-export type PanelQuery = { q?: string; organizationId?: string; after?: string };
+export type PanelQuery = { q?: string; organizationId?: string; after?: string; status?: PersonStatusFilter; specialty?: string; shift?: string };
+export type PersonStatusFilter = "PENDING" | "ACTIVE" | "SUSPENDED" | "REJECTED";
 export type AccessState = "ON" | "OFF" | "BLOCKED" | "PENDING" | "NO_ACCOUNT";
 export type PanelPerson = {
   id: string;
@@ -189,6 +205,9 @@ export type PanelPerson = {
   specialty?: string | null;
   experienceYears?: number | null;
   consultationFee?: string | null;
+  weeklySchedule?: Record<string, Array<{ start: string; end: string }>> | null;
+  /** Paused after too many wrong passwords. */
+  locked?: boolean;
   viaAgency?: boolean;
   /** Patients who have a login. */
   plan?: null | { endsAt: string; trial: boolean; ended: boolean };
@@ -201,7 +220,9 @@ export type PanelRequest = {
   phone: string | null;
   email: string | null;
   hospital: NamedHospital;
-  enrollment: "PENDING" | "REJECTED";
+  enrollment: "PENDING" | "CHANGES_REQUESTED" | "REJECTED";
+  rejectionReason?: string | null;
+  changesNote?: string | null;
   joiningAnotherHospital: boolean;
   specialty: string | null;
   experienceYears: number | null;
@@ -209,24 +230,87 @@ export type PanelRequest = {
   licenseNumber: string | null;
   createdAt: string;
 };
-export type OpenId = { code: string; name: string; email: string | null; phone: string | null; hospital: NamedHospital; createdAt: string };
+export type OpenId = { code: string; name: string; email: string | null; phone: string | null; hospital: NamedHospital; createdAt: string; note: string | null; expiresAt: string | null; expired: boolean };
 export type PanelPeople = { rows: PanelPerson[]; requests: PanelRequest[]; openIds: OpenId[] };
 
 export const getPanelHospitals = () => apiRequest<{ isSuperAdmin: boolean; hospitals: PanelHospital[] }>("/panel/hospitals");
 export const getPanelPeople = (role: ApiRole, query: PanelQuery) => apiRequest<PanelPeople>(`/panel/people${search({ role, ...query })}`);
 export const approvePerson = (person: string) => post(`/panel/people/${id(person)}/approve`);
-export const rejectPerson = (person: string) => post(`/panel/people/${id(person)}/reject`);
+export const rejectPerson = (person: string, reason: string) => post(`/panel/people/${id(person)}/reject`, { reason });
 export const setPersonAccess = (person: string, access: "ON" | "OFF" | "BLOCKED", everywhere = false) =>
   put(`/panel/people/${id(person)}/access`, { access, ...(everywhere ? { everywhere } : {}) });
 export const setPersonChat = (person: string, enabled: boolean) => put(`/panel/people/${id(person)}/chat`, { enabled });
 export const extendPatientPlan = (person: string, months: number) => post(`/panel/people/${id(person)}/plan`, { months });
-export type PersonEdit = Partial<{ firstName: string; lastName: string; fatherName: string; phone: string; shift: string; departmentId: string; specialty: string; experienceYears: number; consultationFee: number }>;
+export type PersonEdit = Partial<{
+  firstName: string; lastName: string; fatherName: string; phone: string; shift: string; departmentId: string; specialty: string; experienceYears: number; consultationFee: number;
+  timings: { days: Weekday[]; start: string; end: string };
+}>;
 export const editPerson = (person: string, input: PersonEdit) => patch(`/panel/people/${id(person)}`, input);
 export const addDoctorHospital = (person: string, organizationId: string) => post(`/panel/people/${id(person)}/hospitals`, { organizationId });
 export const removeDoctorHospital = (person: string, organizationId: string) => remove(`/panel/people/${id(person)}/hospitals/${id(organizationId)}`);
-export const createMemberId = (input: { role: ApiRole; organizationId: string; firstName: string; lastName: string; email?: string; phone?: string }) =>
-  post<{ code: string }>("/panel/ids", input);
+export type CreatedId = { code: string; expiresAt: string; hospital: { name: string; joinCode: string | null; hospitalEmail: string | null } };
+export const createMemberId = (input: { role: ApiRole; organizationId: string; firstName?: string; lastName?: string; email?: string; phone?: string; note?: string; expiresInDays?: number }) =>
+  post<CreatedId>("/panel/ids", input);
+/** Revokes an unused ID. */
 export const deleteMemberId = (code: string) => remove(`/panel/ids/${id(code)}`);
+
+export type IdStatus = "UNUSED" | "USED" | "EXPIRED" | "REVOKED";
+export type IssuedId = {
+  code: string; role: ApiRole; hospital: NamedHospital & { joinCode: string | null }; note: string | null; status: IdStatus;
+  expected: { firstName: string | null; lastName: string | null; phone: string | null; email: string | null };
+  expiresAt: string | null; createdAt: string; usedBy: { id: string; name: string } | null; usedAt: string | null;
+};
+export const listIssuedIds = (query: { role?: ApiRole; status?: IdStatus; organizationId?: string }) => apiRequest<IssuedId[]>(`/panel/ids${search(query)}`);
+
+/* ---------- Approvals and sign-in help (Admin; receptionists for patients) ---------- */
+
+export type PersonState = "PENDING" | "CHANGES_REQUESTED" | "ACTIVE" | "SUSPENDED" | "REJECTED" | "DELETED";
+export type PanelSummary = {
+  pending: { total: number } & Record<"DOCTOR" | "RECEPTIONIST" | "BILLING_SPECIALIST" | "PATIENT", number>;
+  active: Record<"DOCTOR" | "RECEPTIONIST" | "BILLING_SPECIALIST" | "PATIENT" | "ADMIN", number>;
+  unusedIds: number;
+  recent: Array<{ id: string; name: string; role: ApiRole; memberCode: string | null; createdAt: string; status: PersonState }>;
+};
+export type Approval = {
+  id: string; name: string; role: ApiRole; memberCode: string | null; phone: string | null; hospital: NamedHospital; createdAt: string;
+  emailVerified: boolean; joiningAnotherHospital: boolean; changesRequested: boolean; resubmittedAt: string | null; idMismatch: string[];
+};
+export type PersonDetails = {
+  id: string; role: ApiRole; status: PersonState; hospital: NamedHospital; memberCode: string | null;
+  firstName: string | null; lastName: string | null; fatherName: string | null; phone: string | null; age: number | null; gender: string | null;
+  address: string | null; emergencyPhone: string | null; email: string | null; emailVerified: boolean;
+  /** Masked, e.g. 35202-*****-1. */
+  cnic: string | null; canRevealCnic: boolean;
+  doctor: null | { specialty: string | null; experienceYears: number | null; qualification: string | null; licenseNumber: string | null; consultationFee: string | null; currency: string; timings: { days: Weekday[]; start: string; end: string } | null };
+  shift: string | null; createdAt: string; termsAcceptedAt: string | null; lastLoginAt: string | null; locked: boolean;
+  changesNote: string | null; resubmittedAt: string | null; rejectionReason: string | null;
+  expected: null | { firstName: string | null; lastName: string | null; phone: string | null; note: string | null };
+  idMismatch: string[]; joiningAnotherHospital: boolean;
+};
+export type ResetVia = "EMAIL" | "SMS" | "COPY";
+export type ResetResult = { via: ResetVia; expiresAt: string; link?: string };
+
+/** The Admin Panel reaches everyone in the hospital; "patients" is the receptionist's patient-only version. */
+export type Reach = "panel" | "patients";
+const personPath = (reach: Reach, person: string) => (reach === "panel" ? `/panel/people/${id(person)}` : `/patient-access/people/${id(person)}`);
+
+export const getPanelSummary = (organizationId?: string) => apiRequest<PanelSummary>(`/panel/summary${search({ organizationId })}`);
+export const listApprovals = (reach: Reach, query: { role?: ApiRole; organizationId?: string } = {}) =>
+  apiRequest<Approval[]>(reach === "panel" ? `/panel/approvals${search(query)}` : "/patient-access/requests");
+export const getPersonDetails = (reach: Reach, person: string) => apiRequest<PersonDetails>(reach === "panel" ? `${personPath(reach, person)}/details` : personPath(reach, person));
+export const revealCnic = (person: string) => post<{ cnic: string }>(`/panel/people/${id(person)}/reveal-cnic`);
+export const approveRequest = (reach: Reach, person: string) => post(`${personPath(reach, person)}/approve`);
+export const rejectRequest = (reach: Reach, person: string, reason: string) => post(`${personPath(reach, person)}/reject`, { reason });
+export const askForChanges = (reach: Reach, person: string, note: string) => post(`${personPath(reach, person)}/request-changes`, { note });
+export const sendResetLink = (reach: Reach, person: string, via: ResetVia) => post<ResetResult>(`${personPath(reach, person)}/reset-link`, { via });
+export const unlockPerson = (reach: Reach, person: string) => post(`${personPath(reach, person)}/unlock`);
+export const forceLogout = (person: string) => post(`/panel/people/${id(person)}/logout`);
+/** Soft delete. */
+export const deletePerson = (person: string) => remove(`/panel/people/${id(person)}`);
+/** The login linked to a patient chart, if there is one. */
+export const getChartAccount = (patientId: string) => apiRequest<{ userId: string | null }>(`/patient-access/charts/${id(patientId)}/account`);
+export const createPatientId = (input: { firstName?: string; lastName?: string; phone?: string }) =>
+  post<{ id: string; memberCode: string; firstName: string; lastName: string }>("/patient-access/ids", input);
 
 export type PanelAppointment = {
   id: string;
