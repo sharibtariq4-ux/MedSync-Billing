@@ -10,6 +10,9 @@
  *   SUPER_ADMIN_PHONE and SUPER_ADMIN_EMERGENCY_PHONE (with the country code, such as +92...),
  *   SUPER_ADMIN_CNIC, SUPER_ADMIN_ADDRESS, and SUPER_ADMIN_WORKSPACE_CODE (such as HOSP-0001).
  *
+ * With no terminal (a server or deploy step), put SUPER_ADMIN_PASSWORD in the environment for
+ * that one run, then remove it. It is never saved anywhere but as a hash.
+ *
  * `--no-password` makes the account without a usable password, so someone else can prepare
  * it. Nobody can sign in until `npm run admin:password` is run.
  *
@@ -49,6 +52,14 @@ function askHidden(question) {
 }
 
 async function askPassword() {
+  // For a one-time setup where nobody can type (a server, a deploy step): read it from the
+  // environment. Remove SUPER_ADMIN_PASSWORD from the .env file once it has run.
+  const fromEnv = process.env.SUPER_ADMIN_PASSWORD;
+  if (fromEnv) {
+    if (fromEnv.length < 12 || fromEnv.length > 128) throw new Error("SUPER_ADMIN_PASSWORD must have 12 to 128 characters.");
+    console.log("Using the password in SUPER_ADMIN_PASSWORD. Remove it from the .env file now.");
+    return hash(fromEnv, 12);
+  }
   const password = await askHidden("Choose the Super Admin password (at least 12 characters; nothing shows as you type): ");
   if (password.length < 12 || password.length > 128) throw new Error("The password must have 12 to 128 characters.");
   if ((await askHidden("Type it again: ")) !== password) throw new Error("The passwords don't match. Run this again.");

@@ -90,10 +90,13 @@ export const ROLE_PERMISSIONS: Record<UserRole, readonly Permission[]> = {
   PATIENT: [P.SelfPortal, P.AiUse],
 };
 
-/** A solo doctor has no biller, so they do the billing themselves. */
+/**
+ * A solo doctor runs the account alone: one account that is the doctor, the biller and the
+ * account's administrator.
+ */
 export function permissionsForRole(role: UserRole, accountType: AccountType = AccountType.HOSPITAL): Permission[] {
   if (role === UserRole.DOCTOR && accountType === AccountType.SOLO_DOCTOR) {
-    return [...new Set([...ROLE_PERMISSIONS.DOCTOR, ...ROLE_PERMISSIONS.BILLING_SPECIALIST])];
+    return [...new Set([...ROLE_PERMISSIONS.DOCTOR, ...ROLE_PERMISSIONS.BILLING_SPECIALIST, ...ROLE_PERMISSIONS.ADMIN])];
   }
   return [...ROLE_PERMISSIONS[role]];
 }

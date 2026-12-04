@@ -118,8 +118,8 @@ test("each role gets its own kind of ID, and hospitals get a join code", async (
 });
 
 test("the database enforces the Solo Doctor package, however people are added", async () => {
+  // Solo is one doctor, who is also the administrator, and no receptionists (Stage 14).
   await makeUser(solo, "DOCTOR");
-  await makeUser(solo, "RECEPTIONIST");
   await assert.rejects(makeUser(solo, "DOCTOR"), limited(/Upgrade Package to Add More Staff/));
   await assert.rejects(makeUser(solo, "RECEPTIONIST"), limited(/receptionist limit/));
   await assert.rejects(makeUser(solo, "BILLING_SPECIALIST"), limited(/biller limit/));
@@ -142,11 +142,11 @@ test("an expired package stops new people, but existing ones keep working", asyn
 test("IDs stop at the package limit, and a package can be upgraded but not squeezed", async () => {
   const org = await makeOrg("Upgrade", "SOLO_DOCTOR");
   const create = (role) => panel.createId({ role, organizationId: org.id, firstName: "A", lastName: "B" }, superAdmin);
-  await create("RECEPTIONIST");
-  await assert.rejects(create("RECEPTIONIST"), /Upgrade Package to Add More Staff/);
+  await assert.rejects(create("RECEPTIONIST"), /Upgrade Package to Add More Staff/, "Solo has no receptionists");
   await assert.rejects(create("BILLING_SPECIALIST"), /Upgrade Package/);
   await assert.rejects(panel.changePackage(org.id, { type: "HOSPITAL", cycle: "YEARLY" }, hospitalAdmin), /Only the Super Admin/);
   await panel.changePackage(org.id, { type: "HOSPITAL", cycle: "YEARLY" }, superAdmin);
+  await create("RECEPTIONIST");
   await create("BILLING_SPECIALIST");
   await makeUser(org, "DOCTOR");
   await makeUser(org, "DOCTOR");
@@ -232,7 +232,8 @@ test("a doctor signs up with their ID, can't sign in until approved, then has a 
 });
 
 test("administrators need both their ID and their email", async () => {
-  const admin = await makeUser(hospital, "ADMIN");
+  // Each account has one administrator, so this one gets an account of their own.
+  const admin = await makeUser(await makeOrg("Admins"), "ADMIN");
   const login = (data) => auth.login({ password: PASSWORD, ...data }, {});
   await assert.rejects(login({ identifier: admin.memberCode }), /incorrect/);
   await assert.rejects(login({ identifier: admin.email }), /incorrect/);

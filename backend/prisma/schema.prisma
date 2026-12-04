@@ -12,6 +12,8 @@ datasource db {
 /// The package an account is on. PLATFORM is the Super Admin's own workspace.
 enum AccountType {
   SOLO_DOCTOR
+  /// Between Solo Doctor and Hospital: a few doctors and receptionists. Added in Stage 14.
+  SMALL_PRACTICE
   HOSPITAL
   BILLING_AGENCY
   PLATFORM
@@ -110,6 +112,8 @@ model Organization {
   name                         String
   slug                         String                  @unique
   status                       OrganizationStatus      @default(ACTIVE)
+  /// Deleted by the Super Admin: nobody can sign in, and its records are kept.
+  deletedAt                    DateTime?
   timezone                     String                  @default("America/New_York")
   allowPatientSelfRegistration Boolean                 @default(true)
   contactEmail                 String?

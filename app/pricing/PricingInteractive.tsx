@@ -29,7 +29,7 @@ export function PlanCards() {
           ))}
         </div>
       </div>
-      <ul className="mt-10 grid gap-5 lg:grid-cols-3">
+      <ul className="mt-10 grid gap-5 md:grid-cols-2 xl:grid-cols-4">
         {PLANS.map((plan) => (
           <li key={plan.id} className={`medsync-premium-card relative flex flex-col p-7 ${plan.highlight ? "ring-2 ring-brand-blue" : ""}`}>
             <h3 className="text-xl font-bold text-ink">{plan.name}</h3>

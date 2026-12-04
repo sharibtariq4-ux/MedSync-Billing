@@ -181,6 +181,11 @@ export class InvitationService {
   }
 
   private assertCanInvite(role: UserRole, user: AuthenticatedUser) {
+    // Each account has one administrator, set up by the Super Admin. Nobody else can add one.
+    if (role === UserRole.ADMIN) {
+      if (user.isSuperAdmin) return;
+      throw new ForbiddenException("Only the Super Admin can add an administrator.");
+    }
     if (user.permissions.includes(Permission.UsersManage)) return;
     if (role === UserRole.PATIENT && user.permissions.includes(Permission.PatientsInvite)) return;
     throw new ForbiddenException("You do not have permission to send this invitation.");

@@ -315,17 +315,32 @@ const ACCOUNT_SECTION: NavSection = {
   ],
 };
 
-/** A solo doctor does the billing too, so they can also open the billing pages. */
+/**
+ * A solo doctor is the whole practice: they do the billing too, and they are the account's
+ * administrator, so they can also open the billing and admin pages. (The API gives them the
+ * same permissions.)
+ */
 function workspacesFor(user: CurrentUser): WorkspaceRole[] {
   const own = workspaceForRole(user.role);
-  return own === "doctor" && user.organization.accountType === "SOLO_DOCTOR" ? [own, "billing"] : [own];
+  return own === "doctor" && user.organization.accountType === "SOLO_DOCTOR" ? [own, "billing", "admin"] : [own];
 }
+
+/** The admin pages a solo doctor needs: their account, its people and its records. */
+const SOLO_ADMIN_SECTION: NavSection = {
+  title: "Administration",
+  items: [
+    ADMIN_PANEL,
+    PATIENT_QR,
+    { label: "Organization Settings", href: "/dashboard/admin/organization", icon: Building2, status: "ready" },
+    { label: "Audit Logs", href: "/dashboard/admin/audit-logs", icon: ScrollText, status: "ready" },
+  ],
+};
 
 export function navigationFor(user: CurrentUser): NavSection[] {
   // The Super Admin's own workspace has no patients. They open a hospital to work inside it.
   // (Sign-in opens their hospital first, with the full admin menu.)
   if (user.organization.accountType === "PLATFORM") return [{ title: "Workspace", items: [ADMIN_PANEL, CHAT, AI_CHAT] }, ACCOUNT_SECTION];
-  const [own, also] = workspacesFor(user);
+  const [own, also, admin] = workspacesFor(user);
   const sections = navForRole(own);
   if (also) {
     // The doctor menu already has Coding. The rest of the billing menu replaces that section.
@@ -333,6 +348,7 @@ export function navigationFor(user: CurrentUser): NavSection[] {
     const at = sections.findIndex((section) => section.title === "Revenue Cycle");
     sections.splice(at, 1, ...billing);
   }
+  if (admin) sections.push(SOLO_ADMIN_SECTION);
   return [...sections, ACCOUNT_SECTION];
 }
 

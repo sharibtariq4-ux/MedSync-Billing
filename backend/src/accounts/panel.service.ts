@@ -29,6 +29,8 @@ type Tx = Prisma.TransactionClient;
 type Usage = { doctors: number; receptionists: number; billers: number; patientsThisMonth: number; connections: number };
 
 const PLATFORM = AccountType.PLATFORM;
+/** Accounts with their own administrator. A solo doctor is their own; agencies are run by the Super Admin. */
+const ADMIN_ACCOUNTS: AccountType[] = [AccountType.HOSPITAL, AccountType.SMALL_PRACTICE];
 const personSelect = {
   id: true, firstName: true, lastName: true, email: true, role: true, memberCode: true, status: true, chatEnabled: true,
   providerProfile: { select: { fullName: true } },
@@ -87,7 +89,7 @@ export class PanelService {
   /** Hospitals for the panel's filter and forms. */
   async hospitals(user: AuthenticatedUser) {
     const rows = await this.prisma.organization.findMany({
-      where: { accountType: { not: PLATFORM }, ...(user.isSuperAdmin ? {} : { id: user.organizationId }) },
+      where: { accountType: { not: PLATFORM }, deletedAt: null, ...(user.isSuperAdmin ? {} : { id: user.organizationId }) },
       select: {
         id: true, name: true, accountType: true, joinCode: true, hospitalEmail: true, status: true,
         departments: { select: { id: true, name: true }, orderBy: { name: "asc" } },
@@ -441,20 +443,18 @@ export class PanelService {
     return this.prisma.$transaction(async (tx) => {
       const account = await this.lock(tx, dto.organizationId);
       if (account.accountType === PLATFORM) throw new BadRequestException("Choose a hospital, doctor or agency account.");
-      if (dto.role === UserRole.ADMIN && account.accountType !== AccountType.HOSPITAL) {
-        throw new BadRequestException("Only Hospital accounts have their own administrators. The Super Admin manages the others.");
+      if (dto.role === UserRole.ADMIN && !ADMIN_ACCOUNTS.includes(account.accountType)) {
+        throw new BadRequestException("Only Hospital and Small Practice accounts have their own administrator. A solo doctor is their own administrator, and the Super Admin manages agencies.");
       }
       const plan = await tx.packagePlan.findUniqueOrThrow({ where: { type: account.accountType } });
-      const allowed = this.allowed(plan, dto.role);
-      if (allowed !== null) {
-        // Active people, sign-ups waiting for approval, and IDs nobody has used yet all take a place.
-        const used = await tx.user.count({
-          where: { organizationId: dto.organizationId, role: dto.role, viaAgencyId: null, deletedAt: null, status: { in: [UserStatus.ACTIVE, UserStatus.PENDING_APPROVAL] } },
+      const allowed = dto.role === UserRole.ADMIN ? 1 : this.allowed(plan, dto.role);
+      if (allowed !== null && (await this.placesTaken(tx, dto.organizationId, dto.role)) >= allowed) {
+        throw new ForbiddenException({
+          code: "PACKAGE_LIMIT",
+          message: dto.role === UserRole.ADMIN
+            ? "This account already has an administrator, or an Admin ID waiting to be used. Each account has one."
+            : "Upgrade Package to Add More Staff.",
         });
-        const waiting = await tx.memberId.count({
-          where: { organizationId: dto.organizationId, role: dto.role, status: "AVAILABLE", OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] },
-        });
-        if (used + waiting >= allowed) throw new ForbiddenException({ code: "PACKAGE_LIMIT", message: "Upgrade Package to Add More Staff." });
       }
       const [{ code }] = await tx.$queryRaw<Array<{ code: string }>>`SELECT medsync_next_id(${dto.role}::text) AS code`;
       const days = dto.expiresInDays ?? account.idExpiryDays;
@@ -496,7 +496,7 @@ export class PanelService {
     if (doctor.role !== UserRole.DOCTOR) throw new BadRequestException("Only doctors can be added to more hospitals.");
     const accountId = doctor.primaryUserId ?? doctor.id;
     const hospital = await this.prisma.organization.findFirst({
-      where: { id: organizationId, status: OrganizationStatus.ACTIVE, accountType: { in: [AccountType.HOSPITAL, AccountType.SOLO_DOCTOR] } },
+      where: { id: organizationId, status: OrganizationStatus.ACTIVE, deletedAt: null, accountType: { in: [AccountType.HOSPITAL, AccountType.SMALL_PRACTICE, AccountType.SOLO_DOCTOR] } },
       select: { name: true },
     });
     if (!hospital) throw new NotFoundException("That hospital wasn't found.");
@@ -727,6 +727,7 @@ export class PanelService {
     const rows = await this.prisma.organization.findMany({
       where: {
         accountType: { not: PLATFORM },
+        deletedAt: null,
         ...(scope.organizationId ? { id: scope.organizationId } : {}),
         NOT: { id: query.after },
         ...(term ? { OR: [{ name: contains }, { joinCode: contains }, { hospitalEmail: contains }] } : {}),
@@ -855,6 +856,64 @@ export class PanelService {
     return { saved: true };
   }
 
+  /**
+   * Super Admin: deletes an account. Nobody can sign in to it again and it leaves every list, but
+   * its patients, bills and audit log are kept (health and billing records must be).
+   */
+  async deleteAccount(id: string, user: AuthenticatedUser, ipAddress?: string) {
+    this.assertSuperAdmin(user);
+    const account = await this.account(id);
+    await this.prisma.$transaction(
+      async (tx) => {
+        await tx.organization.update({ where: { id }, data: { deletedAt: new Date(), status: OrganizationStatus.INACTIVE } });
+        await tx.session.updateMany({ where: { organizationId: id, revokedAt: null }, data: { revokedAt: new Date(), revokedReason: "ACCOUNT_DELETED" } });
+        await tx.agencyConnection.updateMany({ where: { OR: [{ agencyId: id }, { organizationId: id }], active: true }, data: { active: false } });
+        await this.profiles.syncAgency(tx, id);
+        await this.audit(tx, user, id, "ACCOUNT_DELETED", "Organization", id, { name: account.name }, ipAddress);
+      },
+      { timeout: 20_000 },
+    );
+    return { deleted: true };
+  }
+
+  /**
+   * How much of its package an account has used, counted the way new IDs are checked: active
+   * people, sign-ups waiting for approval, and IDs nobody has used yet all take a place.
+   */
+  async usageOf(user: AuthenticatedUser, organizationId?: string) {
+    const id = organizationId ?? user.organizationId;
+    this.assertIn(user, id);
+    const account = await this.account(id);
+    const plan = await this.prisma.packagePlan.findUniqueOrThrow({ where: { type: account.accountType } });
+    const usage = await this.usage(this.prisma, id, account.timezone);
+    const place = async (role: UserRole, allowed: number | null) => ({ used: await this.placesTaken(this.prisma, id, role), allowed });
+    return {
+      organization: { id, name: account.name },
+      type: account.accountType,
+      packageName: plan.name,
+      admins: await place(UserRole.ADMIN, ADMIN_ACCOUNTS.includes(account.accountType) ? 1 : 0),
+      doctors: await place(UserRole.DOCTOR, plan.maxDoctors),
+      receptionists: await place(UserRole.RECEPTIONIST, plan.maxReceptionists),
+      billers: await place(UserRole.BILLING_SPECIALIST, plan.maxBillers),
+      patientsThisMonth: { used: usage.patientsThisMonth, allowed: plan.maxPatientsPerMonth },
+    };
+  }
+
+  /** Places a role takes in an account. The Super Admin's own profiles don't count. */
+  private async placesTaken(client: Tx | PrismaService, organizationId: string, role: UserRole) {
+    const people = await client.user.count({
+      where: {
+        organizationId, role, viaAgencyId: null, deletedAt: null, isSuperAdmin: false,
+        status: { in: [UserStatus.ACTIVE, UserStatus.PENDING_APPROVAL] },
+        NOT: { primaryUser: { isSuperAdmin: true } },
+      },
+    });
+    const waiting = await client.memberId.count({
+      where: { organizationId, role, status: "AVAILABLE", OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] },
+    });
+    return people + waiting;
+  }
+
   /** Upgrade, downgrade, or change the price or billing cycle. A new term starts today. */
   async changePackage(id: string, dto: ChangePackageDto, user: AuthenticatedUser, ipAddress?: string) {
     this.assertSuperAdmin(user);
@@ -915,7 +974,7 @@ export class PanelService {
     this.assertSuperAdmin(user);
     if (agencyId === organizationId) throw new BadRequestException("Choose a different account.");
     const client = await this.account(organizationId);
-    if (client.accountType !== AccountType.HOSPITAL && client.accountType !== AccountType.SOLO_DOCTOR) {
+    if (client.accountType === AccountType.BILLING_AGENCY) {
       throw new BadRequestException("An agency can connect only to hospitals and solo doctors.");
     }
     await this.prisma.$transaction(
@@ -981,7 +1040,7 @@ export class PanelService {
   /* ---------- Helpers ---------- */
 
   private async account(id: string) {
-    const row = await this.prisma.organization.findFirst({ where: { id, accountType: { not: PLATFORM } } });
+    const row = await this.prisma.organization.findFirst({ where: { id, accountType: { not: PLATFORM }, deletedAt: null } });
     if (!row) throw new NotFoundException("That account wasn't found.");
     return row;
   }

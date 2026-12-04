@@ -7,7 +7,7 @@ import { CURRENCY, type Plan } from "./site";
 type Price = { type: string; currency: string; monthly: string; yearly: string; other: null | { currency: string; monthly: string; yearly: string } };
 type Prices = { packages: Price[]; rateCredit: boolean };
 
-const TYPES: Record<Plan["id"], string> = { solo: "SOLO_DOCTOR", hospital: "HOSPITAL", agency: "BILLING_AGENCY" };
+const TYPES: Record<Plan["id"], string> = { solo: "SOLO_DOCTOR", small: "SMALL_PRACTICE", hospital: "HOSPITAL", agency: "BILLING_AGENCY" };
 
 /** One request for every price on the page. */
 let request: Promise<Prices | null> | null = null;

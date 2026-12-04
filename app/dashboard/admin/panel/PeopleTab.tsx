@@ -20,10 +20,12 @@ import {
   editPerson,
   extendPatientPlan,
   getPanelPeople,
+  getUsage,
   removeDoctorHospital,
   setPersonAccess,
   setPersonChat,
   SHIFTS,
+  type AccountUsage,
   type CreatedId,
   type PanelPerson,
   type PersonStatusFilter,
@@ -45,6 +47,18 @@ const NEW_ID: Partial<Record<ApiRole, string>> = {
   BILLING_SPECIALIST: "Create Biller ID",
   ADMIN: "Create Admin ID",
 };
+
+/** Which line of the package each tab counts against. */
+const USAGE_KEY: Partial<Record<ApiRole, keyof Pick<AccountUsage, "admins" | "doctors" | "receptionists" | "billers" | "patientsThisMonth">>> = {
+  ADMIN: "admins",
+  DOCTOR: "doctors",
+  RECEPTIONIST: "receptionists",
+  BILLING_SPECIALIST: "billers",
+  PATIENT: "patientsThisMonth",
+};
+const USAGE_LINES: Array<[keyof typeof USAGE_LABELS, ApiRole]> = [["doctors", "DOCTOR"], ["receptionists", "RECEPTIONIST"], ["billers", "BILLING_SPECIALIST"], ["patientsThisMonth", "PATIENT"]];
+const USAGE_LABELS = { doctors: "Doctors", receptionists: "Receptionists", billers: "Billers", patientsThisMonth: "New patients this month" } as const;
+const isFull = (line: { used: number; allowed: number | null } | undefined) => !!line && line.allowed !== null && line.used >= line.allowed;
 
 const DAYS: Weekday[] = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
 const firstSlot = (schedule: PanelPerson["weeklySchedule"]) => Object.values(schedule ?? {}).find((slots) => slots?.length)?.[0];
@@ -74,7 +88,12 @@ export default function PeopleTab({ role, context }: { role: ApiRole; context: P
   const [viewing, setViewing] = useState<string | null>(null);
   const isPatient = role === "PATIENT";
   const isDoctor = role === "DOCTOR";
-  const canCreate = !isPatient && (role !== "ADMIN" || isSuperAdmin);
+  // The package's limits for the open account. The Super Admin's own workspace has none.
+  const usageFor = context.query.organizationId || (user.organization.accountType !== "PLATFORM" ? user.organizationId : "");
+  const usage = useUsage(usageFor, key);
+  const line = usage.data && USAGE_KEY[role] ? usage.data[USAGE_KEY[role]] : undefined;
+  const full = isFull(line);
+  const canCreate = !isPatient && (role !== "ADMIN" || isSuperAdmin) && !full;
 
   async function run(id: string, action: () => Promise<unknown>, done: string) {
     setBusy(id);
@@ -83,6 +102,7 @@ export default function PeopleTab({ role, context }: { role: ApiRole; context: P
       await action();
       setMessage({ tone: "success", text: done });
       reload();
+      usage.reload();
       void context.reloadHospitals();
     } catch (runError) {
       setMessage({ tone: "error", text: errorText(runError) });
@@ -143,8 +163,10 @@ export default function PeopleTab({ role, context }: { role: ApiRole; context: P
   return (
     <div className="space-y-6">
       {filters}
+      {usage.data && <UsageBar usage={usage.data} current={role} />}
       <div className="flex flex-wrap gap-3">
-        {isPatient && (
+        {full && <UpgradeNote role={role} usage={line!} isSuperAdmin={isSuperAdmin} />}
+        {isPatient && !full && (
           // New patients go to the hospital that's open now.
           <>
             <Link href="/dashboard/patients?add=1" className="medsync-primary-action inline-flex h-12 items-center gap-2 rounded-xl px-5 text-sm font-semibold text-white"><UserPlus className="size-5" aria-hidden="true" /> {t("Add New Patient")}</Link>
@@ -340,9 +362,10 @@ function NewIdDialog({ role, context, onClose, onCreated }: { role: ApiRole; con
   const t = useT();
   const { user } = useAuth();
   const allowed = context.hospitals.filter((row) =>
-    role === "ADMIN" ? row.accountType === "HOSPITAL"
+    // One administrator per hospital or small practice. A solo doctor's account is just them.
+    role === "ADMIN" ? row.accountType === "HOSPITAL" || row.accountType === "SMALL_PRACTICE"
       : row.accountType === "BILLING_AGENCY" ? role === "BILLING_SPECIALIST"
-        : row.accountType === "SOLO_DOCTOR" ? role !== "BILLING_SPECIALIST" : true);
+        : row.accountType === "SOLO_DOCTOR" ? role === "DOCTOR" : true);
   const [organizationId, setOrganizationId] = useState(
     allowed.find((row) => row.id === (context.query.organizationId || user.organizationId))?.id ?? (allowed.length === 1 ? allowed[0].id : ""),
   );
@@ -580,5 +603,53 @@ function HospitalsDialog({ person, context, onClose, onChanged }: { person: Pane
         {error && <Alert tone="error">{t(error)}</Alert>}
       </Localized>
     </Dialog>
+  );
+}
+
+/** The open account's package use. Loads nothing (and shows nothing) without an account. */
+function useUsage(organizationId: string, key: string) {
+  return usePanelData(`usage:${organizationId}:${key}`, () => (organizationId ? getUsage(organizationId).catch(() => null) : Promise.resolve(null)));
+}
+
+/** Doctors: 2/5, Receptionists: 1/2... so the Admin sees how much of the package is used. */
+function UsageBar({ usage, current }: { usage: AccountUsage; current: ApiRole }) {
+  const t = useT();
+  return (
+    <section aria-label={t("Package use")} className="rounded-2xl border border-line bg-surface px-4 py-3">
+      <p className="text-xs font-semibold uppercase tracking-wider text-ink-muted">{t("Package")}: <span className="text-ink" dir="auto">{t(usage.packageName)}</span></p>
+      <ul className="mt-2 flex flex-wrap gap-x-6 gap-y-2 text-sm">
+        {USAGE_LINES.map(([name, role]) => {
+          const row = usage[name];
+          const full = isFull(row);
+          return (
+            <li key={name} className={role === current ? "font-semibold text-ink" : "text-ink-muted"} data-usage={name}>
+              {t(USAGE_LABELS[name])}:{" "}
+              <span dir="ltr" className={full ? "font-semibold text-red-700 dark:text-red-400" : undefined}>
+                {row.allowed === null ? `${row.used} (${t("no limit")})` : `${row.used}/${row.allowed}`}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+/** Shown instead of the Create button when the package has no room left. */
+function UpgradeNote({ role, usage, isSuperAdmin }: { role: ApiRole; usage: { used: number; allowed: number | null }; isSuperAdmin: boolean }) {
+  const t = useT();
+  const what = role === "PATIENT" ? t("new patients this month") : t(`${ROLE_LABELS[role]}s`).toLowerCase();
+  const text = usage.allowed === 0
+    ? `${t("This package doesn't include")} ${what}.`
+    : `${t("This package is full")}: ${usage.used}/${usage.allowed} ${what}.`;
+  return (
+    <div className="w-full" data-upgrade>
+      <Alert tone="warning">
+        {text}{" "}
+        {isSuperAdmin
+          ? t("Change the account's package on the Packages tab to add more.")
+          : t("Upgrade your plan to add more: ask the MedSync Super Admin to move this account to a bigger package.")}
+      </Alert>
+    </div>
   );
 }

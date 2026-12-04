@@ -6,6 +6,7 @@ const MESSAGES: Record<string, string> = {
   DOCTOR: "Upgrade Package to Add More Staff. This account has reached its doctor limit.",
   RECEPTIONIST: "Upgrade Package to Add More Staff. This account has reached its receptionist limit.",
   BILLING_SPECIALIST: "Upgrade Package to Add More Staff. This account has reached its biller limit.",
+  ADMIN: "This account already has an administrator. Each account has one; only the Super Admin can change who it is.",
   PATIENT: "Upgrade Package to Add More Patients. This account has reached its limit for new patients this month.",
   CURRENCY: "The currency can't be changed after fees, prices, bills or payments have been saved. Amounts would become wrong: $100 would turn into PKR 100.",
   EXPIRED: "This account's package has expired. Ask the Super Admin to renew it before adding people.",

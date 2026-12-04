@@ -22,6 +22,7 @@ import {
   type OrgUser,
   type Provider,
 } from "../../../lib/api-client";
+import { useAuth } from "../../../lib/auth/AuthProvider";
 import { copyText } from "../../../lib/clipboard";
 import { formatDate, formatDateTime, personName } from "../../../lib/labels";
 import { ROLE_LABELS, type ApiRole } from "../../../lib/roles";
@@ -29,8 +30,12 @@ import AdminSectionPage from "../AdminSectionPage";
 import StarterKeysCard from "./StarterKeysCard";
 
 const STAFF_ROLES: ApiRole[] = ["ADMIN", "DOCTOR", "RECEPTIONIST", "BILLING_SPECIALIST"];
+/** Each account has one administrator, and only the Super Admin chooses who (the API checks it too). */
+const rolesFor = (isSuperAdmin: boolean) => (isSuperAdmin ? STAFF_ROLES : STAFF_ROLES.filter((role) => role !== "ADMIN"));
 
 export default function UsersPage() {
+  const { user: me } = useAuth();
+  const roles = rolesFor(me.isSuperAdmin);
   const [users, setUsers] = useState<OrgUser[] | null>(null);
   const [invitations, setInvitations] = useState<Invitation[]>([]);
   const [providers, setProviders] = useState<Provider[]>([]);
@@ -183,12 +188,12 @@ export default function UsersPage() {
                       </div>
                     </td>
                     <td className="px-4 py-3">
-                      {user.role === "PATIENT" || user.isSelf ? (
+                      {user.role === "PATIENT" || user.isSelf || (user.role === "ADMIN" && !me.isSuperAdmin) ? (
                         <span className="text-ink">{ROLE_LABELS[user.role]}</span>
                       ) : (
                         <select aria-label={`Role for ${personName(user)}`} className={`${inlineFieldClass} w-auto py-1.5`} value={user.role}
                           onChange={(e) => void change(user, { role: e.target.value as ApiRole }, `${personName(user)} is now ${ROLE_LABELS[e.target.value as ApiRole]}. They were signed out so new permissions apply.`)}>
-                          {STAFF_ROLES.map((role) => <option key={role} value={role}>{ROLE_LABELS[role]}</option>)}
+                          {roles.map((role) => <option key={role} value={role}>{ROLE_LABELS[role]}</option>)}
                         </select>
                       )}
                     </td>
@@ -338,6 +343,7 @@ function InviteDialog({
   onClose: () => void;
   onInvited: (invitation: Invitation, url: string, emailed: boolean) => void;
 }) {
+  const { isSuperAdmin } = useAuth().user;
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<ApiRole>("RECEPTIONIST");
   const [firstName, setFirstName] = useState("");
@@ -386,7 +392,7 @@ function InviteDialog({
         <div>
           <label htmlFor="invite-role" className="mb-1.5 block text-sm font-semibold text-ink">Role</label>
           <select id="invite-role" className={fieldControlClass} value={role} onChange={(e) => setRole(e.target.value as ApiRole)}>
-            {STAFF_ROLES.map((option) => <option key={option} value={option}>{ROLE_LABELS[option]}</option>)}
+            {rolesFor(isSuperAdmin).map((option) => <option key={option} value={option}>{ROLE_LABELS[option]}</option>)}
           </select>
         </div>
         {role === "DOCTOR" && (

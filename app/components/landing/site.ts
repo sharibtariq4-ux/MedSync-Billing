@@ -163,7 +163,7 @@ export const FOOTER_COLUMNS: Array<{ heading: string; links: NavLink[] }> = [
  */
 export const CURRENCY = "USD";
 
-export type PlanId = "solo" | "hospital" | "agency";
+export type PlanId = "solo" | "small" | "hospital" | "agency";
 
 export type Plan = {
   id: PlanId;
@@ -184,13 +184,28 @@ export const PLANS: Plan[] = [
     tagline: "For one doctor with their own clinic.",
     monthly: 49,
     yearly: 490,
-    limits: "1 doctor · 1 receptionist · 100 new patients a month",
+    limits: "1 doctor, who is also the account's administrator · 100 new patients a month",
     includes: [
       "Appointment booking",
       "Doctor-patient chat",
       "Payments and online fees",
       "QR codes for patients",
       "The doctor does the billing",
+    ],
+  },
+  {
+    id: "small",
+    name: "Small Practice",
+    tagline: "For a small clinic with a few doctors and a front desk.",
+    monthly: 129,
+    yearly: 1290,
+    limits: "5 doctors · 2 receptionists · 1 biller · 1,000 new patients a month",
+    includes: [
+      "All the Solo Doctor features",
+      "One administrator who adds the staff",
+      "A front desk that adds patients",
+      "Admin Panel with staff IDs and approvals",
+      "Reports",
     ],
   },
   {
@@ -243,35 +258,35 @@ export const PLAN_COMPARISON: Array<{
   {
     category: "Limits",
     rows: [
-      { label: "Doctors", values: { solo: "1", hospital: "20", agency: false } },
-      { label: "Receptionists", values: { solo: "1", hospital: "5", agency: false } },
-      { label: "Billers", values: { solo: false, hospital: "3", agency: "5" } },
-      { label: "New patients each month", values: { solo: "100", hospital: "5,000", agency: false } },
-      { label: "Connected hospitals or doctors", values: { solo: false, hospital: false, agency: "10" } },
+      { label: "Doctors", values: { solo: "1", small: "5", hospital: "20", agency: false } },
+      { label: "Receptionists", values: { solo: false, small: "2", hospital: "5", agency: false } },
+      { label: "Billers", values: { solo: false, small: "1", hospital: "3", agency: "5" } },
+      { label: "New patients each month", values: { solo: "100", small: "1,000", hospital: "5,000", agency: false } },
+      { label: "Connected hospitals or doctors", values: { solo: false, small: false, hospital: false, agency: "10" } },
     ],
   },
   {
     category: "Appointments and chat",
     rows: [
-      { label: "Appointment booking", values: { solo: true, hospital: true, agency: false } },
-      { label: "Patient QR codes", values: { solo: true, hospital: true, agency: false } },
-      { label: "Doctor-patient chat", values: { solo: true, hospital: true, agency: false } },
-      { label: "Patient payment chat", values: { solo: "Front desk", hospital: true, agency: true } },
+      { label: "Appointment booking", values: { solo: true, small: true, hospital: true, agency: false } },
+      { label: "Patient QR codes", values: { solo: true, small: true, hospital: true, agency: false } },
+      { label: "Doctor-patient chat", values: { solo: true, small: true, hospital: true, agency: false } },
+      { label: "Patient payment chat", values: { solo: "By the doctor", small: true, hospital: true, agency: true } },
     ],
   },
   {
     category: "Billing",
     rows: [
-      { label: "Invoices and payments", values: { solo: "By the doctor", hospital: "By billers", agency: "For connected accounts" } },
-      { label: "Billing reports", values: { solo: true, hospital: true, agency: true } },
+      { label: "Invoices and payments", values: { solo: "By the doctor", small: "By the biller", hospital: "By billers", agency: "For connected accounts" } },
+      { label: "Billing reports", values: { solo: true, small: true, hospital: true, agency: true } },
     ],
   },
   {
     category: "Management",
     rows: [
-      { label: "Departments", values: { solo: false, hospital: true, agency: false } },
-      { label: "Own administrators and Admin Panel", values: { solo: false, hospital: true, agency: false } },
-      { label: "Role-based access and audit log", values: { solo: true, hospital: true, agency: true } },
+      { label: "Departments", values: { solo: false, small: false, hospital: true, agency: false } },
+      { label: "Own administrator and Admin Panel", values: { solo: "The doctor", small: true, hospital: true, agency: false } },
+      { label: "Role-based access and audit log", values: { solo: true, small: true, hospital: true, agency: true } },
     ],
   },
 ];

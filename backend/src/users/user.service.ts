@@ -88,6 +88,10 @@ export class UserService {
         throw new BadRequestException("This person uses more than one hospital, so their role can't be changed.");
       }
       if (dto.role === UserRole.DOCTOR) await this.profiles.assertCanApproveDoctor(user);
+      // Making someone an administrator, or changing one, is for the Super Admin only.
+      if ((dto.role === UserRole.ADMIN || target.role === UserRole.ADMIN) && !user.isSuperAdmin) {
+        throw new ForbiddenException("Only the Super Admin can make someone an administrator or change an administrator's role.");
+      }
     }
 
     if (target.id === user.id && (dto.status === UserStatus.INACTIVE || (dto.role && dto.role !== target.role))) {

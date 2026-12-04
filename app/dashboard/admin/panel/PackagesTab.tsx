@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type SubmitEvent } from "react";
-import { ArrowUpDown, Building2, Link2, Pencil, Plus, Power, RefreshCw, X } from "lucide-react";
+import { ArrowUpDown, Building2, Link2, Pencil, Plus, Power, RefreshCw, Trash2, X } from "lucide-react";
 import Alert from "../../../components/ui/Alert";
 import Button from "../../../components/ui/Button";
 import Card from "../../../components/ui/Card";
@@ -19,6 +19,7 @@ import {
   disconnectAgency,
   getAccounts,
   getPlans,
+  deleteAccount,
   renewPackage,
   updateAccount,
   updatePlan,
@@ -36,11 +37,12 @@ import LoadOlder from "../../components/LoadOlder";
 import PeopleTab from "./PeopleTab";
 import { ConfirmDialog, errorText, Loading, PanelRow, usePanelData, type Confirm, type PanelContext } from "./shared";
 
-const TYPES: AccountType[] = ["SOLO_DOCTOR", "HOSPITAL", "BILLING_AGENCY"];
+const TYPES: AccountType[] = ["SOLO_DOCTOR", "SMALL_PRACTICE", "HOSPITAL", "BILLING_AGENCY"];
 /** Order for telling an upgrade from a downgrade. An agency is a different kind of account. */
-const RANK: Record<AccountType, number> = { SOLO_DOCTOR: 1, HOSPITAL: 2, BILLING_AGENCY: 0 };
+const RANK: Record<AccountType, number> = { SOLO_DOCTOR: 1, SMALL_PRACTICE: 2, HOSPITAL: 3, BILLING_AGENCY: 0 };
 const FEATURES: Record<AccountType, string> = {
   SOLO_DOCTOR: "Appointments, doctor-patient chat, payments, QR codes. The doctor does the billing.",
+  SMALL_PRACTICE: "Everything in Solo Doctor, plus a few doctors, a front desk, one administrator and the Admin Panel.",
   HOSPITAL: "Everything in Solo Doctor, plus departments, many doctors, billers, reports and the Admin Panel.",
   BILLING_AGENCY: "Billing only: invoices, payments, billing chat and reports for connected hospitals and doctors.",
 };
@@ -171,6 +173,7 @@ export default function PackagesTab({ context }: { context: PanelContext }) {
                         {account.active
                           ? <Button variant="danger" icon={<Power className="size-4" aria-hidden="true" />} disabled={Boolean(busy)} onClick={() => setConfirm({ title: "Turn this account off?", text: "Everyone is signed out of it right away and can't open it. Its records are kept.", action: "Turn off", danger: true, run: () => updateAccount(account.id, { active: false }) })}>{t("Turn off")}</Button>
                           : <Button variant="secondary" icon={<Power className="size-4" aria-hidden="true" />} loading={busy === account.id} disabled={Boolean(busy)} onClick={() => void run(account.id, () => updateAccount(account.id, { active: true }))}>{t("Turn on")}</Button>}
+                        <Button variant="danger" icon={<Trash2 className="size-4" aria-hidden="true" />} disabled={Boolean(busy)} onClick={() => setConfirm({ title: "Delete this account?", text: "It disappears from the lists, everyone in it is signed out and nobody can open it again. Its patients, bills and history are kept in the database, and the audit log shows who deleted it.", action: "Delete account", danger: true, run: () => deleteAccount(account.id) })}>{t("Delete account")}</Button>
                       </div>
                     )}
                   </div>

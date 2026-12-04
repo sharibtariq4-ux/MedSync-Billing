@@ -177,6 +177,12 @@ export class PanelController {
   ) {}
 
   /** The Admin home: counts and recent sign-ups. */
+  /** The account's package and how much of it is used, e.g. Doctors: 2/5. */
+  @Get("usage")
+  usage(@Query() query: PanelQueryDto, @CurrentUser() user: AuthenticatedUser) {
+    return this.panel.usageOf(user, query.organizationId);
+  }
+
   @Get("summary")
   summary(@Query() query: PanelQueryDto, @CurrentUser() user: AuthenticatedUser) {
     return this.help.summary(user, query.organizationId);
@@ -343,6 +349,12 @@ export class PanelController {
   @Get("accounts")
   accounts(@Query() query: PanelQueryDto, @CurrentUser() user: AuthenticatedUser) {
     return this.panel.accounts(query, user);
+  }
+
+  /** Super Admin only (checked in the service). Records are kept. */
+  @Delete("accounts/:id")
+  deleteAccount(@Param("id") id: string, @CurrentUser() user: AuthenticatedUser, @Req() request: Request) {
+    return this.panel.deleteAccount(id, user, request.ip);
   }
 
   @Post("accounts")

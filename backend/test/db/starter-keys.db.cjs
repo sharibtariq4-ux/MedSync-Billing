@@ -142,6 +142,8 @@ test("a patient chart's ID works too, but not with another hospital's key or a t
 test("an administrator ID also needs its email, and every step is in the audit log", async () => {
   const key = (await keys.create({}, admin)).key;
   const email = `boss-${tag}@example.test`;
+  // One administrator per account: the Super Admin turns the old one off before making a new Admin ID.
+  await prisma.user.update({ where: { id: admin.id }, data: { status: "INACTIVE" } });
   const { code } = await panel.createId({ role: "ADMIN", organizationId: hospital.id, firstName: "Boss", lastName: tag, email }, { ...admin, isSuperAdmin: true });
   await assert.rejects(auth.login({ identifier: code, password: key }, client), /incorrect/);
   await auth.login({ identifier: code, password: key, email }, client);

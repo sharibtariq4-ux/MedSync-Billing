@@ -15,7 +15,7 @@ You need Node.js 22.
 2. In this folder, run `npm install`, then **`npm run fast`**. It starts the local database, the API (port 4000) and the website. The first start takes a few minutes because it builds everything. After that, it builds again only when the code changes.
 3. Open the address it shows, usually http://localhost:3000.
 
-To create the Super Admin, set `SUPER_ADMIN_EMAIL` in `backend/.env`, stop the website and API, then run `npm run admin:create` in `backend/`. For the AI assistant's health answers, run `npm run knowledge:import` there too, and again every few weeks.
+To create the Super Admin, set `SUPER_ADMIN_EMAIL` in `backend/.env`, stop the website and API, then run `npm run admin:create` in `backend/`. It asks for the password. On a server with no terminal, put `SUPER_ADMIN_PASSWORD` in the environment for that one run and remove it afterwards. For the AI assistant's health answers, run `npm run knowledge:import` there too, and again every few weeks.
 
 **Languages:** English and Urdu use MedSync's own wording. The language menu also offers about 38 more through the browser's built-in translator, in Chrome 138+ or Edge on a computer. Chrome says it runs on the computer after a one-time download, so page text doesn't go to a translation company. Other browsers and phones show only English and Urdu. Amounts, IDs, phone numbers and typed text are never translated. To keep something in English, add `translate="no"`.
 
@@ -24,6 +24,18 @@ To create the Super Admin, set `SUPER_ADMIN_EMAIL` in `backend/.env`, stop the w
 If sign-in says the API isn't running, stop the website with Ctrl+C and start it again.
 
 If the API runs somewhere else, set `MEDSYNC_API_ORIGIN` before building the website.
+
+## Roles and packages
+
+| Who | How they get an account | What they can add |
+|---|---|---|
+| **Super Admin** | Only `npm run admin:create` (see above). The website and API can never make one. | Accounts, their packages and their one administrator. Can turn off or delete any account (records are kept). |
+| **Account administrator** | An Admin ID from the Super Admin. Each Hospital or Small Practice has exactly one. | Doctors, receptionists, billers and patients, in their own account only |
+| **Solo doctor** | The Super Admin makes a Solo Doctor account | They are their own administrator and biller. Patients only. |
+| **Receptionist** | A staff ID from the administrator | Patients |
+| **Doctor, biller, patient** | An ID or QR code from their hospital, then approval | Nobody |
+
+The limits for each package are in the Admin Panel (**Packages**), stored in the `PackagePlan` table: Solo Doctor 1 doctor and no receptionists; Small Practice 5 doctors, 2 receptionists and 1 biller; Hospital 20 doctors and 5 receptionists. At a limit, the API refuses and the Admin Panel shows "Upgrade your plan" with the count, e.g. "Receptionists: 2/2". The database checks the limits and the one-administrator rule too, so they hold however people are added. Public sign-up never makes an administrator, and the role and account a person gets always come from their ID, never from what the browser sends.
 
 ## Demo data (development only)
 

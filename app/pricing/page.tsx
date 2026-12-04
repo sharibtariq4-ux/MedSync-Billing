@@ -7,7 +7,7 @@ import { PlanCards } from "./PricingInteractive";
 
 export const metadata: Metadata = {
   title: "Pricing",
-  description: "MedSync Billing packages for solo doctors, hospitals and billing agencies.",
+  description: "MedSync Billing packages for solo doctors, small practices, hospitals and billing agencies.",
 };
 
 const CORE = [
@@ -31,7 +31,7 @@ export default function PricingPage() {
         eyebrow="Pricing"
         title="Plans that fit"
         highlight="your practice."
-        intro="One price for the whole account. Choose the package for a solo doctor, a hospital or a billing agency."
+        intro="One price for the whole account. Choose the package for a solo doctor, a small practice, a hospital or a billing agency."
       />
 
       <section className="relative z-10 mx-auto -mt-8 max-w-7xl px-5 lg:px-8">

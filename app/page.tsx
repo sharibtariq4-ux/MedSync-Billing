@@ -325,7 +325,7 @@ export default function Home() {
             title="Simple plans that grow with you"
             intro="One price for the whole account, paid monthly or yearly."
           />
-          <ul className="mx-auto mt-12 grid max-w-5xl gap-5 md:grid-cols-3">
+          <ul className="mx-auto mt-12 grid max-w-7xl gap-5 md:grid-cols-2 xl:grid-cols-4">
             {PLANS.map((plan) => (
               <li
                 key={plan.id}

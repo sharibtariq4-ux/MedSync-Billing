@@ -30,7 +30,7 @@ const MEMBER_CODE = /^(PAT|DOC|REC|BILL|ADM)-\d{4,10}$/i;
 export const GENDERS = ["Male", "Female", "Other"];
 export const SHIFTS = ["Morning", "Evening", "Night"];
 const STAFF_ROLES = [UserRole.DOCTOR, UserRole.RECEPTIONIST, UserRole.BILLING_SPECIALIST, UserRole.ADMIN];
-const PAID_TYPES = [AccountType.SOLO_DOCTOR, AccountType.HOSPITAL, AccountType.BILLING_AGENCY];
+const PAID_TYPES = [AccountType.SOLO_DOCTOR, AccountType.SMALL_PRACTICE, AccountType.HOSPITAL, AccountType.BILLING_AGENCY];
 const money = { maxDecimalPlaces: 2 };
 
 export class TimingsDto {

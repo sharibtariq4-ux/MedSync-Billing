@@ -14,10 +14,11 @@ function search(values: Record<string, string | undefined>) {
   return text ? `?${text}` : "";
 }
 
-export type AccountType = "SOLO_DOCTOR" | "HOSPITAL" | "BILLING_AGENCY";
+export type AccountType = "SOLO_DOCTOR" | "SMALL_PRACTICE" | "HOSPITAL" | "BILLING_AGENCY";
 export type AnyAccountType = AccountType | "PLATFORM";
 export const ACCOUNT_TYPE_LABELS: Record<AnyAccountType, string> = {
   SOLO_DOCTOR: "Solo Doctor",
+  SMALL_PRACTICE: "Small Practice",
   HOSPITAL: "Hospital",
   BILLING_AGENCY: "Billing Agency",
   PLATFORM: "MedSync Platform",
@@ -294,6 +295,19 @@ export type ResetResult = { via: ResetVia; expiresAt: string; link?: string };
 export type Reach = "panel" | "patients";
 const personPath = (reach: Reach, person: string) => (reach === "panel" ? `/panel/people/${id(person)}` : `/patient-access/people/${id(person)}`);
 
+/** How much of the account's package is used. `allowed: null` means no limit. */
+export type Usage = { used: number; allowed: number | null };
+export type AccountUsage = {
+  organization: { id: string; name: string };
+  type: AnyAccountType;
+  packageName: string;
+  admins: Usage;
+  doctors: Usage;
+  receptionists: Usage;
+  billers: Usage;
+  patientsThisMonth: Usage;
+};
+export const getUsage = (organizationId?: string) => apiRequest<AccountUsage>(`/panel/usage${search({ organizationId })}`);
 export const getPanelSummary = (organizationId?: string) => apiRequest<PanelSummary>(`/panel/summary${search({ organizationId })}`);
 export const listApprovals = (reach: Reach, query: { role?: ApiRole; organizationId?: string } = {}) =>
   apiRequest<Approval[]>(reach === "panel" ? `/panel/approvals${search(query)}` : "/patient-access/requests");
@@ -384,6 +398,8 @@ export const createAccount = (input: { type: AccountType; name: string; joinCode
 export const updateAccount = (account: string, input: Partial<{ name: string; hospitalEmail: string; joinCode: string; active: boolean }>) =>
   patch(`/panel/accounts/${id(account)}`, input);
 export const changePackage = (account: string, input: { type: AccountType; cycle: Cycle; price?: number }) => put(`/panel/accounts/${id(account)}/package`, input);
+/** Super Admin only. The account is closed and everyone is signed out; its records are kept. */
+export const deleteAccount = (account: string) => remove(`/panel/accounts/${id(account)}`);
 export const renewPackage = (account: string) => post<{ expiresAt: string }>(`/panel/accounts/${id(account)}/renew`);
 export const connectAgency = (agency: string, organizationId: string) => post(`/panel/accounts/${id(agency)}/connections`, { organizationId });
 export const disconnectAgency = (agency: string, organizationId: string) => remove(`/panel/accounts/${id(agency)}/connections/${id(organizationId)}`);
