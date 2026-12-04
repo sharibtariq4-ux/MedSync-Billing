@@ -1,10 +1,16 @@
 "use client";
 
-import { useEffect, useId, useRef, type ReactNode } from "react";
+import { useEffect, useId, useRef, useSyncExternalStore, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 
+const noUpdates = () => () => undefined;
+
 /**
- * Modal dialog: Escape and the close button dismiss it, focus moves inside on
+ * Modal dialog, drawn straight onto <body> so it always sits in the middle of the screen. Inside
+ * the page it would be placed against any parent with a transform (such as the page's entry
+ * animation), which put it half-way down long pages.
+ * Escape and the close button dismiss it, focus moves inside on
  * open and returns to the previously focused element on close, and Tab stays
  * within the dialog.
  */
@@ -27,6 +33,8 @@ export default function Dialog({
 }) {
   const id = useId();
   const panelRef = useRef<HTMLDivElement>(null);
+  // The server has no <body> to draw into; the window appears once the page is running.
+  const inBrowser = useSyncExternalStore(noUpdates, () => true, () => false);
 
   useEffect(() => {
     if (!open) return;
@@ -66,10 +74,10 @@ export default function Dialog({
     };
   }, [open, onClose]);
 
-  if (!open) return null;
+  if (!open || !inBrowser) return null;
   const width = size === "sm" ? "max-w-md" : size === "lg" ? "max-w-3xl" : "max-w-xl";
 
-  return (
+  return createPortal(
     <div className="fixed inset-0 z-[70] flex items-end justify-center bg-navy-deep/60 p-0 backdrop-blur-[2px] sm:items-center sm:p-6" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
       <div
         ref={panelRef}
@@ -92,6 +100,7 @@ export default function Dialog({
         <div className="flex-1 overflow-y-auto px-6 py-5">{children}</div>
         {footer && <footer className="flex flex-wrap justify-end gap-2 border-t border-line bg-surface-muted px-6 py-3">{footer}</footer>}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { ShieldAlert, ShieldX } from "lucide-react";
@@ -24,6 +24,19 @@ export default function AppShell({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (toPanel) router.replace("/dashboard/admin/panel");
   }, [router, toPanel]);
+  // Next.js keeps the scroll position when the new page is still in view, so a button low on one
+  // page opened the next page part-way down. Every new page starts at the top; Back and Forward
+  // still return to where the person was.
+  const backOrForward = useRef(false);
+  useEffect(() => {
+    const remember = () => { backOrForward.current = true; };
+    window.addEventListener("popstate", remember);
+    return () => window.removeEventListener("popstate", remember);
+  }, []);
+  useEffect(() => {
+    if (backOrForward.current) backOrForward.current = false;
+    else window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+  }, [pathname]);
   const sections = useMemo(() => navigationFor(user), [user]);
   const { preferences, update } = usePreferences();
   const { theme, density, skin, motion, accent, companion, sidebarCollapsed: collapsed } = preferences.appearance;

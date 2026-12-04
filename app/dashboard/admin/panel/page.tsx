@@ -93,6 +93,8 @@ function AdminPanel() {
     setSearch("");
     setQ("");
     router.replace(`/dashboard/admin/panel?tab=${next}`, { scroll: false });
+    // Bring the tab buttons and the new tab's content into view, wherever the page was scrolled.
+    window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   return (
