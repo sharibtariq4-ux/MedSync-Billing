@@ -162,14 +162,32 @@ const emptyPatient: Omit<Patient, "id" | "createdAt"> = {
   smsOptIn: false,
 };
 
+/**
+ * Where the patient is from. Patients in Pakistan pay themselves, so their form has no insurance
+ * section; patients in the USA and other countries usually have an insurance plan.
+ */
+type Origin = "PK" | "OTHER";
+const ORIGINS: Array<{ key: Origin; title: string; text: string }> = [
+  { key: "PK", title: "Pakistan", text: "No insurance. Province and postal code." },
+  { key: "OTHER", title: "Other country (USA etc.)", text: "With an insurance plan. State and ZIP code." },
+];
+const hasInsurance = (patient: Pick<Patient, "insuranceCompany" | "memberId" | "groupNumber" | "policyHolder">) =>
+  Boolean(patient.insuranceCompany || patient.memberId || patient.groupNumber || patient.policyHolder);
+const NO_INSURANCE = {
+  insuranceCompany: "", memberId: "", groupNumber: "", policyHolder: "", policyHolderRelationship: "", policyStartDate: "", policyEndDate: "",
+};
+
 const fieldClass =
   "w-full rounded-md border border-line bg-surface px-3 py-2 text-sm text-ink outline-none focus:border-brand-blue focus:ring-2 focus:ring-brand-blue/20";
 
 const labelClass = "mb-1 block text-sm font-medium text-ink";
 
 export default function PatientsPage() {
-  const { can } = useAuth();
+  const { can, user } = useAuth();
   const canManagePatients = can("patients.write");
+  // A hospital that bills in rupees is in Pakistan, so its new patients start with the Pakistan form.
+  const homeOrigin: Origin = user.organization.currency === "PKR" ? "PK" : "OTHER";
+  const [origin, setOrigin] = useState<Origin>(homeOrigin);
   // Clinical fields are only offered to roles the API lets write them.
   const canEditClinical = can("clinical.write");
   const [patients, setPatients] = useState<Patient[]>([]);
@@ -244,6 +262,7 @@ export default function PatientsPage() {
   function openCreateForm() {
     setEditingId(null);
     setForm({ ...emptyPatient });
+    setOrigin(homeOrigin);
     setError("");
     setShowForm(true);
   }
@@ -286,6 +305,8 @@ export default function PatientsPage() {
 };
 
     setForm(patientFields);
+    // Someone with an insurance plan on file is shown the form with insurance.
+    setOrigin(hasInsurance(patient) ? "OTHER" : homeOrigin);
     setError("");
     setShowForm(true);
   }
@@ -333,7 +354,7 @@ export default function PatientsPage() {
       }
     }
 
-    if (cleanedForm.policyStartDate && cleanedForm.policyEndDate &&
+    if (origin === "OTHER" && cleanedForm.policyStartDate && cleanedForm.policyEndDate &&
       cleanedForm.policyEndDate < cleanedForm.policyStartDate) {
       setError("Insurance end date cannot be before its start date.");
       return;
@@ -342,7 +363,8 @@ export default function PatientsPage() {
     setIsSaving(true);
     try {
       // Always saves, even if the patient list is still loading or couldn't load.
-      const payload = toApiPatient(cleanedForm);
+      // The Pakistan form sends no insurance. A plan saved earlier is left as it is.
+      const payload = toApiPatient(origin === "PK" ? { ...cleanedForm, ...NO_INSURANCE } : cleanedForm);
       const saved = editingId
         ? await updatePatientInApi(editingId, payload)
         : await createPatientInApi(payload);
@@ -582,6 +604,25 @@ export default function PatientsPage() {
             </div>
 
             <form onSubmit={handleSubmit} className="space-y-6 p-5">
+              <fieldset>
+                <legend className="mb-2 text-sm font-semibold text-ink">Patient is from</legend>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {ORIGINS.map((option) => (
+                    <label key={option.key}
+                      className={`flex cursor-pointer items-start gap-3 rounded-xl border p-4 has-focus-visible:ring-2 has-focus-visible:ring-brand-blue ${origin === option.key ? "border-brand-blue bg-brand-blue/10" : "border-line hover:border-brand-blue/50"}`}>
+                      <input type="radio" name="patient-origin" className="mt-1 accent-brand-blue" checked={origin === option.key} onChange={() => setOrigin(option.key)} />
+                      <span>
+                        <span className="block text-sm font-semibold text-ink">{option.title}</span>
+                        <span className="block text-xs text-ink-muted">{option.text}</span>
+                      </span>
+                    </label>
+                  ))}
+                </div>
+                {origin === "PK" && editingId && hasInsurance(form) && (
+                  <p className="mt-2 text-xs text-ink-muted">This patient has an insurance plan on file. It is kept, but not shown on the Pakistan form.</p>
+                )}
+              </fieldset>
+
               <FormSection title="Demographics and contact">
                 <Field label="First name *">
                   <input required maxLength={80} className={fieldClass} value={form.firstName}
@@ -633,16 +674,17 @@ export default function PatientsPage() {
                   <input maxLength={100} className={fieldClass} value={form.city}
                     onChange={(e) => setForm({ ...form, city: e.target.value })} />
                 </Field>
-                <Field label="State">
+                <Field label={origin === "PK" ? "Province" : "State"}>
                   <input maxLength={50} className={fieldClass} value={form.state}
                     onChange={(e) => setForm({ ...form, state: e.target.value })} />
                 </Field>
-                <Field label="ZIP code">
+                <Field label={origin === "PK" ? "Postal code" : "ZIP code"}>
                   <input maxLength={15} className={fieldClass} value={form.zipCode}
                     onChange={(e) => setForm({ ...form, zipCode: e.target.value })} />
                 </Field>
               </FormSection>
 
+              {origin === "OTHER" && (
               <FormSection title="Insurance information">
                 <Field label="Insurance company">
                   <input maxLength={120} className={fieldClass} value={form.insuranceCompany}
@@ -680,6 +722,7 @@ export default function PatientsPage() {
                     onChange={(e) => setForm({ ...form, policyEndDate: e.target.value })} />
                 </Field>
               </FormSection>
+              )}
 
               {canEditClinical && (
               <FormSection title="Medical information">
