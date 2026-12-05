@@ -228,6 +228,21 @@ export class PanelController {
     return this.help.unlock(id, user, "EVERYONE", request.ip);
   }
 
+  /** The verification email didn't arrive: a new code, at most one a minute. */
+  @Post("people/:id/verification-code")
+  @HttpCode(200)
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  verificationCode(@Param("id") id: string, @CurrentUser() user: AuthenticatedUser, @Req() request: Request) {
+    return this.help.resendVerificationCode(id, user, "EVERYONE", request.ip);
+  }
+
+  /** Staff confirm the email is the person's own, when the code never arrives. */
+  @Post("people/:id/confirm-email")
+  @HttpCode(200)
+  confirmEmail(@Param("id") id: string, @CurrentUser() user: AuthenticatedUser, @Req() request: Request) {
+    return this.help.confirmEmail(id, user, "EVERYONE", request.ip);
+  }
+
   @Post("people/:id/logout")
   @HttpCode(200)
   forceLogout(@Param("id") id: string, @CurrentUser() user: AuthenticatedUser, @Req() request: Request) {
@@ -457,6 +472,21 @@ export class PatientAccessController {
   @HttpCode(200)
   unlock(@Param("id") id: string, @CurrentUser() user: AuthenticatedUser, @Req() request: Request) {
     return this.help.unlock(id, user, "PATIENTS", request.ip);
+  }
+
+  /** The verification email didn't arrive: a new code, at most one a minute. */
+  @Post("people/:id/verification-code")
+  @HttpCode(200)
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  verificationCode(@Param("id") id: string, @CurrentUser() user: AuthenticatedUser, @Req() request: Request) {
+    return this.help.resendVerificationCode(id, user, "PATIENTS", request.ip);
+  }
+
+  /** Staff confirm the email is the person's own, when the code never arrives. */
+  @Post("people/:id/confirm-email")
+  @HttpCode(200)
+  confirmEmail(@Param("id") id: string, @CurrentUser() user: AuthenticatedUser, @Req() request: Request) {
+    return this.help.confirmEmail(id, user, "PATIENTS", request.ip);
   }
 
   /** A Patient ID (names and phone optional), ready for a QR code. */

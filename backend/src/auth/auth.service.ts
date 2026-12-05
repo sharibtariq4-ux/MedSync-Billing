@@ -503,10 +503,12 @@ export class AuthService {
     // Without email delivery nobody could verify. An administrator's approval, or a private QR code, covers it.
     if (!user.emailVerifiedAt && this.mail.isConfigured()) {
       await this.prisma.user.update({ where: { id: user.id }, data: { failedLoginCount: 0, lockedUntil: null } });
-      await this.verification.sendCode(user);
+      const sent = await this.verification.sendCode(user);
       throw new ForbiddenException({
         code: "EMAIL_NOT_VERIFIED",
-        message: "Verify your email address to continue. We've sent a code to your inbox.",
+        message: sent
+          ? "Verify your email address to continue. We've sent a code to your inbox."
+          : "Verify your email address to continue. We sent you a code less than a minute ago: check your inbox and Spam folder.",
         email: user.email,
       });
     }

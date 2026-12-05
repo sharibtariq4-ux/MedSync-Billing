@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
-import { Check, Copy, Eye, KeyRound, LogOut, MessageSquareWarning, Unlock, X } from "lucide-react";
+import { Check, Copy, Eye, KeyRound, LogOut, MailCheck, MailWarning, MessageSquareWarning, Send, Unlock, X } from "lucide-react";
 import Alert from "../../components/ui/Alert";
 import Button from "../../components/ui/Button";
 import Dialog from "../../components/ui/Dialog";
@@ -11,9 +11,11 @@ import { fieldControlClass } from "../../components/ui/TextField";
 import {
   approveRequest,
   askForChanges,
+  confirmPersonEmail,
   forceLogout,
   getPersonDetails,
   rejectRequest,
+  resendPersonCode,
   revealCnic,
   sendResetLink,
   unlockPerson,
@@ -201,6 +203,33 @@ export default function PersonDetailsDialog({ reach, personId, onClose, onChange
               ["Admin's note on the ID", person.expected?.note],
             ]} />
 
+            {person.email && !person.emailVerified && person.status !== "REJECTED" && person.status !== "DELETED" && (
+              <section aria-label={t("Email not verified")} className="space-y-3 rounded-2xl border border-amber-500/40 bg-amber-500/5 p-4" data-email-help>
+                <h3 className="flex items-center gap-2 font-semibold text-ink"><MailWarning className="size-5 text-amber-600" aria-hidden="true" /> {t("Email not verified yet")}</h3>
+                <p className="text-sm text-ink-muted">
+                  {t("We emailed a 6-digit code to")} <span dir="ltr" className="font-semibold text-ink">{person.email}</span>.{" "}
+                  {t("If it didn't arrive, ask them to check their Spam and Promotions folders and that the email is spelled right. You can send a new code, or confirm the email yourself if you've checked it's theirs (for example by phone).")}
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <Button size="sm" variant="secondary" icon={<Send className="size-4" aria-hidden="true" />} loading={busy === "code"} disabled={Boolean(busy)}
+                    onClick={() => void act("code", async () => {
+                      const result = await resendPersonCode(reach, personId);
+                      setNotice(result.sent ? "A new code was emailed. Earlier codes no longer work." : `A code was sent less than a minute ago. Try again in ${result.waitSeconds} seconds.`);
+                    })}>
+                    {t("Send a new code")}
+                  </Button>
+                  <Button size="sm" variant="secondary" icon={<MailCheck className="size-4" aria-hidden="true" />} loading={busy === "confirm"} disabled={Boolean(busy)}
+                    onClick={() => void act("confirm", async () => {
+                      await confirmPersonEmail(reach, personId);
+                      setPerson({ ...person, emailVerified: true });
+                      setNotice(pending ? "Email confirmed. You can approve them now." : "Email confirmed. They can sign in now.");
+                    })}>
+                    {t("Confirm email")}
+                  </Button>
+                </div>
+              </section>
+            )}
+
             {!pending && person.status !== "REJECTED" && person.status !== "DELETED" && (
               <section aria-label={t("Help signing in")} className="space-y-3 rounded-2xl border border-line p-4">
                 <h3 className="font-semibold text-ink">{t("Help signing in")}</h3>
@@ -251,7 +280,9 @@ function Fields({ title, rows }: { title: string; rows: Array<[string, ReactNode
         {shown.map(([label, value]) => (
           <div key={label} className="min-w-0">
             <dt className="text-ink-muted">{t(label)}</dt>
-            <dd className="font-medium break-words text-ink" dir="auto">{value}</dd>
+            <dd className="font-medium .break-words {
+    overflow-wrap: break-word;
+} text-ink" dir="auto">{value}</dd>
           </div>
         ))}
       </dl>

@@ -20,6 +20,8 @@ const { SuperAdminService } = require("../../dist/accounts/super-admin.js");
 const { HospitalToolsService } = require("../../dist/accounts/hospital-tools.js");
 const { PurchaseService } = require("../../dist/purchases/purchase.module.js");
 const { TestPaymentProvider } = require("../../dist/purchases/payment-provider.js");
+const { VerificationService } = require("../../dist/auth/verification.service.js");
+const { AccessHelpService } = require("../../dist/accounts/access-help.service.js");
 
 if (process.env.NODE_ENV === "production") throw new Error("Never run these tests against production.");
 
@@ -43,6 +45,7 @@ const provisioning = new ProvisioningService(prisma, profiles, noMail, notificat
 const owner = new SuperAdminService(prisma, provisioning);
 const tools = new HospitalToolsService(prisma, mailbox, config);
 const purchases = new PurchaseService(prisma, config, provisioning, new TestPaymentProvider());
+const help = new AccessHelpService(prisma, config, profiles, {}, new VerificationService(prisma, config, mailbox), mailbox);
 const client = { ipAddress: "127.0.0.1", userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/130.0 Safari/537.36" };
 
 let clinic, other, clinicAdmin, doctor, biller;
@@ -248,4 +251,30 @@ test("the Super Admin is made from the settings only once", async () => {
   const bootstrap = new SuperAdminBootstrap(prisma, { get: () => "" }, profiles);
   const existing = await prisma.user.count({ where: { isSuperAdmin: true, primaryUserId: null } });
   assert.equal(await bootstrap.run(), existing ? "exists" : "not-set");
+});
+
+test("when the code email doesn't arrive, the administrator can send a new one or confirm the email", async () => {
+  const waiting = await makeUser(clinic, "DOCTOR", { status: "PENDING_APPROVAL", emailVerifiedAt: null });
+  const adminUser = await as(clinicAdmin);
+  sent.length = 0;
+  const first = await help.resendVerificationCode(waiting.id, adminUser, "EVERYONE");
+  assert.equal(first.sent, true);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].to, waiting.email);
+  assert.match(sent[0].subject, /^\d{6} is your MedSync Billing verification code$/);
+  const again = await help.resendVerificationCode(waiting.id, adminUser, "EVERYONE");
+  assert.equal(again.sent, false, "at most one a minute");
+  assert.equal(again.waitSeconds, 60);
+  assert.equal(sent.length, 1);
+
+  // Another hospital's administrator can't touch this person.
+  const otherAdmin = await as((await prisma.user.findFirst({ where: { organizationId: other.id, role: "ADMIN" } })) ?? (await makeUser(other, "ADMIN")));
+  await assert.rejects(help.confirmEmail(waiting.id, otherAdmin, "EVERYONE"), /wasn't found/);
+
+  await help.confirmEmail(waiting.id, adminUser, "EVERYONE");
+  const after = await prisma.user.findUniqueOrThrow({ where: { id: waiting.id } });
+  assert.ok(after.emailVerifiedAt);
+  assert.equal(await prisma.emailVerificationCode.count({ where: { userId: waiting.id } }), 0, "the old code is gone");
+  assert.ok(await prisma.auditEvent.count({ where: { organizationId: clinic.id, action: "EMAIL_CONFIRMED_BY_STAFF", entityId: waiting.id } }));
+  await assert.rejects(help.resendVerificationCode(waiting.id, adminUser, "EVERYONE"), /already verified/);
 });

@@ -4,7 +4,7 @@ import { Prisma, User, UserRole, UserStatus } from "@prisma/client";
 import { AuthenticatedUser } from "../auth/auth.types";
 import { Permission } from "../auth/permissions";
 import { ProfilesService } from "../auth/profiles.service";
-import { VerificationService } from "../auth/verification.service";
+import { RESEND_COOLDOWN_SECONDS, VerificationService } from "../auth/verification.service";
 import { maskCnic, revealNationalId } from "../common/national-id";
 import { requirePhone } from "../common/phone";
 import { emailLayout, escapeHtml, MailService } from "../mail/mail.service";
@@ -296,6 +296,39 @@ export class AccessHelpService {
     if (via === "SMS") await this.sms!.send(person.organizationId, (account.phone ?? person.phone)!, `MedSync - ${hospital.name}: choose a new password (works once, 30 min): ${link}`);
     await this.audit(this.prisma, user, person.organizationId, "RESET_LINK_SENT", person.id, { via }, ipAddress);
     return { via, expiresAt, ...(via === "COPY" ? { link } : {}) };
+  }
+
+  /**
+   * The verification email didn't arrive (spam folder, a typo, a busy mailbox): send a new code.
+   * Within a minute of the last one nothing new is sent, and the answer says how long to wait.
+   */
+  async resendVerificationCode(id: string, user: AuthenticatedUser, reach: Reach, ipAddress?: string) {
+    const person = await this.target(id, user, reach);
+    const account = await this.prisma.user.findUniqueOrThrow({ where: { id: person.primaryUserId ?? person.id } });
+    if (account.emailVerifiedAt) throw new BadRequestException("This email is already verified.");
+    if (account.email.endsWith(".invalid")) throw new BadRequestException("This person has no email address.");
+    const sent = await this.verification.sendCode(account);
+    if (sent) await this.audit(this.prisma, user, person.organizationId, "VERIFICATION_CODE_RESENT", person.id, {}, ipAddress);
+    return { sent, email: account.email, waitSeconds: sent ? 0 : RESEND_COOLDOWN_SECONDS };
+  }
+
+  /**
+   * When the code never arrives: the administrator (or receptionist, for patients) confirms the
+   * email belongs to this person, for example by calling them. It's recorded in the audit log.
+   */
+  async confirmEmail(id: string, user: AuthenticatedUser, reach: Reach, ipAddress?: string) {
+    const person = await this.target(id, user, reach);
+    if (person.rejectedAt) throw new BadRequestException("This sign-up was rejected.");
+    const accountId = person.primaryUserId ?? person.id;
+    const account = await this.prisma.user.findUniqueOrThrow({ where: { id: accountId }, select: { email: true, emailVerifiedAt: true } });
+    if (account.emailVerifiedAt) return { confirmed: true };
+    if (account.email.endsWith(".invalid")) throw new BadRequestException("This person has no email address.");
+    await this.prisma.$transaction(async (tx) => {
+      await tx.user.update({ where: { id: accountId }, data: { emailVerifiedAt: new Date() } });
+      await tx.emailVerificationCode.deleteMany({ where: { userId: accountId } });
+      await this.audit(tx, user, person.organizationId, "EMAIL_CONFIRMED_BY_STAFF", person.id, { email: account.email }, ipAddress);
+    });
+    return { confirmed: true };
   }
 
   /** After too many wrong passwords. */

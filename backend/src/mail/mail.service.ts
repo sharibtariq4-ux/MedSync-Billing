@@ -102,6 +102,8 @@ export class MailService {
         replyTo: message.replyTo,
       });
       if (!result.accepted.length) throw new Error("The mail server didn't accept the recipient.");
+      // No addresses, names or codes in the log: only that the mail server took it, for checking a missing email.
+      this.logger.log(`Email accepted by the mail server (${result.response.slice(0, 12)}).`);
     } catch (error) {
       // The code only (for example EAUTH for a wrong password): the full error can include addresses.
       const code = typeof error === "object" && error !== null && "code" in error ? String(error.code) : "unknown";

@@ -318,6 +318,11 @@ export const rejectRequest = (reach: Reach, person: string, reason: string) => p
 export const askForChanges = (reach: Reach, person: string, note: string) => post(`${personPath(reach, person)}/request-changes`, { note });
 export const sendResetLink = (reach: Reach, person: string, via: ResetVia) => post<ResetResult>(`${personPath(reach, person)}/reset-link`, { via });
 export const unlockPerson = (reach: Reach, person: string) => post(`${personPath(reach, person)}/unlock`);
+/** The verification email didn't arrive: a new code (at most one a minute). */
+export const resendPersonCode = (reach: Reach, person: string) =>
+  post<{ sent: boolean; email: string; waitSeconds: number }>(`${personPath(reach, person)}/verification-code`);
+/** Staff confirm the email is the person's own, when the code never arrives. */
+export const confirmPersonEmail = (reach: Reach, person: string) => post<{ confirmed: true }>(`${personPath(reach, person)}/confirm-email`);
 export const forceLogout = (person: string) => post(`/panel/people/${id(person)}/logout`);
 /** Soft delete. */
 export const deletePerson = (person: string) => remove(`/panel/people/${id(person)}`);

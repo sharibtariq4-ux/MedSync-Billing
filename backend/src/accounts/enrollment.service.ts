@@ -525,7 +525,7 @@ export class EnrollmentService implements OnModuleInit {
     if (target.role === UserRole.DOCTOR) await this.profiles.assertCanApproveDoctor(actor);
     if (target.role === UserRole.ADMIN && !actor.isSuperAdmin) throw new ForbiddenException("Only the Super Admin can approve administrators.");
     if (!target.emailVerifiedAt && !target.primaryUserId && this.mail.isConfigured()) {
-      throw new BadRequestException("This person hasn't verified their email yet. They can do that by logging in.");
+      throw new BadRequestException({ code: "EMAIL_NOT_VERIFIED", message: "This person hasn't verified their email yet. Open View details to send them a new code, or confirm their email if you've checked it's theirs." });
     }
     const opened = await this.prisma.$transaction(
       async (tx) => {

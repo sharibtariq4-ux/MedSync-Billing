@@ -200,7 +200,7 @@ export default function VerifyEmailForm() {
       </form>
 
       <div className="mt-6 border-t border-line pt-5 text-sm text-ink-muted">
-        Didn&apos;t get it? Check your spam folder, or{" "}
+        Didn&apos;t get it? It comes from &ldquo;MedSync Billing&rdquo;, so check your Spam and Promotions folders, or{" "}
         {resendIn > 0 ? (
           <span>request a new code in {resendIn}s.</span>
         ) : (
@@ -214,6 +214,10 @@ export default function VerifyEmailForm() {
           </button>
         )}
       </div>
+      <p className="mt-3 text-xs leading-5 text-ink-muted" data-verify-help>
+        Still nothing after a few minutes? Ask your hospital&apos;s administrator (or the receptionist, for patients) to confirm
+        your email from Pending approvals. Then log in again.
+      </p>
       <p className="mt-3 text-xs text-ink-muted">
         Wrong email?{" "}
         <Link href={portal ? `/portal/${portal.slug}/register` : "/portals"} className="font-semibold text-brand-blue hover:text-teal">
