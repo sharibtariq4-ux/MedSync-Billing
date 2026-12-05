@@ -2,7 +2,7 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
-import { CalendarDays, ClipboardCheck, ConciergeBell, IdCard, KeyRound, MessagesSquare, Package, Receipt, Stethoscope, Users, type LucideIcon } from "lucide-react";
+import { CalendarDays, ClipboardCheck, ConciergeBell, IdCard, KeyRound, MessagesSquare, Package, Receipt, ShieldCheck, ShoppingCart, Stethoscope, Users, type LucideIcon } from "lucide-react";
 import Alert from "../../../components/ui/Alert";
 import { getPanelHospitals, getPanelSummary, type PanelHospital } from "../../../lib/accounts-client";
 import { Localized, useT } from "../../../lib/language";
@@ -12,6 +12,7 @@ import ApprovalsList from "../../components/ApprovalsList";
 import IdsTab from "./IdsTab";
 import PackagesTab from "./PackagesTab";
 import PeopleTab from "./PeopleTab";
+import { AdminsTab, PurchasesTab } from "./SuperAdminTabs";
 import { errorText, Loading, SearchBar, type PanelContext } from "./shared";
 
 const TABS = [
@@ -25,7 +26,11 @@ const TABS = [
   { key: "access", label: "Access Control", icon: KeyRound },
   { key: "chats", label: "Chat Management", icon: MessagesSquare },
   { key: "packages", label: "Packages / Subscriptions", icon: Package },
-] as const satisfies ReadonlyArray<{ key: string; label: string; icon: LucideIcon }>;
+  // Only the Super Admin sees these two.
+  { key: "admins", label: "Admins", icon: ShieldCheck, owner: true },
+  { key: "purchases", label: "Purchases", icon: ShoppingCart, owner: true },
+] as const satisfies ReadonlyArray<{ key: string; label: string; icon: LucideIcon; owner?: boolean }>;
+const ownerOnly = (item: (typeof TABS)[number]) => "owner" in item && item.owner;
 type TabKey = (typeof TABS)[number]["key"];
 
 export default function AdminPanelPage() {
@@ -40,7 +45,7 @@ function AdminPanel() {
   const t = useT();
   const router = useRouter();
   const requested = useSearchParams().get("tab");
-  const tab: TabKey = TABS.find((item) => item.key === requested)?.key ?? "approvals";
+  const asked: TabKey = TABS.find((item) => item.key === requested)?.key ?? "approvals";
   const [data, setData] = useState<{ isSuperAdmin: boolean; hospitals: PanelHospital[] } | null>(null);
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
@@ -84,6 +89,10 @@ function AdminPanel() {
     return () => window.clearTimeout(timer);
   }, [search]);
 
+  const tabs = TABS.filter((item) => data?.isSuperAdmin || !ownerOnly(item));
+  // A hospital administrator who opens a Super Admin link sees the first tab instead.
+  const tab: TabKey = tabs.some((item) => item.key === asked) ? asked : "approvals";
+
   const context = useMemo<PanelContext | null>(
     () => data && { ...data, query: { q: q || undefined, organizationId: hospitalId || undefined }, reloadHospitals },
     [data, q, hospitalId, reloadHospitals],
@@ -105,7 +114,7 @@ function AdminPanel() {
         description={t(data?.isSuperAdmin ? "You can manage every hospital, doctor and billing agency." : "You can manage your own hospital.")}
       />
       <nav aria-label={t("Admin Panel")} className="mb-5 grid grid-cols-2 gap-2 md:grid-cols-5">
-        {TABS.map((item, index) => {
+        {tabs.map((item, index) => {
           const current = item.key === tab;
           return (
             <button key={item.key} type="button" aria-current={current ? "page" : undefined} onClick={() => open(item.key)}
@@ -135,6 +144,8 @@ function AdminPanel() {
           {tab === "access" && <AccessControlTab context={context} />}
           {tab === "chats" && <ChatsTab context={context} />}
           {tab === "packages" && <PackagesTab context={context} />}
+          {tab === "admins" && context.isSuperAdmin && <AdminsTab context={context} />}
+          {tab === "purchases" && context.isSuperAdmin && <PurchasesTab context={context} />}
         </>
       )}
     </>

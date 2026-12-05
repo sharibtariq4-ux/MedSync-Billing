@@ -18,6 +18,12 @@ export class LoginDto {
   @MaxLength(128)
   password!: string;
 
+  /** "Your hospital": the hospital's email or its code. Administrators must use the code. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(254)
+  hospital?: string;
+
   /** The portal used to sign in. When present, the account's role must match it. */
   @IsOptional()
   @IsIn(Object.values(UserRole))

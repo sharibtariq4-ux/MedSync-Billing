@@ -150,7 +150,7 @@ test("IDs stop at the package limit, and a package can be upgraded but not squee
   await create("BILLING_SPECIALIST");
   await makeUser(org, "DOCTOR");
   await makeUser(org, "DOCTOR");
-  await assert.rejects(panel.changePackage(org.id, { type: "SOLO_DOCTOR", cycle: "MONTHLY" }, superAdmin), /Doctors: 2 in use, but Solo Doctor allows 1/);
+  await assert.rejects(panel.changePackage(org.id, { type: "SOLO_DOCTOR", cycle: "MONTHLY" }, superAdmin), /Doctors: 2 in use, but Single Doctor allows 1/);
   const [account] = await panel.accounts({ organizationId: org.id }, superAdmin);
   assert.equal(account.type, "HOSPITAL");
   assert.deepEqual(account.limits.doctors, { used: 2, allowed: 20, remaining: 18 });
@@ -179,7 +179,7 @@ test("a guessed patient ID gives no access without approval; the private QR code
   assert.equal(linked.user.memberCode, chart.memberCode);
   assert.equal(linked.fatherName, "Khan");
   assert.ok(!linked.nationalIdEncrypted.includes("1234567"));
-  const session = await auth.login({ identifier: chart.memberCode.toLowerCase(), password: PASSWORD, portal: "PATIENT" }, {});
+  const session = await auth.login({ identifier: chart.memberCode.toLowerCase(), password: PASSWORD, portal: "PATIENT", hospital: hospital.hospitalEmail }, {});
   assert.equal(session.user.id, linked.userId);
 
   // The earlier guess can never be approved onto a chart someone else now owns.
@@ -233,8 +233,12 @@ test("a doctor signs up with their ID, can't sign in until approved, then has a 
 
 test("administrators need both their ID and their email", async () => {
   // Each account has one administrator, so this one gets an account of their own.
-  const admin = await makeUser(await makeOrg("Admins"), "ADMIN");
-  const login = (data) => auth.login({ password: PASSWORD, ...data }, {});
+  const org = await makeOrg("Admins");
+  const admin = await makeUser(org, "ADMIN");
+  // Administrators also type their hospital's code (not its email).
+  await assert.rejects(auth.login({ password: PASSWORD, identifier: admin.memberCode, email: admin.email }, {}), /Enter your hospital code/);
+  await assert.rejects(auth.login({ password: PASSWORD, identifier: admin.memberCode, email: admin.email, hospital: org.hospitalEmail, portal: "ADMIN" }, {}), /hospital code, not the hospital email/);
+  const login = (data) => auth.login({ password: PASSWORD, hospital: org.joinCode.toLowerCase(), ...data }, {});
   await assert.rejects(login({ identifier: admin.memberCode }), /incorrect/);
   await assert.rejects(login({ identifier: admin.email }), /incorrect/);
   await assert.rejects(login({ identifier: admin.memberCode, email: "someone@example.test" }), /incorrect/);
@@ -436,7 +440,8 @@ test("a hospital's administrator can't see or change other accounts or the Super
     const profile = await profiles.ensure(prisma, owner.id, hospital.id, { status: "ACTIVE" });
     await assert.rejects(panel.setAccess(profile.id, { access: "OFF" }, hospitalAdmin), /Super Admin's access/);
     assert.ok((await panel.people({ role: "ADMIN" }, hospitalAdmin)).rows.every((row) => row.id !== profile.id));
-    await assert.rejects(profiles.assertCanApproveDoctor(hospitalAdmin), /Only the Super Admin/);
+    // Stage 15: a hospital's own administrator adds and approves its doctors, within the plan.
+    await profiles.assertCanApproveDoctor(hospitalAdmin);
   } finally {
     await prisma.user.update({ where: { id: owner.id }, data: { isSuperAdmin: false } });
   }

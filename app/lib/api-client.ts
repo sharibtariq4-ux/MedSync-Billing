@@ -50,6 +50,14 @@ export type PreferencesPatch = {
   notifications?: Partial<Record<NotificationCategory, Partial<{ inApp: boolean; email: boolean }>>>;
 };
 
+export type Feature = "EMAIL_SHARING" | "WHATSAPP_SHARING" | "QR_CODES" | "LOGIN_ACTIVITY";
+export type Entitlements = {
+  planName: string;
+  portals: ApiRole[];
+  features: Feature[];
+  limits: { doctors: number | null; receptionists: number | null; billers: number | null; patientsPerMonth: number | null; admins: number | null };
+};
+
 export type CurrentUser = SessionUser & {
   firstName: string | null;
   lastName: string | null;
@@ -61,7 +69,11 @@ export type CurrentUser = SessionUser & {
   isSuperAdmin: boolean;
   /** Every hospital this person can open. `organization` is the one that's open now. */
   hospitals: Array<{ id: string; name: string; accountType: AnyAccountType }>;
-  organization: { name: string; slug: string; timezone: string; idleTimeoutMinutes?: number; accountType: AnyAccountType; currency: string; pkrPerUsd: string | null; pkrRateAt: string | null; pkrRateSource: string | null };
+  organization: {
+    name: string; slug: string; timezone: string; idleTimeoutMinutes?: number; accountType: AnyAccountType; currency: string; pkrPerUsd: string | null; pkrRateAt: string | null; pkrRateSource: string | null;
+    /** The hospital code, email and WhatsApp number shown on every profile page. */
+    joinCode?: string | null; hospitalEmail?: string | null; whatsappNumber?: string | null;
+  };
   /** The patient's own plan, or the account's package. Null when there's none. */
   plan: null | { kind: "PATIENT" | "ACCOUNT"; trial: boolean; endsAt: string; ended: boolean; daysLeft: number };
   patientId: string | null;
@@ -70,7 +82,9 @@ export type CurrentUser = SessionUser & {
   /** Two-step sign-in: on for this account, and whether the organization requires it. */
   twoFactor?: { enabled: boolean; required: boolean };
   /** Signed in with the hospital's starter key: their own password (and maybe email) comes first. */
-  firstSignIn?: { needsEmail: boolean } | null;
+  firstSignIn?: { needsEmail: boolean; confirmHospital?: boolean } | null;
+  /** What the hospital's plan includes. Null in the Super Admin's own workspace. */
+  entitlements?: Entitlements | null;
 };
 
 /* ---------- Starter keys ---------- */
@@ -81,7 +95,7 @@ export const createStarterKey = (input: { label?: string; key?: string }) =>
   apiRequest<StarterKey & { key: string }>("/starter-keys", { method: "POST", body: JSON.stringify(input) });
 export const revokeStarterKey = (id: string) => apiRequest<{ revoked: true }>(`/starter-keys/${id}`, { method: "DELETE" });
 /** After signing in with a starter key. */
-export const chooseFirstPassword = (input: { password: string; email?: string }) =>
+export const chooseFirstPassword = (input: { password: string; email?: string; hospitalName?: string; hospitalEmail?: string; hospitalCode?: string }) =>
   apiRequest<{ saved: true }>("/auth/first-password", { method: "POST", body: JSON.stringify(input) });
 
 export type ApiPatientRecord = {
@@ -275,11 +289,12 @@ export async function apiDownload(path: string): Promise<{ blob: Blob; filename:
  * Signs in with an ID (PAT-1001) or email. Administrators need both, so `email` is sent too.
  * With a portal, the server refuses accounts whose role doesn't match it.
  */
-export function login(identifier: string, password: string, portal?: ApiRole, email?: string) {
+/** hospital: "Your hospital", its email or code. Administrators must use the code. */
+export function login(identifier: string, password: string, portal?: ApiRole, email?: string, hospital?: string) {
   // With two-step sign-in on, the password step returns a short-lived challenge instead of a session.
   return apiRequest<{ user: SessionUser } | { twoFactorRequired: true; challenge: string }>("/auth/login", {
     method: "POST",
-    body: JSON.stringify({ identifier, email, password, portal }),
+    body: JSON.stringify({ identifier, email, password, portal, hospital: hospital || undefined }),
     skipRefresh: true,
   });
 }
@@ -647,6 +662,8 @@ export type OrganizationSettings = {
   /** People type this, or the hospital email, on the sign-up form. */
   joinCode?: string | null;
   hospitalEmail?: string | null;
+  /** The hospital's WhatsApp number (+92...), for sharing IDs and QR codes. */
+  whatsappNumber?: string | null;
   /** How many days a new staff ID works. */
   idExpiryDays?: number;
   /** Also email administrators about each new sign-up. */

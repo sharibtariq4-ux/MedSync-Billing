@@ -341,7 +341,12 @@ export default function Home() {
                 <p className="mt-5 text-ink">
                   <PackagePrice plan={plan} period="monthly" />
                 </p>
-                <p className="mt-2 text-xs text-ink-muted">{plan.limits}</p>
+                <p className="mt-2 flex-1 text-xs text-ink-muted">{plan.limits}</p>
+                {plan.type && (
+                  <Link href={`/checkout?plan=${plan.id}&cycle=monthly`} className="mt-4 inline-flex items-center justify-center gap-1.5 rounded-xl border border-line px-4 py-2 text-sm font-semibold text-ink transition hover:border-brand-blue/40 hover:bg-surface-muted">
+                    Buy <ArrowRight className="size-4" aria-hidden="true" />
+                  </Link>
+                )}
               </li>
             ))}
           </ul>

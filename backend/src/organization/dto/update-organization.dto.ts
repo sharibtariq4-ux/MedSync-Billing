@@ -22,6 +22,8 @@ export class UpdateOrganizationDto {
 
   /** People type this, or the hospital code, on the sign-up form. */
   @IsOptional() @IsEmail({}, { message: "Enter a valid hospital email." }) @MaxLength(254) hospitalEmail?: string;
+  /** The hospital's WhatsApp number, with the country code (+92...). Used to share IDs and QR codes. */
+  @IsOptional() @Matches(/^$|^\+?[0-9][0-9 -]{6,19}$/, { message: "Enter the WhatsApp number with the country code, such as +92 300 1234567." }) whatsappNumber?: string;
   /** How many days a new staff ID works. */
   @IsOptional() @IsInt() @Min(1) @Max(365) idExpiryDays?: number;
   /** Also email administrators about each new sign-up. */

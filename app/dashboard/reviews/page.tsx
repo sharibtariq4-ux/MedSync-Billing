@@ -36,7 +36,7 @@ export default function ReviewsPage() {
       <PageHeader
         eyebrow="Practice"
         title="Patient ratings"
-        description={<>Private 1–5 star ratings of completed visits. Turn requests on in <Link href="/dashboard/admin/organization" className="font-semibold text-brand-blue">Organization Settings</Link> and Automations.</>}
+        description={<>Private 1–5 star ratings of completed visits. Turn requests on in <Link href="/dashboard/admin/organization" className="font-semibold text-brand-blue">Hospital Settings</Link> and Automations.</>}
       />
       {error && <div className="mb-6"><Alert tone="error">{error}</Alert></div>}
       {!summary ? (

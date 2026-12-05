@@ -106,7 +106,7 @@ test("a new staff ID signs in once with the key, must choose a password, then th
   assert.equal(user.mustChangePassword, true);
   assert.ok(signedIn, "a session opens");
   const me = await as(user);
-  assert.deepEqual((await auth.currentUser(me)).firstSignIn, { needsEmail: true });
+  assert.deepEqual((await auth.currentUser(me)).firstSignIn, { needsEmail: true, confirmHospital: false });
 
   await assert.rejects(auth.chooseFirstPassword(me, { password: "my own long password" }, client), /email/);
   await auth.chooseFirstPassword(me, { password: "my own long password", email: `sana-${tag}@example.test` }, client);
@@ -136,7 +136,7 @@ test("a patient chart's ID works too, but not with another hospital's key or a t
   const user = await prisma.user.findUniqueOrThrow({ where: { id: linked.userId } });
   assert.equal(user.role, "PATIENT");
   assert.equal(user.email, `ahmed-${tag}@example.test`, "the chart's own email is used");
-  assert.deepEqual((await auth.currentUser(await as(user))).firstSignIn, { needsEmail: false });
+  assert.deepEqual((await auth.currentUser(await as(user))).firstSignIn, { needsEmail: false, confirmHospital: false });
 });
 
 test("an administrator ID also needs its email, and every step is in the audit log", async () => {
@@ -145,8 +145,8 @@ test("an administrator ID also needs its email, and every step is in the audit l
   // One administrator per account: the Super Admin turns the old one off before making a new Admin ID.
   await prisma.user.update({ where: { id: admin.id }, data: { status: "INACTIVE" } });
   const { code } = await panel.createId({ role: "ADMIN", organizationId: hospital.id, firstName: "Boss", lastName: tag, email }, { ...admin, isSuperAdmin: true });
-  await assert.rejects(auth.login({ identifier: code, password: key }, client), /incorrect/);
-  await auth.login({ identifier: code, password: key, email }, client);
+  await assert.rejects(auth.login({ identifier: code, password: key, hospital: hospital.joinCode }, client), /incorrect/);
+  await auth.login({ identifier: code, password: key, email, hospital: hospital.joinCode }, client);
   const actions = (await prisma.auditEvent.findMany({ where: { organizationId: hospital.id }, select: { action: true } })).map((row) => row.action);
   for (const action of ["STARTER_KEY_CREATED", "STARTER_KEY_REVOKED", "STARTER_KEY_SIGN_IN", "AUTH_FIRST_PASSWORD_SET"]) assert.ok(actions.includes(action), action);
 });

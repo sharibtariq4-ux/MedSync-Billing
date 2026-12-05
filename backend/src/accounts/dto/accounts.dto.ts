@@ -1,4 +1,5 @@
 import { AccountType, UserRole } from "@prisma/client";
+import { FEATURES } from "../../common/entitlements";
 import { Transform, Type } from "class-transformer";
 import {
   ArrayMaxSize,
@@ -155,6 +156,8 @@ export class CodeLoginDto {
   @Matches(/^\d{6}$/, { message: "Enter the 6-digit code." }) code!: string;
   @IsOptional() @IsEmail() @MaxLength(254) email?: string;
   @IsOptional() @IsIn(Object.values(UserRole)) portal?: UserRole;
+  /** "Your hospital": its email or code. */
+  @IsOptional() @IsString() @MaxLength(254) hospital?: string;
 }
 
 export class CodeResetDto {
@@ -281,6 +284,10 @@ export class UpdatePlanDto {
   @limit() @ValidateIf((_, value) => value !== null) @IsInt() @Min(0) @Max(100_000) maxBillers!: number | null;
   @limit() @ValidateIf((_, value) => value !== null) @IsInt() @Min(0) @Max(10_000_000) maxPatientsPerMonth!: number | null;
   @limit() @ValidateIf((_, value) => value !== null) @IsInt() @Min(0) @Max(100_000) maxConnections!: number | null;
+  /** Portals people in this package can sign in to. */
+  @IsOptional() @IsArray() @IsIn(Object.values(UserRole), { each: true }) portals?: UserRole[];
+  /** Extra features, such as WHATSAPP_SHARING. */
+  @IsOptional() @IsArray() @IsIn([...FEATURES], { each: true }) features?: string[];
 }
 
 export class DepartmentDto {

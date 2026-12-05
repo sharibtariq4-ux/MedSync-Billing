@@ -20,7 +20,9 @@ export default function SetPasswordForm() {
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [email, setEmail] = useState("");
-  const [errors, setErrors] = useState<{ password?: string; confirm?: string; email?: string }>({});
+  /** A bought hospital's first administrator confirms these (and may choose a new code). */
+  const [hospital, setHospital] = useState({ name: "", email: "", code: "" });
+  const [errors, setErrors] = useState<{ password?: string; confirm?: string; email?: string; hospitalName?: string; hospitalEmail?: string; hospitalCode?: string }>({});
   const [failure, setFailure] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -33,6 +35,7 @@ export default function SetPasswordForm() {
         // Already has their own password: nothing to do here.
         if (!current.firstSignIn) return router.replace(workspaceHome(current.role));
         setUser(current);
+        setHospital({ name: current.organization.name, email: current.organization.hospitalEmail ?? "", code: current.organization.joinCode ?? "" });
       })
       .catch((error: unknown) => {
         if (!cancelled) setLoadError(error instanceof Error ? error.message : "Your sign-in could not be checked.");
@@ -43,6 +46,7 @@ export default function SetPasswordForm() {
   }, [router]);
 
   const needsEmail = user?.firstSignIn?.needsEmail ?? false;
+  const confirmHospital = user?.firstSignIn?.confirmHospital ?? false;
 
   async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -52,12 +56,21 @@ export default function SetPasswordForm() {
     if (password.length < MIN_PASSWORD) nextErrors.password = `Use at least ${MIN_PASSWORD} characters.`;
     if (confirm !== password) nextErrors.confirm = "Passwords do not match.";
     if (needsEmail && !EMAIL.test(email.trim())) nextErrors.email = "Enter your email address.";
+    if (confirmHospital) {
+      if (hospital.name.trim().length < 2) nextErrors.hospitalName = "Enter the hospital's name.";
+      if (!EMAIL.test(hospital.email.trim())) nextErrors.hospitalEmail = "Enter a valid hospital email.";
+      if (!/^[A-Za-z0-9]{2,12}-\d{3,6}$/.test(hospital.code.trim())) nextErrors.hospitalCode = "Use a code like SHIFA-123: letters, a dash, then 3 to 6 numbers.";
+    }
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length) return;
 
     setSubmitting(true);
     try {
-      await chooseFirstPassword({ password, ...(needsEmail ? { email: email.trim() } : {}) });
+      await chooseFirstPassword({
+        password,
+        ...(needsEmail ? { email: email.trim() } : {}),
+        ...(confirmHospital ? { hospitalName: hospital.name.trim(), hospitalEmail: hospital.email.trim(), hospitalCode: hospital.code.trim().toUpperCase() } : {}),
+      });
       router.replace(workspaceHome(user.role));
     } catch (error) {
       setSubmitting(false);
@@ -86,6 +99,14 @@ export default function SetPasswordForm() {
         )}
       </p>
       <form noValidate onSubmit={handleSubmit} className="mt-8 space-y-5">
+        {confirmHospital && (
+          <fieldset className="space-y-4 rounded-2xl border border-line p-4">
+            <legend className="px-1 text-sm font-semibold text-ink">Confirm your hospital</legend>
+            <TextField label="Hospital name" name="hospitalName" maxLength={120} value={hospital.name} onChange={(event) => setHospital({ ...hospital, name: event.target.value })} error={errors.hospitalName} required />
+            <TextField label="Hospital email" type="email" name="hospitalEmail" dir="ltr" maxLength={254} value={hospital.email} onChange={(event) => setHospital({ ...hospital, email: event.target.value })} hint="Sign-in notices go here." error={errors.hospitalEmail} required />
+            <TextField label="Hospital code" name="hospitalCode" dir="ltr" maxLength={20} value={hospital.code} onChange={(event) => setHospital({ ...hospital, code: event.target.value })} hint="You can change it now if you like. Staff and patients use it to log in." error={errors.hospitalCode} required />
+          </fieldset>
+        )}
         {needsEmail && (
           <TextField
             label="Your email"

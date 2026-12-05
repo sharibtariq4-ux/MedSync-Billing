@@ -5,12 +5,13 @@ import {
   GoneException,
   Injectable,
   NotFoundException,
+  Optional,
   ServiceUnavailableException,
   UnauthorizedException,
 } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { JwtService } from "@nestjs/jwt";
-import { OrganizationStatus, Prisma, User, UserRole, UserStatus } from "@prisma/client";
+import { AccountType, OrganizationStatus, Prisma, User, UserRole, UserStatus } from "@prisma/client";
 import { compare, hash } from "bcryptjs";
 import { timingSafeEqual } from "node:crypto";
 import { AcceptInvitationDto } from "./dto/accept-invitation.dto";
@@ -29,8 +30,11 @@ import { NotificationService } from "../notifications/notification.service";
 import { avatarUrlFor } from "../me/avatar.storage";
 import { resolvePreferences } from "../me/preferences";
 import { planOf } from "../common/plan";
+import { entitlementsOf, ROLE_PORTAL_NAMES } from "../common/entitlements";
+import { LoginNoticeService } from "./login-notice.service";
 import { PrismaService } from "../prisma/prisma.service";
 
+export const HOSPITAL_NOT_FOUND = "We couldn't find that hospital. Check the email or code with the hospital.";
 const MAX_FAILED_LOGINS = 5;
 const LOCKOUT_MINUTES = 15;
 /** A rotated refresh token presented within this window is a concurrent tab, not theft. */
@@ -74,7 +78,22 @@ export class AuthService {
     private readonly verification: VerificationService,
     private readonly twoFactor: TwoFactorService,
     private readonly profiles: ProfilesService,
+    @Optional() private readonly notices?: LoginNoticeService,
   ) {}
+
+  /** The hospital someone typed on the sign-in page: its email, or its code (any letter case). */
+  async findHospital(value: string) {
+    const text = value.trim();
+    if (!text) return null;
+    return this.prisma.organization.findFirst({
+      where: {
+        deletedAt: null,
+        accountType: { not: AccountType.PLATFORM },
+        ...(text.includes("@") ? { hospitalEmail: text.toLowerCase() } : { joinCode: text.toUpperCase() }),
+      },
+      select: { id: true, name: true },
+    });
+  }
 
   /** Set by the accounts module, which knows how to open an ID (it depends on this service). */
   private firstSignIn: FirstSignInHandler | null = null;
@@ -86,8 +105,12 @@ export class AuthService {
    * After signing in with the starter key: the person's own password (and email, if the ID had
    * none). Their other sessions end; this one carries on.
    */
-  async chooseFirstPassword(user: AuthenticatedUser, input: { password: string; email?: string }, client: ClientContext) {
-    const main = await this.prisma.user.findUniqueOrThrow({ where: { id: user.accountId }, select: { id: true, mustChangePassword: true, email: true, organizationId: true } });
+  async chooseFirstPassword(
+    user: AuthenticatedUser,
+    input: { password: string; email?: string; hospitalName?: string; hospitalEmail?: string; hospitalCode?: string },
+    client: ClientContext,
+  ) {
+    const main = await this.prisma.user.findUniqueOrThrow({ where: { id: user.accountId }, select: { id: true, mustChangePassword: true, email: true, organizationId: true, tempPasswordExpiresAt: true } });
     if (!main.mustChangePassword) throw new BadRequestException("Your password is already set. Change it in Settings > Security.");
     const email = input.email?.trim().toLowerCase();
     if (isStandInEmail(main.email) && !email) throw new BadRequestException("Enter your email address.");
@@ -97,9 +120,32 @@ export class AuthService {
     }
     const passwordHash = await hash(input.password, BCRYPT_ROUNDS);
     const now = new Date();
+    // A bought hospital's first administrator: the hospital's name, email and (if they like) a new code.
+    const hospital = main.tempPasswordExpiresAt && user.permissions.includes("organization.manage")
+      ? {
+          ...(input.hospitalName?.trim() ? { name: input.hospitalName.trim() } : {}),
+          ...(input.hospitalEmail?.trim() ? { hospitalEmail: input.hospitalEmail.trim().toLowerCase() } : {}),
+          ...(input.hospitalCode?.trim() ? { joinCode: input.hospitalCode.trim().toUpperCase() } : {}),
+        }
+      : {};
+    const before = Object.keys(hospital).length
+      ? await this.prisma.organization.findUniqueOrThrow({ where: { id: user.organizationId }, select: { hospitalEmail: true, joinCode: true } })
+      : null;
     await this.prisma.$transaction(async (tx) => {
       const ids = await this.profiles.ids(main.id, tx);
-      await tx.user.update({ where: { id: main.id }, data: { passwordHash, passwordChangedAt: now, mustChangePassword: false, failedLoginCount: 0, lockedUntil: null } });
+      await tx.user.update({ where: { id: main.id }, data: { passwordHash, passwordChangedAt: now, mustChangePassword: false, tempPasswordExpiresAt: null, failedLoginCount: 0, lockedUntil: null } });
+      if (before) {
+        try {
+          await tx.organization.update({ where: { id: user.organizationId }, data: hospital });
+        } catch (error) {
+          if (this.isUniqueConstraintError(error)) throw new ConflictException("That hospital email or code is already used by another hospital.");
+          throw error;
+        }
+        const changed = (action: string, from: string | null, to: string | undefined) =>
+          to && to !== from ? tx.auditEvent.create({ data: { organizationId: user.organizationId, actorUserId: user.id, action, entityType: "Organization", entityId: user.organizationId, ipAddress: client.ipAddress, details: { from, to } } }) : null;
+        await changed("HOSPITAL_EMAIL_CHANGED", before.hospitalEmail, hospital.hospitalEmail);
+        await changed("HOSPITAL_CODE_CHANGED", before.joinCode, hospital.joinCode);
+      }
       if (email && email !== main.email) await tx.user.updateMany({ where: { id: { in: ids } }, data: { email } });
       await tx.session.updateMany({
         where: { userId: { in: ids }, revokedAt: null, id: { not: user.sessionId } },
@@ -349,11 +395,19 @@ export class AuthService {
   }
 
   async login(dto: LoginDto, client: ClientContext) {
+    // "Your hospital" is checked first: an unknown hospital says so (the spec asks for this message).
+    const typed = dto.hospital?.trim() ?? "";
+    const hospital = typed ? await this.findHospital(typed) : null;
+    if (typed && !hospital) throw new NotFoundException({ code: "HOSPITAL_NOT_FOUND", message: HOSPITAL_NOT_FOUND });
+    if (typed.includes("@") && dto.portal === UserRole.ADMIN) {
+      throw new BadRequestException({ code: "HOSPITAL_CODE_REQUIRED", message: "Administrators sign in with the hospital code, not the hospital email." });
+    }
     const user = await this.profiles.findMain(dto.identifier);
     // An ID nobody has used yet can sign in once with the hospital's starter key.
     if (!user && !dto.identifier.includes("@") && this.firstSignIn) {
       const opened = await this.firstSignIn({ code: dto.identifier.trim().toUpperCase(), key: dto.password, email: dto.email, ipAddress: client.ipAddress });
-      if (opened) return this.finishSignIn(opened, client);
+      // The new account must be in the hospital typed, like every other sign-in.
+      if (opened) return this.finishSignIn(opened, client, await this.hospitalToOpen(opened, hospital, dto));
     }
     const now = new Date();
     const locked = Boolean(user?.lockedUntil && user.lockedUntil > now);
@@ -382,6 +436,14 @@ export class AuthService {
       );
     }
 
+    // A temporary password (from a purchase) works for 72 hours.
+    if (user.mustChangePassword && user.tempPasswordExpiresAt && user.tempPasswordExpiresAt <= now) {
+      throw new ForbiddenException({
+        code: "TEMP_PASSWORD_EXPIRED",
+        message: "This temporary password has expired (it works for 72 hours). Ask MedSync for a new one.",
+      });
+    }
+
     // The messages below appear only after the password is proven, so they reveal nothing to anyone else.
     if (dto.portal && dto.portal !== user.role) {
       await this.audit(user.organizationId, user.id, "AUTH_LOGIN_WRONG_PORTAL", "User", user.id, client.ipAddress);
@@ -391,14 +453,53 @@ export class AuthService {
         role: user.role,
       });
     }
-    return this.finishSignIn(user, client);
+    return this.finishSignIn(user, client, await this.hospitalToOpen(user, hospital, dto));
+  }
+
+  /**
+   * The hospital this sign-in opens. The person must belong to the hospital they typed; it is
+   * required in the portals, and always for administrators (who must use its code). The Super
+   * Admin may leave it empty, or open any hospital.
+   */
+  async hospitalToOpen(user: User, hospital: { id: string; name: string } | null, dto: Pick<LoginDto, "hospital" | "portal">) {
+    if (!hospital) {
+      if (user.isSuperAdmin) return undefined;
+      if (dto.portal || user.role === UserRole.ADMIN) {
+        throw new BadRequestException({ code: "HOSPITAL_REQUIRED", message: user.role === UserRole.ADMIN ? "Enter your hospital code." : "Enter your hospital's email or code." });
+      }
+      return undefined;
+    }
+    if (user.role === UserRole.ADMIN && !user.isSuperAdmin && dto.hospital?.includes("@")) {
+      throw new BadRequestException({ code: "HOSPITAL_CODE_REQUIRED", message: "Administrators sign in with the hospital code, not the hospital email." });
+    }
+    if (user.isSuperAdmin) {
+      await this.profiles.ensure(this.prisma, user.id, hospital.id, { status: UserStatus.ACTIVE });
+      return hospital.id;
+    }
+    const belongs = (await this.profiles.list(user.id)).some((profile) => profile.organizationId === hospital.id);
+    if (!belongs) {
+      throw new ForbiddenException({ code: "NOT_IN_HOSPITAL", message: `This account doesn't belong to ${hospital.name}. Check the hospital email or code.` });
+    }
+    return hospital.id;
+  }
+
+  /** The hospital's plan must include this role's portal. The Super Admin can open everything. */
+  private async assertPortalInPlan(profile: Pick<User, "organizationId" | "role">, main: Pick<User, "isSuperAdmin">) {
+    if (main.isSuperAdmin) return;
+    const plan = await entitlementsOf(this.prisma, profile.organizationId);
+    if (plan && !plan.portals.includes(profile.role)) {
+      throw new ForbiddenException({
+        code: "PORTAL_NOT_IN_PLAN",
+        message: `This hospital's plan (${plan.planName}) doesn't include the ${ROLE_PORTAL_NAMES[profile.role]} portal. Upgrade your plan to use it.`,
+      });
+    }
   }
 
   /**
    * After the person has proven who they are with a password or a one-time code: checks
    * their access, asks for two-step sign-in when it's on, then opens a hospital.
    */
-  async finishSignIn(user: User, client: ClientContext) {
+  async finishSignIn(user: User, client: ClientContext, organizationId?: string) {
     // Without email delivery nobody could verify. An administrator's approval, or a private QR code, covers it.
     if (!user.emailVerifiedAt && this.mail.isConfigured()) {
       await this.prisma.user.update({ where: { id: user.id }, data: { failedLoginCount: 0, lockedUntil: null } });
@@ -409,14 +510,15 @@ export class AuthService {
         email: user.email,
       });
     }
-    const profile = await this.openProfile(user.id);
+    const profile = await this.openProfile(user.id, organizationId);
+    await this.assertPortalInPlan(profile, user);
 
     if (user.totpEnabledAt) {
       // The session starts only after the authenticator code (completeTwoFactor). Failed
       // attempts aren't cleared yet, so wrong codes keep counting toward the lockout.
       await this.audit(user.organizationId, user.id, "AUTH_LOGIN_2FA_CHALLENGED", "User", user.id, client.ipAddress);
       const challenge = await this.jwt.signAsync(
-        { sub: user.id, org: user.organizationId, purpose: "2fa" },
+        { sub: user.id, org: user.organizationId, purpose: "2fa", ...(organizationId ? { open: organizationId } : {}) },
         { secret: this.challengeSecret(), expiresIn: "5m" },
       );
       return { twoFactorRequired: true as const, challenge };
@@ -424,12 +526,16 @@ export class AuthService {
 
     await this.prisma.user.update({ where: { id: user.id }, data: { failedLoginCount: 0, lockedUntil: null } });
     await this.audit(profile.organizationId, profile.id, "AUTH_LOGIN_SUCCEEDED", "User", profile.id, client.ipAddress);
-    return this.startSession(profile, client);
+    const session = await this.startSession(profile, client);
+    // The Login activity entry and email never stop a sign-in.
+    await this.notices?.record(profile, client).catch(() => null);
+    return session;
   }
 
-  /** The hospital profile a sign-in opens, or a clear reason why none can open. */
-  private async openProfile(accountId: string) {
-    const profiles = await this.profiles.list(accountId);
+  /** The hospital profile a sign-in opens (in the hospital typed, when there was one), or a clear reason why none can open. */
+  private async openProfile(accountId: string, organizationId?: string) {
+    const all = await this.profiles.list(accountId);
+    const profiles = organizationId ? all.filter((row) => row.organizationId === organizationId) : all;
     const profile = this.profiles.choose(profiles);
     if (profile) return profile;
     const waiting = profiles.find((row) => row.status === UserStatus.PENDING_APPROVAL && !row.deletedAt);
@@ -503,7 +609,7 @@ export class AuthService {
 
   /** Second step of sign-in: the authenticator or recovery code for a valid challenge. */
   async completeTwoFactor(challenge: string, code: string, client: ClientContext): Promise<IssuedSession> {
-    let payload: { sub: string; org: string; purpose: string };
+    let payload: { sub: string; org: string; purpose: string; open?: string };
     try {
       payload = await this.jwt.verifyAsync(challenge, { secret: this.challengeSecret() });
     } catch {
@@ -521,10 +627,14 @@ export class AuthService {
       await this.audit(user.organizationId, user.id, "AUTH_LOGIN_2FA_FAILED", "User", user.id, client.ipAddress);
       throw new UnauthorizedException("That code didn't match. Use the newest code from your authenticator app, or a recovery code.");
     }
-    const profile = await this.openProfile(user.id);
+    const profile = await this.openProfile(user.id, payload.open);
+    await this.assertPortalInPlan(profile, user);
     await this.prisma.user.update({ where: { id: user.id }, data: { failedLoginCount: 0, lockedUntil: null } });
     await this.audit(profile.organizationId, profile.id, "AUTH_LOGIN_SUCCEEDED", "User", profile.id, client.ipAddress);
-    return this.startSession(profile, client);
+    const session = await this.startSession(profile, client);
+    // The Login activity entry and email never stop a sign-in.
+    await this.notices?.record(profile, client).catch(() => null);
+    return session;
   }
 
   /** Moves the signed-in person to their profile in another hospital. The old session ends. */
@@ -642,20 +752,23 @@ export class AuthService {
         jobTitle: true,
         avatarKey: true,
         preferences: true,
-        organization: { select: { name: true, slug: true, timezone: true, requireTwoFactor: true, idleTimeoutMinutes: true, accountType: true, currency: true, pkrPerUsd: true, pkrRateAt: true, pkrRateSource: true } },
+        organization: { select: { name: true, slug: true, timezone: true, requireTwoFactor: true, idleTimeoutMinutes: true, accountType: true, currency: true, pkrPerUsd: true, pkrRateAt: true, pkrRateSource: true, joinCode: true, hospitalEmail: true, whatsappNumber: true } },
         patientProfile: { select: { id: true } },
         providerProfile: { select: { id: true, specialty: true } },
         memberCode: true,
         totpEnabledAt: true,
         mustChangePassword: true,
-        primaryUser: { select: { totpEnabledAt: true, mustChangePassword: true, loginEmail: true } },
+        primaryUser: { select: { totpEnabledAt: true, mustChangePassword: true, loginEmail: true, tempPasswordExpiresAt: true } },
         loginEmail: true,
+        tempPasswordExpiresAt: true,
       },
     });
     if (!record) throw new NotFoundException("Account not found.");
-    const [profiles, plan] = await Promise.all([this.profiles.list(user.accountId), planOf(this.prisma, user)]);
+    const [profiles, plan, entitlements] = await Promise.all([this.profiles.list(user.accountId), planOf(this.prisma, user), entitlementsOf(this.prisma, user.organizationId)]);
 
-    const { avatarKey, patientProfile, providerProfile, preferences, totpEnabledAt: ownTotp, primaryUser, organization, mustChangePassword: ownMust, loginEmail: ownLogin, ...profile } = record;
+    const { avatarKey, patientProfile, providerProfile, preferences, totpEnabledAt: ownTotp, primaryUser, organization, mustChangePassword: ownMust, loginEmail: ownLogin, tempPasswordExpiresAt: ownTemp, ...profile } = record;
+    // The first administrator of a bought hospital also confirms its name, email and code.
+    const confirmHospital = Boolean(primaryUser ? primaryUser.tempPasswordExpiresAt : ownTemp) && user.permissions.includes("organization.manage");
     const totpEnabledAt = primaryUser ? primaryUser.totpEnabledAt : ownTotp;
     const mustChangePassword = primaryUser ? primaryUser.mustChangePassword : ownMust;
     // An account made from an ID without an email has a stand-in address until the person adds theirs.
@@ -665,7 +778,8 @@ export class AuthService {
       ...profile,
       organization: { ...organizationInfo, pkrPerUsd: organizationInfo.pkrPerUsd?.toString() ?? null },
       isSuperAdmin: user.isSuperAdmin,
-      firstSignIn: mustChangePassword ? { needsEmail } : null,
+      firstSignIn: mustChangePassword ? { needsEmail, confirmHospital } : null,
+      entitlements: entitlements && { planName: entitlements.planName, portals: entitlements.portals, features: entitlements.features, limits: entitlements.limits },
       plan,
       hospitals: profiles
         .filter((row) => row.status === UserStatus.ACTIVE)

@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
-import { PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
+import { Lock, PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
 import MedSyncMark from "../../components/MedSyncMark";
 import MoneyToggle from "./MoneyToggle";
+import { getLoginUnread } from "../../lib/accounts-client";
 import { useAuth } from "../../lib/auth/AuthProvider";
 import { LanguageToggle, useT } from "../../lib/language";
 import { findActiveItem, WORKSPACE_LABELS, type NavItem, type NavSection } from "../../lib/navigation";
@@ -28,6 +29,9 @@ export default function Sidebar({
   const pathname = usePathname();
   const { user } = useAuth();
   const active = findActiveItem(sections, pathname)?.item;
+  const unread = useLoginUnread(sections, pathname);
+  // Features outside the plan stay in the menu, with a lock: "Upgrade your plan".
+  const locked = (item: NavItem) => Boolean(item.feature && !user.isSuperAdmin && user.entitlements && !user.entitlements.features.includes(item.feature));
   // The drawer is always full width on small screens; collapse applies from lg up.
   const compact = collapsed && !mobileOpen;
 
@@ -95,7 +99,7 @@ export default function Sidebar({
               <ul className="space-y-0.5">
                 {section.items.map((item) => (
                   <li key={item.label}>
-                    <NavLink item={item} active={item === active} compact={compact} onNavigate={onCloseMobile} />
+                    <NavLink item={item} active={item === active} compact={compact} onNavigate={onCloseMobile} locked={locked(item)} count={item.badge ? unread : 0} />
                   </li>
                 ))}
               </ul>
@@ -131,16 +135,42 @@ export default function Sidebar({
   );
 }
 
+/** New sign-ins since the administrator last opened Login activity. Checked every minute. */
+export const LOGIN_SEEN_EVENT = "medsync:login-activity-seen";
+function useLoginUnread(sections: NavSection[], pathname: string) {
+  const wanted = sections.some((section) => section.items.some((item) => item.badge === "login-activity"));
+  const [count, setCount] = useState(0);
+  useEffect(() => {
+    if (!wanted) return;
+    let cancelled = false;
+    const load = () => void getLoginUnread().then((result) => !cancelled && setCount(result.count)).catch(() => undefined);
+    load();
+    const timer = window.setInterval(load, 60_000);
+    const seen = () => setCount(0);
+    window.addEventListener(LOGIN_SEEN_EVENT, seen);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+      window.removeEventListener(LOGIN_SEEN_EVENT, seen);
+    };
+  }, [wanted, pathname]);
+  return wanted ? count : 0;
+}
+
 function NavLink({
   item,
   active,
   compact,
   onNavigate,
+  locked = false,
+  count = 0,
 }: {
   item: NavItem;
   active: boolean;
   compact: boolean;
   onNavigate: () => void;
+  locked?: boolean;
+  count?: number;
 }) {
   const t = useT();
   const Icon = item.icon;
@@ -165,6 +195,14 @@ function NavLink({
             <span className="rounded-full border border-white/10 px-1.5 py-px text-[10px] font-semibold uppercase tracking-wide text-slate-500">
               Soon
             </span>
+          )}
+          {locked && (
+            <span title={t("Upgrade your plan")} className="inline-flex items-center gap-1 rounded-full border border-amber-400/40 px-1.5 py-px text-[10px] font-semibold text-amber-300">
+              <Lock className="size-3" aria-hidden="true" /> {t("Upgrade")}
+            </span>
+          )}
+          {count > 0 && !locked && (
+            <span className="rounded-full bg-red-500 px-1.5 py-px text-[10px] font-bold text-white" aria-label={`${count} ${t("unread")}`} data-unread={count}>{count > 99 ? "99+" : count}</span>
           )}
           {item.status === "preview" && (
             <span title="Preview: data stays in this browser" className="size-1.5 rounded-full bg-amber-400/80">

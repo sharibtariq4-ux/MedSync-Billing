@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type SubmitEvent } from "react";
-import { ArrowUpDown, Building2, Link2, Pencil, Plus, Power, RefreshCw, Trash2, X } from "lucide-react";
+import { ArrowUpDown, Building2, Link2, Pencil, Plus, Power, RefreshCw, SlidersHorizontal, Trash2, X } from "lucide-react";
 import Alert from "../../../components/ui/Alert";
 import Button from "../../../components/ui/Button";
 import Card from "../../../components/ui/Card";
@@ -29,23 +29,33 @@ import {
   type PackagePlan,
   type PanelAccount,
 } from "../../../lib/accounts-client";
+import type { Feature } from "../../../lib/api-client";
 import { formatDate } from "../../../lib/labels";
 import { Localized, useT } from "../../../lib/language";
 import { bothCurrencies } from "../../../lib/money";
 import ExchangeRateCard from "../../components/ExchangeRateCard";
 import LoadOlder from "../../components/LoadOlder";
 import PeopleTab from "./PeopleTab";
+import { LimitsDialog, NewHospitalDialog } from "./SuperAdminTabs";
+import { ROLE_LABELS, type ApiRole } from "../../../lib/roles";
 import { ConfirmDialog, errorText, Loading, PanelRow, usePanelData, type Confirm, type PanelContext } from "./shared";
 
 const TYPES: AccountType[] = ["SOLO_DOCTOR", "SMALL_PRACTICE", "HOSPITAL", "BILLING_AGENCY"];
 /** Order for telling an upgrade from a downgrade. An agency is a different kind of account. */
 const RANK: Record<AccountType, number> = { SOLO_DOCTOR: 1, SMALL_PRACTICE: 2, HOSPITAL: 3, BILLING_AGENCY: 0 };
 const FEATURES: Record<AccountType, string> = {
-  SOLO_DOCTOR: "Appointments, doctor-patient chat, payments, QR codes. The doctor does the billing.",
-  SMALL_PRACTICE: "Everything in Solo Doctor, plus a few doctors, a front desk, one administrator and the Admin Panel.",
-  HOSPITAL: "Everything in Solo Doctor, plus departments, many doctors, billers, reports and the Admin Panel.",
+  SOLO_DOCTOR: "One doctor who is also the administrator. Appointments, doctor-patient chat, payments, QR codes. The doctor does the billing.",
+  SMALL_PRACTICE: "Everything in Single Doctor, plus a few doctors, a front desk, one administrator and the Admin Panel.",
+  HOSPITAL: "Everything in Single Doctor, plus departments, many doctors, billers, reports and the Admin Panel.",
   BILLING_AGENCY: "Billing only: invoices, payments, billing chat and reports for connected hospitals and doctors.",
 };
+const PORTALS: ApiRole[] = ["ADMIN", "DOCTOR", "RECEPTIONIST", "BILLING_SPECIALIST", "PATIENT"];
+const FEATURE_LIST: Array<[Feature, string]> = [
+  ["EMAIL_SHARING", "Send IDs by email"],
+  ["WHATSAPP_SHARING", "Send IDs by WhatsApp"],
+  ["QR_CODES", "Patient QR codes"],
+  ["LOGIN_ACTIVITY", "Login activity"],
+];
 const ID_HELP = "Next, open the Doctors, Receptionists or Billers tab to create staff IDs.";
 
 /** Tab 8: every account's package, price, expiry date and how much of each limit is left. */
@@ -62,6 +72,8 @@ export default function PackagesTab({ context }: { context: PanelContext }) {
   const [editing, setEditing] = useState<PanelAccount | null>(null);
   const [connecting, setConnecting] = useState<PanelAccount | null>(null);
   const [plan, setPlan] = useState<PackagePlan | null>(null);
+  const [limiting, setLimiting] = useState<PanelAccount | null>(null);
+  const [making, setMaking] = useState(false);
   const [confirm, setConfirm] = useState<Confirm | null>(null);
 
   function saved(text = "Saved.") {
@@ -108,6 +120,7 @@ export default function PackagesTab({ context }: { context: PanelContext }) {
                     ? <PlanLine label="Connected hospitals" value={row.maxConnections} />
                     : <PlanLine label="New patients each month" value={row.maxPatientsPerMonth} />}
                 </ul>
+                <Included portals={row.portals} features={row.features} />
                 {isSuperAdmin && <Button className="mt-4" size="sm" variant="secondary" icon={<Pencil className="size-4" aria-hidden="true" />} onClick={() => setPlan(row)}>{t("Change price and limits")}</Button>}
               </Card>
             );
@@ -120,7 +133,12 @@ export default function PackagesTab({ context }: { context: PanelContext }) {
       <section aria-label={t("Hospitals, doctors and agencies")}>
         <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-lg font-bold text-ink">{t("Hospitals, doctors and agencies")}</h2>
-          {isSuperAdmin && <Button size="lg" icon={<Plus className="size-5" aria-hidden="true" />} onClick={() => setCreating(true)}>{t("Create account")}</Button>}
+          {isSuperAdmin && (
+            <div className="flex flex-wrap gap-2">
+              <Button size="lg" icon={<Building2 className="size-5" aria-hidden="true" />} onClick={() => setMaking(true)}>{t("New hospital + admin")}</Button>
+              <Button size="lg" variant="secondary" icon={<Plus className="size-5" aria-hidden="true" />} onClick={() => setCreating(true)}>{t("Create account")}</Button>
+            </div>
+          )}
         </div>
         {!accounts.data.length ? <EmptyState title={t("No accounts found")} description={t("Try another search.")} /> : (
           <ul className="space-y-4">
@@ -156,6 +174,8 @@ export default function PackagesTab({ context }: { context: PanelContext }) {
                           : <Usage label="New patients this month" limit={account.limits.patientsThisMonth} />}
                       </div>
                     )}
+                    {account.custom && Object.values(account.custom).some(Boolean) && <p className="text-xs font-semibold text-brand-blue">{t("This account has its own limits, set by the Super Admin.")}</p>}
+                    <Included portals={account.portals} features={account.features} />
                     {account.type === "BILLING_AGENCY" && (
                       <Chips title={t("Connected to")} items={account.connectedTo} removeLabel={t("Disconnect")}
                         onRemove={isSuperAdmin ? (item) => setConfirm({ title: "Disconnect this agency?", text: "Its billers are signed out of this hospital and can't open it.", action: "Disconnect", danger: true, run: () => disconnectAgency(account.id, item.id) }) : undefined} />
@@ -169,6 +189,7 @@ export default function PackagesTab({ context }: { context: PanelContext }) {
                           <Button variant="secondary" icon={<RefreshCw className="size-4" aria-hidden="true" />} disabled={Boolean(busy)} onClick={() => setConfirm({ title: "Renew this package?", text: subscription.trial ? "This ends the free trial and starts the paid package after it. Record the customer's payment separately." : subscription.cycle === "YEARLY" ? "This adds one year. Record the customer's payment separately." : "This adds one month. Record the customer's payment separately.", action: "Renew", run: () => renewPackage(account.id) })}>{t(subscription.trial ? "Start paid package" : "Renew")}</Button>
                         )}
                         {account.type === "BILLING_AGENCY" && <Button variant="secondary" icon={<Link2 className="size-4" aria-hidden="true" />} disabled={Boolean(busy)} onClick={() => setConnecting(account)}>{t("Connect a hospital")}</Button>}
+                        {account.type !== "BILLING_AGENCY" && subscription && <Button variant="secondary" icon={<SlidersHorizontal className="size-4" aria-hidden="true" />} disabled={Boolean(busy)} onClick={() => setLimiting(account)}>{t("Limits")}</Button>}
                         <Button variant="secondary" icon={<Pencil className="size-4" aria-hidden="true" />} disabled={Boolean(busy)} onClick={() => setEditing(account)}>{t("Edit")}</Button>
                         {account.active
                           ? <Button variant="danger" icon={<Power className="size-4" aria-hidden="true" />} disabled={Boolean(busy)} onClick={() => setConfirm({ title: "Turn this account off?", text: "Everyone is signed out of it right away and can't open it. Its records are kept.", action: "Turn off", danger: true, run: () => updateAccount(account.id, { active: false }) })}>{t("Turn off")}</Button>
@@ -198,6 +219,28 @@ export default function PackagesTab({ context }: { context: PanelContext }) {
       {connecting && <ConnectDialog account={connecting} context={context} onClose={() => setConnecting(null)} onSaved={() => { setConnecting(null); saved(); }} />}
       {plan && <PlanDialog plan={plan} onClose={() => setPlan(null)} onSaved={() => { setPlan(null); plans.reload(); saved("Package saved. Existing accounts keep their agreed price, but the new limits apply now."); }} />}
       {confirm && <ConfirmDialog confirm={confirm} onClose={() => setConfirm(null)} onDone={() => { setConfirm(null); saved(); }} />}
+      {limiting && <LimitsDialog account={limiting} plan={plans.data.find((row) => row.type === limiting.type)} onClose={() => setLimiting(null)} onSaved={() => { setLimiting(null); saved("Limits saved. They apply now."); }} />}
+      {making && <NewHospitalDialog plans={plans.data} onClose={() => setMaking(false)} onCreated={() => { accounts.reload(); void context.reloadHospitals(); }} />}
+    </div>
+  );
+}
+
+/** Which portals people can sign in to, and which extras the plan has. */
+function Included({ portals, features }: { portals?: ApiRole[]; features?: Feature[] }) {
+  const t = useT();
+  if (!portals && !features) return null;
+  return (
+    <div className="mt-3 space-y-2 text-sm">
+      {portals && (
+        <p className="flex flex-wrap items-center gap-1.5"><span className="text-ink-muted">{t("Portals")}:</span>
+          {portals.length ? portals.map((role) => <StatusBadge key={role} tone="info">{t(ROLE_LABELS[role])}</StatusBadge>) : <span className="text-ink">{t("None")}</span>}
+        </p>
+      )}
+      {features && (
+        <p className="flex flex-wrap items-center gap-1.5"><span className="text-ink-muted">{t("Extras")}:</span>
+          {FEATURE_LIST.map(([key, label]) => <StatusBadge key={key} tone={features.includes(key) ? "success" : "neutral"}>{features.includes(key) ? "" : "🔒 "}{t(label)}</StatusBadge>)}
+        </p>
+      )}
     </div>
   );
 }
@@ -484,6 +527,9 @@ function PlanDialog({ plan, onClose, onSaved }: { plan: PackagePlan; onClose: ()
     maxDoctors: text(plan.maxDoctors), maxReceptionists: text(plan.maxReceptionists), maxBillers: text(plan.maxBillers),
     maxPatientsPerMonth: text(plan.maxPatientsPerMonth), maxConnections: text(plan.maxConnections),
   });
+  const [portals, setPortals] = useState<ApiRole[]>(plan.portals ?? PORTALS);
+  const [features, setFeatures] = useState<Feature[]>(plan.features ?? FEATURE_LIST.map(([key]) => key));
+  const toggle = <T,>(list: T[], value: T, on: boolean) => (on ? [...list.filter((item) => item !== value), value] : list.filter((item) => item !== value));
   const { busy, error, setError, save } = useSave(onSaved);
   const limits = [
     ["maxDoctors", "Doctors"], ["maxReceptionists", "Receptionists"], ["maxBillers", "Billers"],
@@ -505,6 +551,7 @@ function PlanDialog({ plan, onClose, onSaved }: { plan: PackagePlan; onClose: ()
             monthlyPrice: Number(form.monthlyPrice), yearlyPrice: Number(form.yearlyPrice),
             maxDoctors: number(form.maxDoctors), maxReceptionists: number(form.maxReceptionists), maxBillers: number(form.maxBillers),
             maxPatientsPerMonth: number(form.maxPatientsPerMonth), maxConnections: number(form.maxConnections),
+            portals: PORTALS.filter((role) => portals.includes(role)), features: FEATURE_LIST.map(([key]) => key).filter((key) => features.includes(key)),
           }));
         }}>
           <div className="grid gap-4 sm:grid-cols-2">
@@ -514,6 +561,29 @@ function PlanDialog({ plan, onClose, onSaved }: { plan: PackagePlan; onClose: ()
             {field("yearlyPrice", "Yearly price", { inputMode: "decimal" })}
             {limits.map(([key, label]) => field(key, label, { inputMode: "numeric" }))}
           </div>
+          <fieldset>
+            <legend className="mb-2 text-sm font-semibold text-ink">{t("Portals people can sign in to")}</legend>
+            <div className="flex flex-wrap gap-x-5 gap-y-2">
+              {PORTALS.map((role) => (
+                <label key={role} className="flex items-center gap-2 text-sm text-ink">
+                  <input type="checkbox" className="size-4" checked={portals.includes(role)} onChange={(event) => setPortals((current) => toggle(current, role, event.target.checked))} />
+                  {t(ROLE_LABELS[role])}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend className="mb-2 text-sm font-semibold text-ink">{t("Extras in this plan")}</legend>
+            <div className="flex flex-wrap gap-x-5 gap-y-2">
+              {FEATURE_LIST.map(([key, label]) => (
+                <label key={key} className="flex items-center gap-2 text-sm text-ink">
+                  <input type="checkbox" className="size-4" checked={features.includes(key)} onChange={(event) => setFeatures((current) => toggle(current, key, event.target.checked))} />
+                  {t(label)}
+                </label>
+              ))}
+            </div>
+            <p className="mt-2 text-xs text-ink-muted">{t("Hospitals on this plan see the others locked, with \"Upgrade your plan\".")}</p>
+          </fieldset>
           {error && <Alert tone="error">{t(error)}</Alert>}
           <Button type="submit" size="lg" fullWidth loading={busy}>{t("Save")}</Button>
         </form>

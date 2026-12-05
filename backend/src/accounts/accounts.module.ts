@@ -26,6 +26,9 @@ import {
 import { AccessHelpService } from "./access-help.service";
 import { EnrollmentService } from "./enrollment.service";
 import { PanelService } from "./panel.service";
+import { HospitalToolsController, HospitalToolsService } from "./hospital-tools";
+import { ProvisioningService } from "./provisioning.service";
+import { SuperAdminController, SuperAdminService } from "./super-admin";
 import { SignInCodeService } from "./sign-in-code.service";
 import { StarterKeysService } from "./starter-keys.service";
 
@@ -490,9 +493,9 @@ export class StarterKeysController {
 
 @Module({
   imports: [AuthModule, AppointmentModule, ChatModule],
-  controllers: [AccountSignInController, MyHospitalsController, PanelController, PatientAccessController, StarterKeysController],
-  providers: [EnrollmentService, SignInCodeService, PanelService, DirectoryService, StarterKeysService, AccessHelpService],
-  // Used by MedBot for access changes an administrator confirms.
-  exports: [PanelService],
+  controllers: [AccountSignInController, MyHospitalsController, PanelController, PatientAccessController, StarterKeysController, HospitalToolsController, SuperAdminController],
+  providers: [EnrollmentService, SignInCodeService, PanelService, DirectoryService, StarterKeysService, AccessHelpService, HospitalToolsService, ProvisioningService, SuperAdminService],
+  // PanelService: used by MedBot for access changes an administrator confirms. ProvisioningService: the checkout.
+  exports: [PanelService, ProvisioningService],
 })
 export class AccountsModule {}

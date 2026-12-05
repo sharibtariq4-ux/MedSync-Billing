@@ -13,6 +13,7 @@ import { formatDate } from "../../../lib/labels";
 import { useT } from "../../../lib/language";
 import { portalForRole, portalRegisterPath } from "../../../lib/portals";
 import { ROLE_LABELS, type ApiRole } from "../../../lib/roles";
+import ShareIdButtons from "../../components/ShareIdButtons";
 import { ConfirmDialog, Loading, usePanelData, type Confirm, type PanelContext } from "./shared";
 
 const STATUS: Record<IdStatus, { label: string; tone: "info" | "success" | "neutral" | "danger" }> = {
@@ -88,8 +89,9 @@ export default function IdsTab({ context }: { context: PanelContext }) {
                   <td className="px-4 py-3 text-ink-muted" dir="ltr">{row.expiresAt ? formatDate(row.expiresAt) : "—"}</td>
                   <td className="px-4 py-3">
                     {row.status === "UNUSED" && (
-                      <span className="flex justify-end gap-2">
+                      <span className="flex flex-wrap justify-end gap-2">
                         <Button size="sm" variant="secondary" icon={<Copy className="size-4" aria-hidden="true" />} onClick={() => void copy(row)}>{t("Copy")}</Button>
+                        <ShareIdButtons code={row.code} phone={row.expected.phone} />
                         <Button size="sm" variant="danger" icon={<Trash2 className="size-4" aria-hidden="true" />} onClick={() => setConfirm({ title: "Revoke this ID?", text: "Nobody can sign up with it, and it's never given to anyone else.", action: "Revoke ID", danger: true, run: () => deleteMemberId(row.code) })}>{t("Revoke")}</Button>
                       </span>
                     )}

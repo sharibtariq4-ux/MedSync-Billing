@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ArrowRight, Check } from "lucide-react";
+import { ArrowRight, Check, ShoppingCart } from "lucide-react";
 import PackagePrice, { RateCredit } from "../components/landing/PackagePrice";
 import { PLANS } from "../components/landing/site";
 
@@ -47,9 +47,18 @@ export function PlanCards() {
                 </li>
               ))}
             </ul>
-            <Link href="/demo" className={`mt-8 inline-flex items-center justify-center gap-2 rounded-xl px-5 py-3 font-semibold ${plan.highlight ? "medsync-primary-action" : "border border-line text-ink transition hover:border-brand-blue/40 hover:bg-surface-muted"}`}>
-              Get started <ArrowRight className="size-4" aria-hidden="true" />
-            </Link>
+            {plan.type ? (
+              <>
+                <Link href={`/checkout?plan=${plan.id}&cycle=${billing}`} data-buy={plan.id} className={`mt-8 inline-flex items-center justify-center gap-2 rounded-xl px-5 py-3 font-semibold ${plan.highlight ? "medsync-primary-action" : "border border-line text-ink transition hover:border-brand-blue/40 hover:bg-surface-muted"}`}>
+                  <ShoppingCart className="size-4" aria-hidden="true" /> Buy
+                </Link>
+                <Link href="/demo" className="mt-2 text-center text-sm font-semibold text-brand-blue underline-offset-2 hover:underline">Book a demo first</Link>
+              </>
+            ) : (
+              <Link href="/contact" className="mt-8 inline-flex items-center justify-center gap-2 rounded-xl border border-line px-5 py-3 font-semibold text-ink transition hover:border-brand-blue/40 hover:bg-surface-muted">
+                Contact us <ArrowRight className="size-4" aria-hidden="true" />
+              </Link>
+            )}
           </li>
         ))}
       </ul>

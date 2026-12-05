@@ -19,6 +19,7 @@ import { NotificationService } from "../notifications/notification.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { SmsService } from "../sms/sms.service";
 import { CreateEnrollmentCodeDto, JoinHospitalDto, ResubmitDto, SignUpDto } from "./dto/accounts.dto";
+import { entitlementsOf } from "../common/entitlements";
 
 type Tx = Prisma.TransactionClient;
 type DoctorInput = Pick<SignUpDto, "specialty" | "experienceYears" | "qualification" | "licenseNumber" | "consultationFee" | "timings">;
@@ -409,6 +410,12 @@ export class EnrollmentService implements OnModuleInit {
   /* ---------- Patient QR codes ---------- */
 
   async createQr(dto: CreateEnrollmentCodeDto, user: AuthenticatedUser, ipAddress?: string) {
+    if (!user.isSuperAdmin) {
+      const plan = await entitlementsOf(this.prisma, user.organizationId);
+      if (plan && !plan.features.includes("QR_CODES")) {
+        throw new ForbiddenException({ code: "FEATURE_LOCKED", message: `Patient QR codes aren't in your plan (${plan.planName}). Upgrade your plan to use them.`, feature: "QR_CODES" });
+      }
+    }
     const patient = await this.prisma.patient.findFirst({
       where: { id: dto.patientId, organizationId: user.organizationId, mergedIntoId: null, status: PatientStatus.ACTIVE },
       select: { id: true, firstName: true, lastName: true, memberCode: true },

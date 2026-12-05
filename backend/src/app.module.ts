@@ -3,6 +3,7 @@ import { ConfigModule } from "@nestjs/config";
 import { APP_GUARD } from "@nestjs/core";
 import { ThrottlerGuard, ThrottlerModule } from "@nestjs/throttler";
 import { AccountsModule } from "./accounts/accounts.module";
+import { PurchaseModule } from "./purchases/purchase.module";
 import { ChatModule } from "./chat/chat.module";
 import { AiModule } from "./ai/ai.module";
 import { WorkModule } from "./work/work.module";
@@ -66,6 +67,7 @@ import { UserModule } from "./users/user.module";
     BillingModule,
     ChatModule,
     AccountsModule,
+    PurchaseModule,
     MessageModule,
     OperationsModule,
     UserModule,

@@ -1,6 +1,7 @@
 import { ForbiddenException, Injectable } from "@nestjs/common";
 import { AccountType, OrganizationStatus, Prisma, User, UserRole, UserStatus } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
+import { entitlementsOf } from "../common/entitlements";
 import { AuthenticatedUser } from "./auth.types";
 
 type Client = Prisma.TransactionClient | PrismaService;
@@ -122,11 +123,16 @@ export class ProfilesService {
     return profile?.id ?? null;
   }
 
-  /** Once there's a Super Admin, only they can let a doctor in. */
-  async assertCanApproveDoctor(user: Pick<AuthenticatedUser, "isSuperAdmin">) {
+  /**
+   * Who can add or approve a doctor: the Super Admin anywhere, and a hospital's own administrator
+   * in their hospital when its plan includes doctors (Stage 15). The seat limit is enforced by the
+   * database. Callers already keep the administrator inside their own hospital.
+   */
+  async assertCanApproveDoctor(user: Pick<AuthenticatedUser, "isSuperAdmin" | "organizationId">) {
     if (user.isSuperAdmin) return;
-    if (await this.prisma.user.count({ where: { isSuperAdmin: true, status: UserStatus.ACTIVE } })) {
-      throw new ForbiddenException("Only the Super Admin can add or approve doctors.");
+    const plan = await entitlementsOf(this.prisma, user.organizationId);
+    if (plan && !plan.portals.includes(UserRole.DOCTOR)) {
+      throw new ForbiddenException({ code: "PORTAL_NOT_IN_PLAN", message: `Your plan (${plan.planName}) doesn't include doctors. Upgrade your plan to add them.` });
     }
   }
 

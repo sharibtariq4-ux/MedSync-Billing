@@ -175,13 +175,16 @@ export type Plan = {
   highlight?: boolean;
   limits: string;
   includes: string[];
+  /** The account type bought at checkout. The agency is arranged with us instead. */
+  type?: "SOLO_DOCTOR" | "SMALL_PRACTICE" | "HOSPITAL";
 };
 
 export const PLANS: Plan[] = [
   {
     id: "solo",
-    name: "Solo Doctor",
-    tagline: "For one doctor with their own clinic.",
+    type: "SOLO_DOCTOR",
+    name: "Single Doctor",
+    tagline: "For one doctor with their own clinic. The doctor is the administrator.",
     monthly: 49,
     yearly: 490,
     limits: "1 doctor, who is also the account's administrator · 100 new patients a month",
@@ -195,14 +198,16 @@ export const PLANS: Plan[] = [
   },
   {
     id: "small",
-    name: "Small Practice",
+    type: "SMALL_PRACTICE",
+    name: "Clinic",
     tagline: "For a small clinic with a few doctors and a front desk.",
     monthly: 129,
     yearly: 1290,
     limits: "5 doctors · 2 receptionists · 1 biller · 1,000 new patients a month",
     includes: [
-      "All the Solo Doctor features",
+      "All the Single Doctor features",
       "One administrator who adds the staff",
+      "Send IDs by email or WhatsApp",
       "A front desk that adds patients",
       "Admin Panel with staff IDs and approvals",
       "Reports",
@@ -210,14 +215,16 @@ export const PLANS: Plan[] = [
   },
   {
     id: "hospital",
-    name: "Hospital / Clinic",
+    type: "HOSPITAL",
+    name: "Hospital",
     tagline: "For hospitals and clinics with a full team.",
     monthly: 299,
     yearly: 2990,
     highlight: true,
     limits: "20 doctors · 5 receptionists · 3 billers · 5,000 new patients a month",
     includes: [
-      "All the Solo Doctor features, with billing done by your billers",
+      "All the Single Doctor features, with billing done by your billers",
+      "Send IDs by email or WhatsApp",
       "Departments and staff management",
       "Chat for a team of doctors",
       "Doctors can work in several hospitals",
@@ -284,6 +291,8 @@ export const PLAN_COMPARISON: Array<{
   {
     category: "Management",
     rows: [
+      { label: "Sign-in notices and login activity", values: { solo: true, small: true, hospital: true, agency: true } },
+      { label: "Send IDs by WhatsApp", values: { solo: false, small: true, hospital: true, agency: false } },
       { label: "Departments", values: { solo: false, small: false, hospital: true, agency: false } },
       { label: "Own administrator and Admin Panel", values: { solo: "The doctor", small: true, hospital: true, agency: false } },
       { label: "Role-based access and audit log", values: { solo: true, small: true, hospital: true, agency: true } },

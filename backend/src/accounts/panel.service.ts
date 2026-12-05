@@ -9,6 +9,7 @@ import { requirePhone } from "../common/phone";
 import { zonedParts, zonedTimeToUtc } from "../common/zoned-time";
 import { isValidTimeZone } from "../me/preferences";
 import { ACCOUNT_TRIAL_DAYS, addDaysTo, presentPatientPlan } from "../common/plan";
+import { entitlementsFrom, seatLimit } from "../common/entitlements";
 import { PrismaService } from "../prisma/prisma.service";
 import {
   ChangePackageDto,
@@ -447,7 +448,9 @@ export class PanelService {
         throw new BadRequestException("Only Hospital and Small Practice accounts have their own administrator. A solo doctor is their own administrator, and the Super Admin manages agencies.");
       }
       const plan = await tx.packagePlan.findUniqueOrThrow({ where: { type: account.accountType } });
-      const allowed = dto.role === UserRole.ADMIN ? 1 : this.allowed(plan, dto.role);
+      // The account's own limits (set by the Super Admin) come before the package's.
+      const own = await tx.subscription.findUnique({ where: { organizationId: dto.organizationId } });
+      const allowed = dto.role === UserRole.ADMIN ? 1 : (seatLimit(entitlementsFrom(plan, own), dto.role) ?? null);
       if (allowed !== null && (await this.placesTaken(tx, dto.organizationId, dto.role)) >= allowed) {
         throw new ForbiddenException({
           code: "PACKAGE_LIMIT",
@@ -745,7 +748,9 @@ export class PanelService {
     const plans = new Map((await this.prisma.packagePlan.findMany()).map((plan) => [plan.type, plan]));
     const result = [];
     for (const row of rows) {
-      const plan = plans.get(row.accountType);
+      const packagePlan = plans.get(row.accountType);
+      const entitled = packagePlan && entitlementsFrom(packagePlan, row.subscription);
+      const plan = packagePlan && entitled && { ...packagePlan, maxDoctors: entitled.limits.doctors, maxReceptionists: entitled.limits.receptionists, maxBillers: entitled.limits.billers, maxPatientsPerMonth: entitled.limits.patientsPerMonth };
       const usage = await this.usage(this.prisma, row.id, row.timezone);
       const limit = (used: number, allowed: number | null) => ({ used, allowed, remaining: allowed === null ? null : Math.max(0, allowed - used) });
       result.push({
@@ -772,6 +777,9 @@ export class PanelService {
           patientsThisMonth: limit(usage.patientsThisMonth, plan.maxPatientsPerMonth),
           connections: limit(usage.connections, plan.maxConnections),
         },
+        custom: entitled?.custom ?? null,
+        portals: entitled?.portals ?? [],
+        features: entitled?.features ?? [],
         connectedTo: row.agencyClients.map((connection) => connection.organization),
         agencies: row.agencies.map((connection) => connection.agency),
         departments: row.departments,
@@ -884,7 +892,10 @@ export class PanelService {
     const id = organizationId ?? user.organizationId;
     this.assertIn(user, id);
     const account = await this.account(id);
-    const plan = await this.prisma.packagePlan.findUniqueOrThrow({ where: { type: account.accountType } });
+    const packagePlan = await this.prisma.packagePlan.findUniqueOrThrow({ where: { type: account.accountType } });
+    const own = await this.prisma.subscription.findUnique({ where: { organizationId: id } });
+    const entitled = entitlementsFrom(packagePlan, own);
+    const plan = { ...packagePlan, maxDoctors: entitled.limits.doctors, maxReceptionists: entitled.limits.receptionists, maxBillers: entitled.limits.billers, maxPatientsPerMonth: entitled.limits.patientsPerMonth };
     const usage = await this.usage(this.prisma, id, account.timezone);
     const place = async (role: UserRole, allowed: number | null) => ({ used: await this.placesTaken(this.prisma, id, role), allowed });
     return {
@@ -945,6 +956,8 @@ export class PanelService {
         startsAt: now,
         expiresAt: this.addCycle(now, dto.cycle),
         trial: false,
+        // A new package brings its own limits. The Super Admin can set custom ones again.
+        ...(dto.type !== account.accountType ? { maxDoctors: null, maxReceptionists: null, maxBillers: null, maxPatientsPerMonth: null } : {}),
       };
       await tx.organization.update({ where: { id }, data: { accountType: dto.type } });
       await tx.subscription.upsert({ where: { organizationId: id }, create: { organizationId: id, ...data }, update: data });
@@ -1051,13 +1064,6 @@ export class PanelService {
     const row = await tx.organization.findUnique({ where: { id }, include: { subscription: true } });
     if (!row) throw new NotFoundException("That account wasn't found.");
     return row;
-  }
-
-  private allowed(plan: PackagePlan, role: UserRole): number | null {
-    if (role === UserRole.DOCTOR) return plan.maxDoctors;
-    if (role === UserRole.RECEPTIONIST) return plan.maxReceptionists;
-    if (role === UserRole.BILLING_SPECIALIST) return plan.maxBillers;
-    return null;
   }
 
   private async usage(client: Tx | PrismaService, organizationId: string, timeZone: string): Promise<Usage> {

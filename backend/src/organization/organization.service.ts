@@ -33,6 +33,7 @@ const organizationSelect = {
   taxId: true,
   joinCode: true,
   hospitalEmail: true,
+  whatsappNumber: true,
   idExpiryDays: true,
   emailNewSignUps: true,
   createdAt: true,
@@ -71,6 +72,12 @@ export class OrganizationService {
     if (!Object.keys(data).length) return this.get(user);
 
     if (typeof data.hospitalEmail === "string") data.hospitalEmail = data.hospitalEmail.toLowerCase();
+    if (typeof data.whatsappNumber === "string") {
+      const digits = data.whatsappNumber.replace(/[^0-9]/g, "");
+      // 03001234567 (Pakistan) becomes +923001234567.
+      data.whatsappNumber = digits.startsWith("0") ? `+92${digits.slice(1)}` : `+${digits}`;
+    }
+    const before = await this.prisma.organization.findUniqueOrThrow({ where: { id: user.organizationId }, select: { hospitalEmail: true } });
     const organization = await this.prisma.$transaction(async (transaction) => {
       const updated = await transaction.organization
         .update({ where: { id: user.organizationId }, data, select: organizationSelect })
@@ -91,6 +98,14 @@ export class OrganizationService {
           ipAddress,
         },
       });
+      if (data.hospitalEmail !== undefined && data.hospitalEmail !== before.hospitalEmail) {
+        await transaction.auditEvent.create({
+          data: {
+            organizationId: user.organizationId, actorUserId: user.id, action: "HOSPITAL_EMAIL_CHANGED",
+            entityType: "Organization", entityId: user.organizationId, ipAddress, details: { from: before.hospitalEmail, to: updated.hospitalEmail },
+          },
+        });
+      }
       return updated;
     });
     return organization;
@@ -103,7 +118,7 @@ export class OrganizationService {
       const { joinCode } = await transaction.organization.findUniqueOrThrow({ where: { id: user.organizationId }, select: { joinCode: true } });
       await transaction.auditEvent.create({
         data: {
-          organizationId: user.organizationId, actorUserId: user.id, action: "HOSPITAL_CODE_REGENERATED",
+          organizationId: user.organizationId, actorUserId: user.id, action: "HOSPITAL_CODE_CHANGED",
           entityType: "Organization", entityId: user.organizationId, ipAddress,
         },
       });

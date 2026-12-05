@@ -1,4 +1,4 @@
-import { apiRequest, type SessionUser, type Weekday, type WeeklySchedule } from "./api-client";
+import { apiRequest, type Feature, type SessionUser, type Weekday, type WeeklySchedule } from "./api-client";
 import type { ApiRole } from "./roles";
 
 const id = encodeURIComponent;
@@ -17,8 +17,8 @@ function search(values: Record<string, string | undefined>) {
 export type AccountType = "SOLO_DOCTOR" | "SMALL_PRACTICE" | "HOSPITAL" | "BILLING_AGENCY";
 export type AnyAccountType = AccountType | "PLATFORM";
 export const ACCOUNT_TYPE_LABELS: Record<AnyAccountType, string> = {
-  SOLO_DOCTOR: "Solo Doctor",
-  SMALL_PRACTICE: "Small Practice",
+  SOLO_DOCTOR: "Single Doctor",
+  SMALL_PRACTICE: "Clinic",
   HOSPITAL: "Hospital",
   BILLING_AGENCY: "Billing Agency",
   PLATFORM: "MedSync Platform",
@@ -75,7 +75,7 @@ export const RESUBMIT_KEY = "medsync.resubmit";
 export const previewQr = (qrCode: string) => post<QrPreview>("/auth/qr-preview", { qrCode }, open);
 export const requestSignInCode = (input: { identifier: string; email?: string; channel: "EMAIL" | "SMS"; purpose: "LOGIN" | "RESET" }) =>
   post<{ sent: true; minutes: number }>("/auth/code/request", input, open);
-export const signInWithCode = (input: { identifier: string; email?: string; code: string; portal?: ApiRole }) =>
+export const signInWithCode = (input: { identifier: string; email?: string; code: string; portal?: ApiRole; hospital?: string }) =>
   post<{ user: SessionUser } | { twoFactorRequired: true; challenge: string }>("/auth/code/login", input, open);
 export const resetWithCode = (input: { identifier: string; code: string; password: string }) =>
   post<{ success: true; role: ApiRole }>("/auth/code/reset", input, open);
@@ -373,6 +373,10 @@ export type PackagePlan = {
   maxBillers: number | null;
   maxPatientsPerMonth: number | null;
   maxConnections: number | null;
+  maxAdmins?: number | null;
+  /** Portals people in this package can sign in to. */
+  portals?: ApiRole[];
+  features?: Feature[];
 };
 export type Limit = { used: number; allowed: number | null; remaining: number | null };
 export type PanelAccount = {
@@ -388,6 +392,10 @@ export type PanelAccount = {
   connectedTo: NamedHospital[];
   agencies: NamedHospital[];
   departments: Array<{ id: string; name: string }>;
+  /** Which limits are this account's own (set by the Super Admin) rather than the package's. */
+  custom?: { doctors: boolean; receptionists: boolean; billers: boolean; patientsPerMonth: boolean } | null;
+  portals?: ApiRole[];
+  features?: Feature[];
 };
 export const getPlans = () => apiRequest<PackagePlan[]>("/panel/plans");
 export const updatePlan = (type: AccountType, input: Omit<PackagePlan, "type" | "monthlyPrice" | "yearlyPrice"> & { monthlyPrice: number; yearlyPrice: number }) =>
@@ -405,3 +413,96 @@ export const connectAgency = (agency: string, organizationId: string) => post(`/
 export const disconnectAgency = (agency: string, organizationId: string) => remove(`/panel/accounts/${id(agency)}/connections/${id(organizationId)}`);
 export const addDepartment = (organizationId: string, name: string) => post<{ id: string; name: string }>("/panel/departments", { organizationId, name });
 export const deleteDepartment = (department: string) => remove(`/panel/departments/${id(department)}`);
+
+/* ---------- Stage 15: hospitals, purchases, admins, login activity, sending IDs ---------- */
+
+/** null: use the package's number. 0: that role (and its portal) is off for the account. */
+export type SeatLimits = { doctors: number | null; receptionists: number | null; billers: number | null; patientsPerMonth: number | null };
+export type NewHospitalInput = SeatLimits & {
+  type: AccountType;
+  hospitalName: string;
+  hospitalEmail: string;
+  phone?: string;
+  country: "PK" | "OTHER";
+  timezone?: string;
+  cycle: Cycle;
+  price?: number;
+  adminFirstName?: string;
+  adminLastName?: string;
+};
+/** Shown once: the temporary password is never shown again (only its hash is kept). */
+export type Credentials = {
+  hospitalName: string;
+  hospitalCode: string;
+  hospitalEmail: string;
+  adminId: string;
+  adminRole: ApiRole;
+  adminEmail?: string;
+  email?: string;
+  temporaryPassword: string;
+  expiresAt: string;
+  loginUrl: string;
+};
+export const createHospitalWithAdmin = (input: NewHospitalInput) => post<Credentials>("/panel/accounts/with-admin", input);
+export const setAccountLimits = (account: string, input: SeatLimits) => put<{ saved: true }>(`/panel/accounts/${id(account)}/limits`, input);
+
+export type HospitalAdmin = {
+  id: string;
+  name: string;
+  email: string;
+  memberCode: string | null;
+  role: ApiRole;
+  status: "ACTIVE" | "PENDING_APPROVAL" | "INACTIVE" | "INVITED";
+  blockedAt: string | null;
+  waitingForFirstSignIn: boolean;
+  temporaryPasswordExpired: boolean;
+  lastLoginAt: string | null;
+  createdAt: string;
+  organization: { id: string; name: string; accountType: AccountType; joinCode: string | null; hospitalEmail: string | null };
+};
+export const getHospitalAdmins = () => apiRequest<HospitalAdmin[]>("/panel/admins");
+export const newTemporaryPassword = (user: string) =>
+  post<{ temporaryPassword: string; expiresAt: string; adminId: string | null; email: string | null; hospitalCode: string | null; hospitalName: string }>(`/panel/admins/${id(user)}/temporary-password`);
+
+export type Purchase = {
+  id: string;
+  plan: string;
+  planType: AccountType;
+  cycle: Cycle;
+  amount: string;
+  currency: string;
+  status: "TEST" | "PAID";
+  provider: string;
+  hospitalName: string;
+  buyerEmail: string;
+  buyerPhone: string;
+  hospital: null | { id: string; name: string; code: string | null; deleted: boolean };
+  admin: null | { id: string; memberCode: string | null; status: string | null; signedIn: boolean };
+  createdAt: string;
+};
+export const getPurchases = (query: { status?: "TEST" | "PAID"; after?: string } = {}) => apiRequest<Purchase[]>(`/panel/purchases${search(query)}`);
+
+export type CheckoutInput = { plan: AccountType; cycle: Cycle; hospitalName: string; hospitalEmail: string; phone: string; country: "PK" | "OTHER"; timezone?: string; yourName?: string };
+export const checkoutStatus = () => post<{ open: boolean; mode: "test" }>("/purchases/status", {}, open);
+export const checkout = (input: CheckoutInput) => post<Credentials & { status: "TEST" | "PAID"; plan: string }>("/purchases/checkout", input, open);
+
+export type LoginActivityRow = {
+  id: string;
+  name: string;
+  role: ApiRole;
+  memberCode: string | null;
+  device: string;
+  ipAddress: string | null;
+  emailed: boolean;
+  createdAt: string;
+  unread: boolean;
+};
+export const getLoginActivity = (query: { role?: ApiRole; from?: string; to?: string; after?: string } = {}) =>
+  apiRequest<{ unread: number; rows: LoginActivityRow[] }>(`/login-activity${search(query)}`);
+export const getLoginUnread = () => apiRequest<{ count: number }>("/login-activity/unread");
+export const markLoginActivitySeen = () => post<{ count: number }>("/login-activity/seen");
+
+/** Sends an ID (staff or patient) with the hospital's name, code and the sign-up link. */
+export const shareIdByEmail = (input: { code: string; to: string; link?: string }) => post<{ sent: true }>("/share/email", input);
+export const shareIdByWhatsApp = (input: { code: string; to?: string; link?: string }) =>
+  post<{ mode: "link"; url: string } | { mode: "sent" }>("/share/whatsapp", input);

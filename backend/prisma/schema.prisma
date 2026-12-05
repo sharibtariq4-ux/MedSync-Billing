@@ -154,6 +154,12 @@ model Organization {
   joinCode                     String?                 @unique
   /// "Hospital Email" people enter to ask to join.
   hospitalEmail                String?                 @unique
+  /// The hospital's WhatsApp number (+92...), used when IDs and QR codes are shared by WhatsApp.
+  whatsappNumber               String?
+  /// When the hospital's administrator last opened Login activity: newer sign-ins show as unread.
+  loginActivitySeenAt          DateTime?
+  purchases                    Purchase[]
+  loginEvents                  LoginEvent[]
   /// How long a new staff ID works before it expires.
   idExpiryDays                 Int                     @default(14)
   /// Also email the hospital's administrators about each new sign-up.
@@ -362,6 +368,8 @@ model User {
   passwordChangedAt     DateTime?
   /// Signed in with the hospital's starter key: must choose their own password before anything else.
   mustChangePassword    Boolean                 @default(false)
+  /// A temporary password (from a purchase) stops working after this if it hasn't been changed.
+  tempPasswordExpiresAt DateTime?
   failedLoginCount      Int                     @default(0)
   lockedUntil           DateTime?
   createdAt             DateTime                @default(now())
@@ -2734,23 +2742,78 @@ model PackagePlan {
   maxPatientsPerMonth Int?
   /// Billing agencies: how many hospitals and solo doctors they can connect to.
   maxConnections      Int?
+  /// Administrators allowed. Solo Doctor has none: the doctor is the administrator.
+  maxAdmins           Int?        @default(1)
+  /// Portals people in this package can sign in to (ADMIN, DOCTOR, RECEPTIONIST, BILLING_SPECIALIST, PATIENT).
+  portals             UserRole[]  @default([ADMIN, DOCTOR, RECEPTIONIST, BILLING_SPECIALIST, PATIENT])
+  /// Extra features: WHATSAPP_SHARING, EMAIL_SHARING, QR_CODES, LOGIN_ACTIVITY.
+  features            String[]    @default([])
   updatedAt           DateTime    @updatedAt
+}
+
+/// Someone bought a package. TEST purchases are made on the test checkout, with no money taken.
+model Purchase {
+  id             String        @id @default(cuid())
+  planType       AccountType
+  /// MONTHLY or YEARLY
+  cycle          String
+  amount         Decimal       @db.Decimal(12, 2)
+  currency       String
+  /// TEST or PAID
+  status         String
+  /// The payment service that took the money: "test" for now.
+  provider       String
+  providerRef    String?
+  hospitalName   String
+  buyerEmail     String
+  buyerPhone     String
+  organizationId String?
+  /// The administrator (or solo doctor) account made for the buyer.
+  adminUserId    String?
+  ipAddress      String?
+  createdAt      DateTime      @default(now())
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+}
+
+/// One successful sign-in, for the hospital's Login activity feed and its email.
+model LoginEvent {
+  id             String       @id @default(cuid())
+  organizationId String
+  userId         String
+  role           UserRole
+  name           String
+  memberCode     String?
+  ipAddress      String?
+  userAgent      String?
+  /// When the email to the hospital went out. Null if it couldn't be sent.
+  emailedAt      DateTime?
+  createdAt      DateTime     @default(now())
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, createdAt])
 }
 
 /// An account's package. The package type is Organization.accountType.
 model Subscription {
-  organizationId String       @id
+  organizationId      String       @id
   /// MONTHLY or YEARLY
-  cycle          String
+  cycle               String
   /// The price agreed for this account.
-  price          Decimal      @db.Decimal(12, 2)
-  currency       String
-  startsAt       DateTime     @default(now())
-  expiresAt      DateTime
+  price               Decimal      @db.Decimal(12, 2)
+  currency            String
+  startsAt            DateTime     @default(now())
+  expiresAt           DateTime
   /// The free first week. Renewing or changing the package ends it.
-  trial          Boolean      @default(false)
-  updatedAt      DateTime     @updatedAt
-  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  trial               Boolean      @default(false)
+  /// This account's own limits, set by the Super Admin. Empty uses the package's number; 0 turns that role (and its portal) off.
+  maxDoctors          Int?
+  maxReceptionists    Int?
+  maxBillers          Int?
+  maxPatientsPerMonth Int?
+  updatedAt           DateTime     @updatedAt
+  organization        Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 }
 
 model Department {

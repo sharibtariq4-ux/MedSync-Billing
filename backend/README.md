@@ -46,7 +46,7 @@ Sign-in uses an ID or email with a password, or a one-time code sent by email or
 
 **Staff flow.** Admin creates an ID → gives it with the hospital code or email → the person signs up → status *Pending* → the Admin approves → the person logs in.
 
-1. **Create ID.** Admin Panel → Doctors / Receptionists / Billers → *Create ID* (`POST /panel/ids`). Expected names, phone and a note are optional. The ID works for the hospital's *New staff IDs work for (days)* setting (14 days unless changed in Organization Settings → Sign-up), or the days typed in. The result can be copied or shared by WhatsApp or email, with the sign-up link.
+1. **Create ID.** Admin Panel → Doctors / Receptionists / Billers → *Create ID* (`POST /panel/ids`). Expected names, phone and a note are optional. The ID works for the hospital's *New staff IDs work for (days)* setting (14 days unless changed in Hospital Settings), or the days typed in. The result can be copied or shared by WhatsApp or email, with the sign-up link.
 2. **Sign up.** The server checks that the ID exists, belongs to the hospital typed in, matches the form's role ("That is a Doctor ID. Use the Doctor sign-up form."), is unused and is unexpired. The password must be at least 12 characters and match the confirmation. The ID is marked *Used* in the same transaction, so it can't be used twice. A name or phone that doesn't match what the Admin expected is flagged, not refused.
 3. **Answer.** Admin Panel → *Pending approvals* (tabs: All, Doctors, Billers, Receptionists, Patients; a red number shows how many are waiting). *View details* shows every field. The CNIC is masked (`35202-*****-1`); *Reveal* is for administrators only and writes `CNIC_REVEALED` to the audit log. The answers are:
    - **Approve.**
@@ -68,7 +68,7 @@ IDs are listed under Admin Panel → *Staff IDs* as Unused, Used, Expired or Rev
 
 Administrators never see or set passwords.
 
-**Notifications.** In-app for administrators (and receptionists for patient sign-ups). There is also an optional email to administrators: Organization Settings → Sign-up → *Email administrators about each new sign-up*. The person gets an email (and a text when Twilio is set up) on approval, rejection or a request for changes.
+**Notifications.** In-app for administrators (and receptionists for patient sign-ups). There is also an optional email to administrators: Hospital Settings → *Email administrators about each new sign-up*. The person gets an email (and a text when Twilio is set up) on approval, rejection or a request for changes.
 
 | Route | Who |
 |---|---|
@@ -99,6 +99,26 @@ Each person has one main `User` row, which holds the password and two-step sign-
 **Database triggers** (in the Stage 9a migration) create IDs, hospital codes and appointment IDs, and enforce the staff and monthly patient limits. They apply to every way of adding people, including imports and scripts. Their `MEDSYNC_LIMIT` errors become "Upgrade Package" messages in `PackageLimitFilter`. Prisma's schema doesn't include these triggers, so keep them in any new baseline migration.
 
 Billing agencies: `ProfilesService.syncAgency` gives each active biller a profile in every connected account. These profiles don't count toward that account's biller limit.
+
+**Plans (Stage 15):** the packages are now called Single Doctor, Clinic, Hospital and Billing Agency. Each `PackagePlan` also lists its `portals` (who can sign in) and `features` (`EMAIL_SHARING`, `WHATSAPP_SHARING`, `QR_CODES`, `LOGIN_ACTIVITY`). The Super Admin edits them in Admin Panel → Packages. The prices are placeholders. The Super Admin can also give one account its own limits (`Subscription.maxDoctors`, `maxReceptionists`, `maxBillers`, `maxPatientsPerMonth`): empty uses the plan's number, `0` turns that role and its portal off. The database function `medsync_limit()` reads the account's own number first, so the triggers enforce it too. The server refuses a portal or feature the plan doesn't include (`PORTAL_NOT_IN_PLAN`, `FEATURE_LOCKED`), and the website shows it locked with "Upgrade your plan" (`src/common/entitlements.ts`).
+
+### Hospital sign-in, notices and the Super Admin (Stage 15)
+
+**Super Admin sign-in.** The owner of MedSync is the only Super Admin. On the first start, the API makes them from `SUPERADMIN_EMAIL` and `SUPERADMIN_PASSWORD` in `backend/.env` (12+ characters), if there isn't a Super Admin yet. Remove the password from `.env` after that. `npm run admin:create` does the same from the command line. Sign in on the Admin portal with that email and password, and leave "Hospital code" empty (or type a hospital's code to open that hospital).
+
+**"Your hospital" on every portal.** The sign-in form asks for the hospital's email or code. The server checks that the hospital exists ("We couldn't find that hospital. Check the email or code with the hospital."), that the person belongs to it, that their role matches the portal, that the account is active, and that the plan includes the portal. Administrators must type the hospital **code**; the email isn't enough. Hospital administrators change the hospital's name, email, code and WhatsApp number in Admin → Hospital Settings. A new code means everyone must use the new one.
+
+**Where sign-in emails go.** Every successful sign-in (password, one-time code, starter key or two-step) adds one row to `LoginEvent` and sends one email to the **hospital email** (`Organization.hospitalEmail`), in the background, with the person's name, role, ID, time and device. `LoginEvent.emailedAt` is claimed before sending, so it is never sent twice. Reloading a page isn't a sign-in. Administrators see the list in Admin → Login Activity (newest first, filter by role and date, with a red number for new ones). Emails use the SMTP settings (`SMTP_*`). The Super Admin's own workspace gets no notices.
+
+**Test purchase.** Set `TEST_CHECKOUT=on` in `backend/.env` and restart the API. On the website, open Pricing → **Buy**, choose a plan and enter the hospital's name, email and phone. No card is taken: the purchase is saved with status `TEST` (`Purchase` table). MedSync then makes the hospital (with its own code), its administrator (an Admin ID; a single doctor is their own administrator on the Doctor portal) and a random temporary password. They are shown once on the success screen and emailed to the hospital email. Only a hash of the password is kept, and it stops working after 72 hours. The Super Admin gets a notification and sees the purchase in Admin Panel → Purchases and the administrator in Admin Panel → Admins, where they can suspend or delete them or make a new temporary password. On the first sign-in (hospital code + email + temporary password) the administrator chooses their own password and confirms the hospital's name, email and code. The Super Admin can also make a hospital and its administrator directly (Admin Panel → Admins → **New hospital + admin**), choosing how many doctors, receptionists, billers and new patients each month it may have. Real payments: write a class that implements `PaymentProvider` (`src/purchases/payment-provider.ts`) and provide it for `PAYMENT_PROVIDER` instead of `TestPaymentProvider`. Checkout is limited to 3 tries per 10 minutes for each network address.
+
+**Sending IDs.** "Send by Email" sends the ID, the hospital's name and code, and the sign-up link from MedSync's email, with replies going to the hospital email. "Send by WhatsApp" opens WhatsApp with the same message ready, to send from the hospital's own number. Each send is in the audit log.
+
+**WhatsApp Business API.** All WhatsApp messages go through `sendWhatsApp()` in `src/common/whatsapp.ts`. Today it returns a `wa.me` link. To send automatically, change that one function to call the WhatsApp Business (Cloud) API with your token and phone number ID, and return `{ mode: "sent" }`. The website already handles both answers.
+
+**Audit log entries:** `PURCHASE_COMPLETED`, `ACCOUNT_CREATED`, `ADMIN_CREATED`, `ADMIN_TEMP_PASSWORD_RESET`, `HOSPITAL_EMAIL_CHANGED`, `HOSPITAL_CODE_CHANGED`, `PACKAGE_PLAN_CHANGED`, `PLAN_LIMITS_CHANGED`, `LOGIN_NOTICE_SENT`, `ID_SENT_BY_EMAIL` and `ID_SENT_BY_WHATSAPP`.
+
+**Seeding a hospital's email and WhatsApp number:** put `SEED_HOSPITAL_EMAIL` and `SEED_HOSPITAL_WHATSAPP` in `backend/.env` (never in the code) and run `npm run seed:hospital`.
 
 ### Currency
 

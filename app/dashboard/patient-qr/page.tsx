@@ -25,6 +25,7 @@ import { useAuth } from "../../lib/auth/AuthProvider";
 import { Localized, useT } from "../../lib/language";
 import { formatDateTimeIn, todayIn } from "../../lib/zoned-time";
 import { PageHeader } from "../components/WorkspacePage";
+import ShareIdButtons, { LockedButton, useFeature } from "../components/ShareIdButtons";
 
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : "Something went wrong. Please try again.");
 type Visit = "existing" | "new" | "none";
@@ -55,6 +56,7 @@ function PatientQrMaker() {
   const [times, setTimes] = useState<{ key: string; result: Availability } | null>(null);
   const [slot, setSlot] = useState("");
   const [busy, setBusy] = useState(false);
+  const canQr = useFeature("QR_CODES");
   const [error, setError] = useState("");
   const [qr, setQr] = useState<PatientQr | null>(null);
   const [newId, setNewId] = useState<{ firstName: string; lastName: string; phone: string } | null>(null);
@@ -257,7 +259,9 @@ function PatientQrMaker() {
             )}
           </div>
         </Card>
-        <Button size="lg" icon={<QrCode className="size-5" aria-hidden="true" />} loading={busy} disabled={!ready} onClick={() => void generate()}>{t("Generate QR code")}</Button>
+        {canQr
+          ? <Button size="lg" icon={<QrCode className="size-5" aria-hidden="true" />} loading={busy} disabled={!ready} onClick={() => void generate()}>{t("Generate QR code")}</Button>
+          : <div className="space-y-2"><LockedButton size="md">{t("Generate QR code")}</LockedButton><p className="text-sm text-ink-muted">{t("Patient QR codes aren't in your hospital's plan. Upgrade your plan to use them.")}</p></div>}
       </div>
     </>
   );
@@ -309,6 +313,11 @@ function QrCard({ qr, timeZone, onAgain }: { qr: PatientQr; timeZone: string; on
           <Button variant="secondary" icon={<Printer className="size-4" aria-hidden="true" />} onClick={() => window.print()}>{t("Print")}</Button>
           <Button variant="secondary" icon={<Share2 className="size-4" aria-hidden="true" />} onClick={() => void share()}>{t("Share")}</Button>
         </div>
+        {qr.patient.memberCode && (
+          <div className="mt-3 flex justify-center">
+            <ShareIdButtons code={qr.patient.memberCode} link={qr.link} size="md" />
+          </div>
+        )}
         <Button fullWidth className="mt-3" onClick={onAgain}>{t("Make another")}</Button>
       </div>
     </div>

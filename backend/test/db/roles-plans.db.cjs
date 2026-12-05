@@ -126,7 +126,7 @@ test("an admin can't reach another account, whatever organizationId they send", 
 
 test("Small Practice: 2 receptionists, then the server refuses and the counts say 2/2", async () => {
   const before = await panel.usageOf(smallAdmin);
-  assert.equal(before.packageName, "Small Practice");
+  assert.equal(before.packageName, "Clinic");
   assert.deepEqual(before.receptionists, { used: 0, allowed: 2 });
   assert.deepEqual(before.doctors.allowed, 5);
   assert.deepEqual(before.admins, { used: 1, allowed: 1 });

@@ -482,6 +482,8 @@ export const URDU: Record<string, string> = {
   /* ---------- Admin Panel: packages ---------- */
   Packages: "پیکجز",
   "Solo Doctor": "سولو ڈاکٹر",
+  "Single Doctor": "سنگل ڈاکٹر",
+  "Clinic": "کلینک",
   "Hospital / Clinic": "ہسپتال / کلینک",
   "Billing Agency": "بلنگ ایجنسی",
   "Billing agency": "بلنگ ایجنسی",
@@ -589,6 +591,7 @@ export const URDU: Record<string, string> = {
   "Location Report": "مقامات کی رپورٹ",
   "User Management": "صارفین",
   "Organization Settings": "ہسپتال کی سیٹنگز",
+  "Hospital Settings": "ہسپتال کی سیٹنگز",
   "Locations & Rooms": "مقامات اور کمرے",
   "Scheduling Rules": "اپائنٹمنٹ کے اصول",
   "Check-in Kiosks": "چیک اِن کیوسک",

@@ -1,9 +1,9 @@
 import { createHmac, randomInt, timingSafeEqual } from "node:crypto";
-import { BadRequestException, ForbiddenException, Injectable, Logger, ServiceUnavailableException } from "@nestjs/common";
+import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException, ServiceUnavailableException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { User, UserRole } from "@prisma/client";
 import { hash } from "bcryptjs";
-import { AuthService, ClientContext } from "../auth/auth.service";
+import { AuthService, ClientContext, HOSPITAL_NOT_FOUND } from "../auth/auth.service";
 import { ProfilesService } from "../auth/profiles.service";
 import { emailLayout, MailService } from "../mail/mail.service";
 import { PrismaService } from "../prisma/prisma.service";
@@ -42,7 +42,10 @@ export class SignInCodeService {
     if (dto.portal && dto.portal !== user.role) {
       throw new ForbiddenException({ code: "WRONG_PORTAL", message: "This account uses a different portal.", role: user.role });
     }
-    return this.auth.finishSignIn(user, client);
+    const typed = dto.hospital?.trim() ?? "";
+    const hospital = typed ? await this.auth.findHospital(typed) : null;
+    if (typed && !hospital) throw new NotFoundException({ code: "HOSPITAL_NOT_FOUND", message: HOSPITAL_NOT_FOUND });
+    return this.auth.finishSignIn(user, client, await this.auth.hospitalToOpen(user, hospital, dto));
   }
 
   async reset(dto: CodeResetDto, client: ClientContext) {

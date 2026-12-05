@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useState, type ReactNode, type SubmitEvent } from "react";
+import { Suspense, useState, useSyncExternalStore, type ReactNode, type SubmitEvent } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import MedBotOrb from "../MedBotOrb";
@@ -23,6 +23,8 @@ const ID_EXAMPLES: Record<ApiRole, string> = {
   ADMIN: "ADM-0001",
 };
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+/** The last hospital typed on this device, so people don't type it every time. */
+const HOSPITAL_KEY = "medsync.hospital";
 /** Admin IDs, such as ADM-0001 or ADMIN-0101. Administrators also type their email. */
 const ADMIN_ID = /^adm(in)?-/i;
 
@@ -55,6 +57,8 @@ export default function LoginForm(props: LoginFormProps) {
   );
 }
 
+const noSubscription = () => () => undefined;
+
 function LoginFormInner({
   portal,
   mark = <MedBotOrb size={64} />,
@@ -76,7 +80,12 @@ function LoginFormInner({
   const [codeSent, setCodeSent] = useState(false);
   const [sending, setSending] = useState<"EMAIL" | "SMS" | null>(null);
   const [password, setPassword] = useState("");
-  const [fieldErrors, setFieldErrors] = useState<{ identifier?: string; email?: string; password?: string; code?: string }>({});
+  /** "Your hospital": its email or code. Administrators type the code. */
+  // The last hospital used on this device. Read only in the browser, so the server and browser render the same form.
+  const savedHospital = useSyncExternalStore(noSubscription, () => window.localStorage.getItem(HOSPITAL_KEY) ?? "", () => "");
+  const [typedHospital, setHospital] = useState<string | null>(null);
+  const hospital = typedHospital ?? (searchParams.get("hospital") || savedHospital);
+  const [fieldErrors, setFieldErrors] = useState<{ hospital?: string; identifier?: string; email?: string; password?: string; code?: string }>({});
   // On the general page, administrators type their ID, so their email is asked for too.
   const needsEmail = isAdminPortal || ADMIN_ID.test(identifier.trim());
   const [notice, setNotice] = useState<Notice | null>(null);
@@ -111,6 +120,10 @@ function LoginFormInner({
   function checkIdentity(input: { identifier: string; email: string }, extra: typeof fieldErrors = {}) {
     const id = input.identifier.trim();
     const errors: typeof fieldErrors = { ...extra };
+    const place = hospital.trim();
+    // Required in every portal except the Admin portal, where the Super Admin may leave it empty.
+    if (!place && portal && !isAdminPortal) errors.hospital = "Enter your hospital's email or code.";
+    else if (isAdminPortal && place.includes("@")) errors.hospital = "Administrators enter the hospital code, such as SHIFA-123.";
     if (id.length < 3 || (id.includes("@") && !EMAIL_PATTERN.test(id))) errors.identifier = "Enter your ID.";
     else if (isAdminPortal && id.includes("@")) errors.identifier = "Enter your Admin ID here, such as ADM-0001.";
     if (input.email && !EMAIL_PATTERN.test(input.email.trim())) errors.email = "Enter a valid email address.";
@@ -142,10 +155,11 @@ function LoginFormInner({
     setIdentifier(account.memberCode);
     setEmail(account.email);
     setPassword(account.password);
-    void signIn({ identifier: account.memberCode, email: account.email, password: account.password });
+    if (account.hospital) setHospital(account.hospital);
+    void signIn({ identifier: account.memberCode, email: account.email, password: account.password, hospital: account.hospital });
   }
 
-  async function signIn(input: { identifier: string; email: string; password: string; code?: string }) {
+  async function signIn(input: { identifier: string; email: string; password: string; code?: string; hospital?: string }) {
     setNotice(null);
     const extra: typeof fieldErrors = {};
     if (input.code !== undefined) {
@@ -157,8 +171,9 @@ function LoginFormInner({
     setSubmitting(true);
     try {
       const result = input.code !== undefined
-        ? await signInWithCode({ ...who, code: input.code.trim(), portal: portal?.role })
-        : await login(who.identifier, input.password, portal?.role, who.email);
+        ? await signInWithCode({ ...who, code: input.code.trim(), portal: portal?.role, hospital: (input.hospital ?? hospital).trim() || undefined })
+        : await login(who.identifier, input.password, portal?.role, who.email, (input.hospital ?? hospital).trim() || undefined);
+      if ((input.hospital ?? hospital).trim()) window.localStorage.setItem(HOSPITAL_KEY, (input.hospital ?? hospital).trim());
       if ("twoFactorRequired" in result) {
         setSubmitting(false);
         setChallenge(result.challenge);
@@ -171,6 +186,10 @@ function LoginFormInner({
       setSubmitting(false);
       if (!(error instanceof ApiError)) {
         setNotice({ tone: "error", text: error instanceof Error ? error.message : "Sign-in failed. Please try again." });
+        return;
+      }
+      if (error.code === "HOSPITAL_NOT_FOUND" || error.code === "HOSPITAL_REQUIRED" || error.code === "HOSPITAL_CODE_REQUIRED") {
+        setFieldErrors({ hospital: error.message });
         return;
       }
       if (error.code === "EMAIL_NOT_VERIFIED" && typeof error.data.email === "string") {
@@ -226,6 +245,22 @@ function LoginFormInner({
         {sessionEnded && !justReset && !notice && (
           <Alert tone="info">Please sign in to continue. For your security, sessions end after a period of inactivity.</Alert>
         )}
+
+        <TextField
+          label={t(isAdminPortal ? "Hospital code" : "Your hospital")}
+          name="hospital"
+          dir="ltr"
+          autoComplete="organization"
+          autoCapitalize="none"
+          spellCheck={false}
+          maxLength={254}
+          placeholder={isAdminPortal ? "SHIFA-123" : t("Hospital email or code")}
+          value={hospital}
+          onChange={(event) => setHospital(event.target.value)}
+          hint={t(isAdminPortal ? "The code your hospital got when it joined MedSync. (MedSync Super Admin: leave it empty.)" : "Your hospital's email, or its code such as SHIFA-123.")}
+          error={fieldErrors.hospital && t(fieldErrors.hospital)}
+          required={Boolean(portal) && !isAdminPortal}
+        />
 
         <TextField
           label={t(isAdminPortal ? "Admin ID" : "Your ID")}

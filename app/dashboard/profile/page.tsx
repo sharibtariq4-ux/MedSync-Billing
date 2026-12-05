@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState, type ReactNode, type SubmitEvent } from "react";
-import { CalendarDays, FolderHeart, KeyRound, Settings, ShieldCheck } from "lucide-react";
+import { Building2, CalendarDays, FolderHeart, KeyRound, Settings, ShieldCheck } from "lucide-react";
 import Alert from "../../components/ui/Alert";
 import Button from "../../components/ui/Button";
 import Card from "../../components/ui/Card";
@@ -124,6 +124,7 @@ function ProfileContent({ profile, onSaved }: { profile: MyProfile; onSaved: (pr
       </div>
 
       <aside className="space-y-6">
+        <HospitalCard />
         <AccountSummary profile={profile} />
         {isPatient ? <PatientShortcuts patientId={patient?.id ?? null} /> : <AccessCard permissions={profile.permissions} />}
       </aside>
@@ -489,6 +490,36 @@ function AccessCard({ permissions }: { permissions: string[] }) {
           </div>
         ))}
       </div>
+    </Card>
+  );
+}
+
+/** The hospital this profile belongs to. Only its administrator can change these, in Hospital Settings. */
+function HospitalCard() {
+  const { user } = useAuth();
+  const org = user.organization;
+  if (org.accountType === "PLATFORM") return null;
+  const canEdit = user.permissions.includes("organization.manage");
+  const rows: Array<[string, ReactNode]> = [
+    ["Hospital name", <span key="name" dir="auto">{org.name}</span>],
+    ["Hospital code", <span key="code" className="font-mono font-bold text-brand-blue" dir="ltr">{org.joinCode ?? "—"}</span>],
+    ["Hospital email", <span key="email" className="break-all" dir="ltr">{org.hospitalEmail ?? "—"}</span>],
+  ];
+  return (
+    <Card title="Your hospital" description={canEdit ? "You can change these in Hospital Settings." : "Use these to log in. Only the hospital's administrator can change them."}>
+      <dl className="space-y-3 text-sm" data-hospital-card>
+        {rows.map(([label, value]) => (
+          <div key={label}>
+            <dt className="text-xs font-semibold uppercase tracking-wider text-ink-muted">{label}</dt>
+            <dd className="mt-0.5 text-ink">{value}</dd>
+          </div>
+        ))}
+      </dl>
+      {canEdit && (
+        <Link href="/dashboard/admin/organization" className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-brand-blue hover:text-teal">
+          <Building2 className="size-4" aria-hidden="true" /> Hospital Settings
+        </Link>
+      )}
     </Card>
   );
 }

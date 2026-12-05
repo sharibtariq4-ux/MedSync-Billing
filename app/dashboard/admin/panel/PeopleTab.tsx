@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState, type SubmitEvent } from "react";
-import { Ban, Building2, CalendarPlus, Check, Copy, Eye, IdCard, Mail, MessageCircle, Pencil, Power, Trash2, UserPlus, UserX } from "lucide-react";
+import { Ban, Building2, CalendarPlus, Check, Copy, Eye, IdCard, Pencil, Power, Trash2, UserPlus, UserX } from "lucide-react";
 import Alert from "../../../components/ui/Alert";
 import Button from "../../../components/ui/Button";
 import Dialog from "../../../components/ui/Dialog";
@@ -39,6 +39,7 @@ import { portalForRole, portalRegisterPath } from "../../../lib/portals";
 import { ROLE_LABELS, type ApiRole } from "../../../lib/roles";
 import LoadOlder from "../../components/LoadOlder";
 import PersonDetailsDialog from "../../components/PersonDetailsDialog";
+import ShareIdButtons from "../../components/ShareIdButtons";
 import { AccessBadge, ConfirmDialog, errorText, Loading, PanelRow, usePanelData, type Confirm, type PanelContext } from "./shared";
 
 const NEW_ID: Partial<Record<ApiRole, string>> = {
@@ -346,14 +347,7 @@ export function ShareId({ role, made }: { role: ApiRole; made: CreatedId }) {
   return (
     <div className="mt-5 flex flex-wrap justify-center gap-2">
       <Button variant="secondary" icon={<Copy className="size-4" aria-hidden="true" />} onClick={() => void copyText(text).then(setCopied)}>{t(copied ? "Copied" : "Copy")}</Button>
-      <a href={`https://wa.me/?text=${encodeURIComponent(text)}`} target="_blank" rel="noopener noreferrer"
-        className="inline-flex h-11 items-center gap-2 rounded-xl border border-line px-4 text-sm font-semibold text-ink hover:bg-surface-muted">
-        <MessageCircle className="size-4" aria-hidden="true" /> WhatsApp
-      </a>
-      <a href={`mailto:?subject=${encodeURIComponent(`Your MedSync ${ROLE_LABELS[role]} ID`)}&body=${encodeURIComponent(text)}`}
-        className="inline-flex h-11 items-center gap-2 rounded-xl border border-line px-4 text-sm font-semibold text-ink hover:bg-surface-muted">
-        <Mail className="size-4" aria-hidden="true" /> {t("Email")}
-      </a>
+      <ShareIdButtons code={made.code} size="md" />
     </div>
   );
 }

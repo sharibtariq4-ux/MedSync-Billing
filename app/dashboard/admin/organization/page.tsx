@@ -52,6 +52,7 @@ type Form = {
   reviewRequestsEnabled: boolean;
   publicReviewUrl: string;
   hospitalEmail: string;
+  whatsappNumber: string;
   idExpiryDays: string;
   emailNewSignUps: boolean;
 };
@@ -77,6 +78,7 @@ function toForm(org: OrganizationSettings): Form {
     reviewRequestsEnabled: org.reviewRequestsEnabled ?? false,
     publicReviewUrl: org.publicReviewUrl ?? "",
     hospitalEmail: org.hospitalEmail ?? "",
+    whatsappNumber: org.whatsappNumber ?? "",
     idExpiryDays: String(org.idExpiryDays ?? 14),
     emailNewSignUps: org.emailNewSignUps ?? false,
   };
@@ -102,7 +104,7 @@ export default function OrganizationPage() {
 
   return (
     <AdminSectionPage
-      title="Organization Settings"
+      title="Hospital Settings"
       description="Your organization's details, scheduling time zone, claim numbering, billing identity and patient portal access."
     >
       {!organization && !loadError && (
@@ -152,6 +154,7 @@ function OrganizationForm({
     if (form.taxId && !/^\d{2}-?\d{7}$/.test(form.taxId)) nextErrors.taxId = "Enter the tax ID as 12-3456789.";
     if (form.billingTaxonomyCode && !/^[0-9]{3}[0-9A-Z]{6}X$/.test(form.billingTaxonomyCode)) nextErrors.billingTaxonomyCode = "10 characters ending in X, like 207Q00000X.";
     if (form.hospitalEmail.trim() !== baseline.hospitalEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.hospitalEmail.trim())) nextErrors.hospitalEmail = "Enter a valid hospital email.";
+    if (form.whatsappNumber.trim() !== baseline.whatsappNumber && form.whatsappNumber.trim() && !/^\+?[0-9][0-9 -]{6,19}$/.test(form.whatsappNumber.trim())) nextErrors.whatsappNumber = "Enter the WhatsApp number with the country code, such as +92 300 1234567.";
     if (!/^\d{1,3}$/.test(form.idExpiryDays) || Number(form.idExpiryDays) < 1 || Number(form.idExpiryDays) > 365) nextErrors.idExpiryDays = "Enter 1 to 365 days.";
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length) return;
@@ -290,9 +293,10 @@ function OrganizationForm({
         </div>
       </Card>
 
-      <Card title="Sign-up" description="People type the hospital email or the hospital code on the sign-up form, together with the ID you gave them.">
+      <Card title="Hospital settings" description="People type the hospital email or the hospital code to sign up and to log in, together with their ID. Every sign-in is emailed to the hospital email.">
         <div className="grid gap-5 sm:grid-cols-2">
-          <TextField label="Hospital email" type="email" dir="ltr" maxLength={254} value={form.hospitalEmail} onChange={(e) => set("hospitalEmail", e.target.value)} error={errors.hospitalEmail} />
+          <TextField label="Hospital email" type="email" dir="ltr" maxLength={254} value={form.hospitalEmail} onChange={(e) => set("hospitalEmail", e.target.value)} error={errors.hospitalEmail} hint="Sign-in notices go here, and replies to IDs you send by email." />
+          <TextField label="WhatsApp number" type="tel" dir="ltr" maxLength={20} value={form.whatsappNumber} onChange={(e) => set("whatsappNumber", e.target.value)} error={errors.whatsappNumber} placeholder="+92 300 1234567" hint="IDs and QR codes you send by WhatsApp go from this number." />
           <JoinCode initial={organization.joinCode ?? null} />
           <TextField label="New staff IDs work for (days)" inputMode="numeric" maxLength={3} value={form.idExpiryDays} onChange={(e) => set("idExpiryDays", e.target.value)} error={errors.idExpiryDays} hint="Unused IDs stop working after this. 14 days unless you change it." />
         </div>
@@ -339,6 +343,7 @@ function JoinCode({ initial }: { initial: string | null }) {
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
 
   async function regenerate() {
     setBusy(true);
@@ -346,6 +351,7 @@ function JoinCode({ initial }: { initial: string | null }) {
     try {
       setCode((await regenerateJoinCode()).joinCode);
       setAsking(false);
+      setNotice("New code saved. Staff and patients must use the new code to log in.");
     } catch (regenerateError) {
       setError(regenerateError instanceof Error ? regenerateError.message : "A new code couldn't be made.");
     } finally {
@@ -362,13 +368,15 @@ function JoinCode({ initial }: { initial: string | null }) {
       </div>
       {asking && (
         <div className="mt-2 space-y-2 rounded-xl border border-line p-3 text-sm">
-          <p className="text-ink">The old code stops working at once. People who haven&apos;t signed up yet need the new one.</p>
+          <p className="font-semibold text-amber-700 dark:text-amber-400">Staff and patients must use the new code to log in.</p>
+          <p className="text-ink">The old code stops working at once, for signing up and for logging in.</p>
           <div className="flex gap-2">
             <Button size="sm" variant="danger" loading={busy} onClick={() => void regenerate()}>Make a new code</Button>
             <Button size="sm" variant="ghost" disabled={busy} onClick={() => setAsking(false)}>Cancel</Button>
           </div>
         </div>
       )}
+      {notice && <p className="mt-1.5 text-xs font-semibold text-amber-700 dark:text-amber-400" role="status">{notice}</p>}
       {error && <p className="mt-1.5 text-xs font-medium text-red-600">{error}</p>}
     </div>
   );

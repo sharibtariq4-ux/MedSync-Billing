@@ -1,5 +1,6 @@
 import {
   Activity,
+  LogIn,
   TextQuote,
   BarChart3,
   ChartNoAxesColumn,
@@ -67,7 +68,7 @@ import {
   TableProperties,
   TrendingUp,
 } from "lucide-react";
-import type { CurrentUser } from "./api-client";
+import type { CurrentUser, Feature } from "./api-client";
 import { workspaceForRole, type WorkspaceRole } from "./roles";
 
 /**
@@ -84,6 +85,10 @@ export type NavItem = {
   status: ModuleStatus;
   /** Stage in which a planned module is scheduled. */
   plannedStage?: number;
+  /** A plan feature this page needs. Without it the item shows a lock and "Upgrade your plan". */
+  feature?: Feature;
+  /** Shows a count of new items, e.g. unread sign-ins. */
+  badge?: "login-activity";
 };
 
 export type NavSection = { title: string; items: NavItem[] };
@@ -94,9 +99,10 @@ const CASES: NavItem = { label: "Cases", href: "/dashboard/cases", icon: FolderK
 const CUSTOM_REPORTS: NavItem = { label: "Custom Reports", href: "/dashboard/custom-reports", icon: TableProperties, status: "ready" };
 const CHAT: NavItem = { label: "Chat", href: "/dashboard/chat", icon: MessagesSquare, status: "ready" };
 const DOCTORS: NavItem = { label: "Doctors", href: "/dashboard/doctors", icon: Stethoscope, status: "ready" };
-const PATIENT_QR: NavItem = { label: "Patient QR Code", href: "/dashboard/patient-qr", icon: QrCode, status: "ready" };
+const PATIENT_QR: NavItem = { label: "Patient QR Code", href: "/dashboard/patient-qr", icon: QrCode, status: "ready", feature: "QR_CODES" };
 const ADMIN_PANEL: NavItem = { label: "Admin Panel", href: "/dashboard/admin/panel", icon: PanelsTopLeft, status: "ready" };
 const AI_CHAT: NavItem = { label: "AI Chat", href: "/dashboard/ai-chat", icon: Sparkles, status: "ready" };
+const LOGIN_ACTIVITY: NavItem = { label: "Login Activity", href: "/dashboard/admin/login-activity", icon: LogIn, status: "ready", feature: "LOGIN_ACTIVITY", badge: "login-activity" };
 
 function navForRole(role: WorkspaceRole): NavSection[] {
   switch (role) {
@@ -141,7 +147,8 @@ function navForRole(role: WorkspaceRole): NavSection[] {
           title: "Administration",
           items: [
             { label: "User Management", href: "/dashboard/admin/users", icon: UserCog, status: "ready" },
-            { label: "Organization Settings", href: "/dashboard/admin/organization", icon: Building2, status: "ready" },
+            { label: "Hospital Settings", href: "/dashboard/admin/organization", icon: Building2, status: "ready" },
+            LOGIN_ACTIVITY,
             { label: "Locations & Rooms", href: "/dashboard/admin/locations", icon: MapPin, status: "ready" },
             { label: "Scheduling Rules", href: "/dashboard/admin/scheduling", icon: SlidersHorizontal, status: "ready" },
             { label: "Check-in Kiosks", href: "/dashboard/kiosks", icon: Tablet, status: "ready" },
@@ -331,7 +338,8 @@ const SOLO_ADMIN_SECTION: NavSection = {
   items: [
     ADMIN_PANEL,
     PATIENT_QR,
-    { label: "Organization Settings", href: "/dashboard/admin/organization", icon: Building2, status: "ready" },
+    { label: "Hospital Settings", href: "/dashboard/admin/organization", icon: Building2, status: "ready" },
+    LOGIN_ACTIVITY,
     { label: "Audit Logs", href: "/dashboard/admin/audit-logs", icon: ScrollText, status: "ready" },
   ],
 };
