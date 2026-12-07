@@ -219,7 +219,9 @@ function Cms1500({ form }: { form: ClaimForm }) {
         Health Insurance Claim Form (CMS-1500 02/12) with this claim&apos;s data in each numbered box. Payers that accept paper claims usually require the official red form; print the data onto it or submit electronically.
       </p>
 
-      <article className="mx-auto max-w-5xl bg-white p-4 text-black shadow-sm ring-1 ring-line print:max-w-none print:p-0 print:shadow-none print:ring-0">
+      {/* The real form is one US Letter page: print it on one. */}
+      <style>{"@media print { @page { size: letter; margin: 0.3in; } }"}</style>
+      <article className="mx-auto max-w-5xl bg-white p-4 text-black shadow-sm ring-1 ring-line print:max-w-none print:p-0 print:shadow-none print:ring-0 print:[zoom:0.78]">
         <header className="mb-2 flex items-end justify-between border-b-2 border-red-700 pb-1">
           <div>
             <p className="text-lg font-bold tracking-wide text-red-800">HEALTH INSURANCE CLAIM FORM</p>
