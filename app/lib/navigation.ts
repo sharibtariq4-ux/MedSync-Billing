@@ -67,6 +67,10 @@ import {
   SquareCheckBig,
   TableProperties,
   TrendingUp,
+  ListOrdered,
+  Video,
+  CalendarX2,
+  BookOpenText,
 } from "lucide-react";
 import type { CurrentUser, Feature } from "./api-client";
 import { workspaceForRole, type WorkspaceRole } from "./roles";
@@ -103,6 +107,10 @@ const PATIENT_QR: NavItem = { label: "Patient QR Code", href: "/dashboard/patien
 const ADMIN_PANEL: NavItem = { label: "Admin Panel", href: "/dashboard/admin/panel", icon: PanelsTopLeft, status: "ready" };
 const AI_CHAT: NavItem = { label: "AI Chat", href: "/dashboard/ai-chat", icon: Sparkles, status: "ready" };
 const LOGIN_ACTIVITY: NavItem = { label: "Login Activity", href: "/dashboard/admin/login-activity", icon: LogIn, status: "ready", feature: "LOGIN_ACTIVITY", badge: "login-activity" };
+const QUEUE: NavItem = { label: "Waiting List (Queue)", href: "/dashboard/queue", icon: ListOrdered, status: "ready" };
+const MEETINGS: NavItem = { label: "Online Meetings", href: "/dashboard/meetings", icon: Video, status: "ready" };
+const TIME_OFF_REQUESTS: NavItem = { label: "Time-off Requests", href: "/dashboard/admin/time-off", icon: CalendarX2, status: "ready" };
+const ICD10_LOOKUP: NavItem = { label: "ICD-10 Lookup", href: "/dashboard/coding/icd10", icon: BookOpenText, status: "ready" };
 
 function navForRole(role: WorkspaceRole): NavSection[] {
   switch (role) {
@@ -122,6 +130,8 @@ function navForRole(role: WorkspaceRole): NavSection[] {
             { label: "Appointments", href: "/dashboard/appointments", icon: CalendarDays, status: "ready" },
             { label: "Providers", href: "/dashboard/providers", icon: Stethoscope, status: "ready" },
             { label: "Follow-ups", href: "/dashboard/follow-ups", icon: CalendarClock, status: "ready" },
+            QUEUE,
+            MEETINGS,
             { label: "Waitlist", href: "/dashboard/waitlist", icon: Hourglass, status: "ready" },
             { label: "Classes", href: "/dashboard/classes", icon: UsersRound, status: "ready" },
             { label: "Forms", href: "/dashboard/forms", icon: ClipboardCheck, status: "ready" },
@@ -129,6 +139,7 @@ function navForRole(role: WorkspaceRole): NavSection[] {
             { label: "Patient Ratings", href: "/dashboard/reviews", icon: Star, status: "ready" },
             { label: "Timesheet", href: "/dashboard/timesheet", icon: Timer, status: "ready" },
             { label: "Staff Schedule", href: "/dashboard/staff-schedule", icon: CalendarCog, status: "ready" },
+            TIME_OFF_REQUESTS,
           ],
         },
         {
@@ -176,6 +187,7 @@ function navForRole(role: WorkspaceRole): NavSection[] {
             TASKS,
             CASES,
             { label: "Patients", href: "/dashboard/patients", icon: Users, status: "ready" },
+            { label: "Import Patients", href: "/dashboard/patients/import", icon: Upload, status: "ready" },
             { label: "Messages", href: "/dashboard/messages", icon: MessageSquare, status: "ready" },
           ],
         },
@@ -183,6 +195,7 @@ function navForRole(role: WorkspaceRole): NavSection[] {
           title: "Revenue Cycle",
           items: [
             { label: "Medical Coding", href: "/dashboard/coding", icon: FileCode2, status: "ready" },
+            ICD10_LOOKUP,
             { label: "Charge Entry", href: "/dashboard/billing/charges", icon: ClipboardList, status: "ready" },
             { label: "Claims", href: "/dashboard/billing/claims", icon: FileText, status: "ready" },
             { label: "Electronic Claims (837P)", href: "/dashboard/billing/edi", icon: Send, status: "ready" },
@@ -224,6 +237,8 @@ function navForRole(role: WorkspaceRole): NavSection[] {
             TASKS,
             CASES,
             { label: "Appointments", href: "/dashboard/appointments", icon: CalendarDays, status: "ready" },
+            QUEUE,
+            MEETINGS,
             { label: "My Schedule", href: "/dashboard/providers", icon: Clock, status: "ready" },
             { label: "Patients", href: "/dashboard/patients", icon: Users, status: "ready" },
             { label: "Encounters & Notes", href: "/dashboard/encounters", icon: ClipboardList, status: "ready" },
@@ -268,6 +283,8 @@ function navForRole(role: WorkspaceRole): NavSection[] {
             { label: "Point of Sale", href: "/dashboard/sales", icon: ShoppingCart, status: "ready" },
             { label: "Products & Packages", href: "/dashboard/catalog", icon: Store, status: "ready" },
             { label: "Check-in Kiosks", href: "/dashboard/kiosks", icon: Tablet, status: "ready" },
+            QUEUE,
+            MEETINGS,
             { label: "Waitlist", href: "/dashboard/waitlist", icon: Hourglass, status: "ready" },
             { label: "Classes", href: "/dashboard/classes", icon: UsersRound, status: "ready" },
             { label: "Forms", href: "/dashboard/forms", icon: ClipboardCheck, status: "ready" },
@@ -295,6 +312,7 @@ function navForRole(role: WorkspaceRole): NavSection[] {
             { label: "Rate Visits", href: "/dashboard/patient/reviews", icon: Star, status: "ready" },
             { label: "Documents", href: "/dashboard/patient/documents", icon: FileStack, status: "ready" },
             { label: "Waitlist", href: "/dashboard/patient/waitlist", icon: Hourglass, status: "ready" },
+            MEETINGS,
             { label: "Classes", href: "/dashboard/patient/classes", icon: UsersRound, status: "ready" },
             { label: "Messages", href: "/dashboard/messages", icon: MessageSquare, status: "ready" },
           ],
@@ -381,7 +399,11 @@ const STAFF: WorkspaceRole[] = ["admin", "billing", "doctor", "receptionist"];
  * same boundaries (and record-level rules) on every request.
  */
 const ROUTE_RULES: Array<{ match: (pathname: string) => boolean; allow: WorkspaceRole[] }> = [
-  { match: (p) => under(p, "/dashboard/patients/import"), allow: ["admin", "receptionist"] },
+  { match: (p) => under(p, "/dashboard/patients/import"), allow: ["admin", "receptionist", "billing"] },
+  { match: (p) => /^\/dashboard\/patients\/[^/]+\/chart(\/|$)/.test(p), allow: ["doctor", "billing"] },
+  { match: (p) => /^\/dashboard\/patients\/[^/]+\/print(\/|$)/.test(p), allow: STAFF },
+  { match: (p) => under(p, "/dashboard/queue"), allow: ["admin", "receptionist", "doctor"] },
+  { match: (p) => under(p, "/dashboard/meetings"), allow: ["admin", "receptionist", "doctor", "patient"] },
   { match: (p) => /^\/dashboard\/patients\/[^/]+\/photos(\/|$)/.test(p), allow: ["doctor"] },
   { match: (p) => /^\/dashboard\/patients\/[^/]+\/letters(\/|$)/.test(p), allow: ["doctor"] },
   { match: (p) => /^\/dashboard\/patients\/[^/]+\/record(\/|$)/.test(p), allow: ["doctor"] },

@@ -11,6 +11,7 @@ import { listBookableProviders, type BookableProvider } from "../../../lib/api-c
 import { formatDate, formatDateTime } from "../../../lib/labels";
 import { joinWaitlist, leaveWaitlist, listMyWaitlist, type WaitlistEntry } from "../../../lib/records-client";
 import { PageHeader } from "../../components/WorkspacePage";
+import TodayQueueCard from "../../components/TodayQueueCard";
 
 /** Patients ask to be told when an earlier appointment opens up. */
 export default function MyWaitlistPage() {
@@ -74,6 +75,7 @@ export default function MyWaitlistPage() {
       <PageHeader eyebrow="Appointments" title="Waitlist" description="Want to be seen sooner? Join the waitlist and the practice will contact you when an earlier time opens up." />
       {error && <div className="mb-6"><Alert tone="error">{error}</Alert></div>}
       {notice && <div className="mb-6"><Alert tone="success">{notice}</Alert></div>}
+      <TodayQueueCard />
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
         <Card title="You're waiting for">
           {!entries ? (

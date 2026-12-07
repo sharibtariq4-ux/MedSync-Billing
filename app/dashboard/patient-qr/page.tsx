@@ -26,6 +26,8 @@ import { Localized, useT } from "../../lib/language";
 import { formatDateTimeIn, todayIn } from "../../lib/zoned-time";
 import { PageHeader } from "../components/WorkspacePage";
 import ShareIdButtons, { LockedButton, useFeature } from "../components/ShareIdButtons";
+import QueueLinkCard, { PhoneWarning } from "../components/QueueLinkCard";
+import { createQueueLink, type QueueLink } from "../../lib/frontdesk-client";
 
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : "Something went wrong. Please try again.");
 type Visit = "existing" | "new" | "none";
@@ -262,8 +264,44 @@ function PatientQrMaker() {
         {canQr
           ? <Button size="lg" icon={<QrCode className="size-5" aria-hidden="true" />} loading={busy} disabled={!ready} onClick={() => void generate()}>{t("Generate QR code")}</Button>
           : <div className="space-y-2"><LockedButton size="md">{t("Generate QR code")}</LockedButton><p className="text-sm text-ink-muted">{t("Patient QR codes aren't in your hospital's plan. Upgrade your plan to use them.")}</p></div>}
+        <WaitingListQr patientId={patient?.id ?? null} />
       </div>
     </>
+  );
+}
+
+/** A second kind of code: joins today's waiting list (for this patient, or a poster for anyone). */
+function WaitingListQr({ patientId }: { patientId: string | null }) {
+  const t = useT();
+  const [invite, setInvite] = useState<QueueLink | null>(null);
+  const [busy, setBusy] = useState<"" | "patient" | "hospital">("");
+  const [error, setError] = useState("");
+
+  async function make(kind: "patient" | "hospital") {
+    setBusy(kind);
+    setError("");
+    try {
+      setInvite(await createQueueLink(kind === "patient" ? patientId : null));
+    } catch (makeError) {
+      setError(messageOf(makeError));
+    } finally {
+      setBusy("");
+    }
+  }
+
+  return (
+    <Card
+      title={t("Waiting-list QR code")}
+      description={t("The patient scans it, confirms their last name, date of birth and patient ID, and joins today's queue. They see their place in the line on their phone.")}
+    >
+      {error && <div className="mb-3"><Alert tone="error">{t(error)}</Alert></div>}
+      <div className="flex flex-wrap gap-2">
+        <Button variant="secondary" icon={<QrCode className="size-4" aria-hidden="true" />} disabled={!patientId} loading={busy === "patient"} onClick={() => void make("patient")}>{t("For this patient (today)")}</Button>
+        <Button variant="secondary" icon={<QrCode className="size-4" aria-hidden="true" />} loading={busy === "hospital"} onClick={() => void make("hospital")}>{t("For any patient (poster)")}</Button>
+        <Link href="/dashboard/queue" className="inline-flex h-11 items-center px-2 text-sm font-semibold text-brand-blue">{t("Open the waiting list")}</Link>
+      </div>
+      {invite && <div className="mt-5"><QueueLinkCard invite={invite} /></div>}
+    </Card>
   );
 }
 
@@ -287,6 +325,7 @@ function QrCard({ qr, timeZone, onAgain }: { qr: PatientQr; timeZone: string; on
 
   return (
     <div className="mx-auto max-w-md text-center">
+      {qr.phoneReady === false && <div className="mb-4 text-start print:hidden"><PhoneWarning /></div>}
       <div className="rounded-3xl border border-line bg-white p-6 text-slate-900">
         <p className="text-lg font-bold" dir="auto">{qr.hospital.name}</p>
         {/* eslint-disable-next-line @next/next/no-img-element -- A generated picture that's already in the page. */}

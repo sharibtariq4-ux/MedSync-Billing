@@ -20,6 +20,7 @@ import { PrismaService } from "../prisma/prisma.service";
 import { SmsService } from "../sms/sms.service";
 import { CreateEnrollmentCodeDto, JoinHospitalDto, ResubmitDto, SignUpDto } from "./dto/accounts.dto";
 import { entitlementsOf } from "../common/entitlements";
+import { onlyThisComputer, publicAppUrl } from "../common/public-url";
 
 type Tx = Prisma.TransactionClient;
 type DoctorInput = Pick<SignUpDto, "specialty" | "experienceYears" | "qualification" | "licenseNumber" | "consultationFee" | "timings">;
@@ -469,10 +470,13 @@ export class EnrollmentService implements OnModuleInit {
           })
         : null,
     ]);
-    const origin = this.config.get<string>("FRONTEND_ORIGIN", "http://localhost:3000").replace(/\/$/, "");
+    // The address a phone opens. FRONTEND_ORIGIN is often localhost, which a phone can't reach.
+    const origin = publicAppUrl(this.config);
     // Browsers never send the part after # to a server, so the code stays out of server logs.
     const link = `${origin}/join#${raw.match(/.{4}/g)!.join("-")}`;
     return {
+      /** False when the link only opens on this computer (no PUBLIC_APP_URL set). */
+      phoneReady: !onlyThisComputer(link),
       /** Printed under the QR code, for "Or type the code under the QR". */
       code: short.match(/.{4}/g)!.join("-"),
       link,

@@ -115,6 +115,8 @@ class TimeOffDto {
 
 class DecideDto {
   @IsIn(["APPROVED", "DENIED"]) status!: "APPROVED" | "DENIED";
+  /** The manager's reply, shown to the staff member. */
+  @IsOptional() @IsString() @MaxLength(500) note?: string;
 }
 
 class ImportDto {
@@ -185,9 +187,14 @@ export class PracticeController {
     return this.staffing.pendingTimeOff(user);
   }
 
+  @Get("time-off/all")
+  allTimeOff(@CurrentUser() user: AuthenticatedUser, @Query("status") status?: string) {
+    return this.staffing.allTimeOff(user, typeof status === "string" ? status : undefined);
+  }
+
   @Patch("time-off/:id")
   decideTimeOff(@Param("id") id: string, @Body() dto: DecideDto, @CurrentUser() user: AuthenticatedUser, @Req() request: Request) {
-    return this.staffing.decideTimeOff(id, dto.status, user, request.ip);
+    return this.staffing.decideTimeOff(id, dto.status, user, request.ip, dto.note);
   }
 
   @Get("reports/locations")

@@ -1,7 +1,8 @@
 import { NotFoundException } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
-import { amount, formatNdc, money, sum } from "./billing-rules";
+import { amount, EDITABLE_CLAIM_STATUSES, formatNdc, money, sum } from "./billing-rules";
+import { cms1500Problems, type PaperForm } from "./cms1500";
 import { FACILITY_TYPES, isInpatient, typeOfBill, type InstitutionalDetails } from "./institutional";
 
 /**
@@ -223,9 +224,19 @@ export function presentClaimForm(claim: LoadedClaimForm) {
       postalCode: claim.organization.postalCode,
       npi: claim.organization.billingNpi,
     },
-    acceptAssignment: true,
+    acceptAssignment: (claim.paperForm as PaperForm | null)?.acceptAssignment ?? true,
     attachments: claim.attachments.map((attachment) => ({ id: attachment.id, reportType: attachment.reportType, fileName: attachment.fileName })),
+    /** CMS-1500 boxes kept only for the paper form (10a-d, 11a-b, 14-16, 18-20, 22, 24C, 31, 32). */
+    paper: (claim.paperForm as PaperForm | null) ?? {},
+    status: claim.status,
+    serviceDate: claim.serviceDate,
   };
 }
 
 export type ClaimFormView = ReturnType<typeof presentClaimForm>;
+
+/** The form plus the required boxes that are still empty, for the CMS-1500 page. */
+export function presentCms1500(claim: LoadedClaimForm) {
+  const form = presentClaimForm(claim);
+  return { ...form, problems: cms1500Problems(form), editable: EDITABLE_CLAIM_STATUSES.includes(claim.status) };
+}

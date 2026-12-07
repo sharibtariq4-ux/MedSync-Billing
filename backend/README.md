@@ -250,6 +250,18 @@ Each practice can add its own Stripe and Twilio keys in Administration > Integra
 
 Messages from the public site are saved first, then emailed to `CONTACT_INBOX`. If email fails, they're retried every 10 minutes for 7 days. For Gmail, set `SMTP_USER` and an app password in `SMTP_PASS`, then run `npm run mail:test`. SMTP sends only these messages unless `SMTP_USE_FOR=all`. Use that only with a mail provider that has signed a BAA.
 
+## Waiting list, meetings and patient tools (Stage 16)
+
+- **Waiting list (`src/frontdesk/queue.service.ts`).** Today's queue, one line per doctor plus an "any doctor" line. Staff add patients, call the next one, reorder, mark served, remove or put back. Patients join from a link or QR code (personal for one day, or the hospital's poster link). They confirm their last name, date of birth and patient ID; a personal link closes after 8 wrong tries. Joining twice never adds them twice (advisory lock per patient and day). A wait estimate appears only after 3 visits that day have been finished (median minutes per patient). Patients get notices when they join, when they're next, and when they're called.
+- **QR links** use `PUBLIC_APP_URL`. `npm run fast` sets it to this computer's Wi-Fi address while testing. A link that only works on this computer is flagged (`phoneReady: false`) and the page warns before anyone prints it. Phones on the same Wi-Fi also need Windows Firewall to allow port 3000.
+- **Online meetings (`meeting.service.ts`, `video-provider.ts`).** The front desk books audio or video meetings between a patient and a doctor (no clashes with the doctor's appointments or meetings), or starts a call now. Both get a notice with the link, and a reminder 15 minutes before. The room opens 15 minutes before the start. `VIDEO_PROVIDER=jitsi` (default) or `daily`; see `.env.example`.
+- **Reminders (`reminder.service.ts`)** run every minute: "Your appointment is about to begin. Please get ready." 15 minutes before a visit (or, for a patient in the queue, a queue notice), and meeting reminders. Each is sent once (`AutomationMarker`). `AUTOMATIONS_SCHEDULER=off` turns them off.
+- **Updates to patients**: admins, receptionists and doctors send an important update that appears in the patient's portal notifications. The audit log records that it was sent, not what it said.
+- **Time off**: the admin sees every request with the employee, role, dates and reason, and approves or rejects it with a note. The employee is told the decision and the note.
+- **Patients**: export (CSV or Excel, columns by role, never national ID numbers), import from CSV or Excel (billers too), a printable details page, and a medical chart for doctors and billers (signed notes only; every view audited).
+- **CMS-1500**: boxes that exist only on the paper form (10a-d, 11a-b, 14-16, 18-20, 22, 24A "to", 24C, 27, 31 date, 32) are saved with the claim (`Claim.paperForm`) while it can still be edited. The page lists required NUCC boxes that are still empty.
+- **Diagnosis suggestions**: codes from the active problem list and earlier visits, checked against the loaded ICD-10-CM set, with words the note mentions. Nothing is added by itself; a person adds and saves the codes.
+
 ## Saved cards and autopay
 
 Stripe keeps the card. Patients turn autopay on themselves, for each plan or membership, and it covers only what falls due afterwards. Each try has its own key. If Stripe doesn't answer, nothing else is charged for that patient until MedSync has found out what happened. Each practice's Stripe webhook must also send `payment_intent.succeeded`.
@@ -265,7 +277,7 @@ History lists use `pageAfter` (`src/common/paging.ts`), and their filters must i
 ## Tests
 
 - `npm test`: rules that don't need a database.
-- `npm run test:db`: the assistant in all 5 roles, trials, currencies, packages, IDs, sign-up, several hospitals, agencies, chat, payments, refunds, autopay, cases, custom reports, paging, chart merging, health records and labs on the development database. It creates its own temporary practices and deletes them.
+- `npm run test:db`: the assistant in all 5 roles, trials, currencies, packages, IDs, sign-up, several hospitals, agencies, chat, payments, refunds, autopay, cases, custom reports, paging, chart merging, health records and labs, the waiting list, meetings, time off, patient export and the medical chart on the development database. It creates its own temporary practices and deletes them.
 
 Stop the API before running database tests or scripts.
 

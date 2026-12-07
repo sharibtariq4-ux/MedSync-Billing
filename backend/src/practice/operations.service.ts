@@ -187,7 +187,8 @@ export class OperationsService {
    * returned. Existing patients (same name and date of birth) are skipped, never merged.
    */
   async importPatients(csv: string, dryRun: boolean, user: AuthenticatedUser, ipAddress?: string) {
-    if (!user.permissions.includes(Permission.PatientsWrite)) throw new ForbiddenException("You do not have permission to add patients.");
+    // Billers bring patient lists over from billing systems, so they may import too.
+    if (!user.permissions.includes(Permission.PatientsWrite) && user.role !== UserRole.BILLING_SPECIALIST) throw new ForbiddenException("You do not have permission to add patients.");
     const table = parseCsv(csv);
     if (table.length < 2) throw new BadRequestException("The file needs a header row and at least one patient.");
     if (table.length > 5001) throw new BadRequestException("Import at most 5,000 patients at a time.");

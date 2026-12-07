@@ -110,6 +110,17 @@ export const NOTIFICATION_TYPE_CATEGORY: Record<string, NotificationCategory> = 
   WAITLIST_JOINED: "appointments",
   WAITLIST_MATCH: "appointments",
   WAITLIST_OFFER: "appointments",
+  QUEUE_JOINED: "appointments",
+  QUEUE_NEXT: "appointments",
+  QUEUE_CALLED: "appointments",
+  QUEUE_APPROACHING: "appointments",
+  QUEUE_SELF_JOINED: "patients",
+  APPOINTMENT_STARTING: "appointments",
+  MEETING_SCHEDULED: "appointments",
+  MEETING_REMINDER: "appointments",
+  MEETING_CANCELLED: "appointments",
+  CALL_STARTED: "appointments",
+  PATIENT_UPDATE: "appointments",
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {

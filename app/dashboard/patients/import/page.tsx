@@ -8,6 +8,7 @@ import Button from "../../../components/ui/Button";
 import Card from "../../../components/ui/Card";
 import StatusBadge from "../../../components/ui/StatusBadge";
 import { downloadCsv } from "../../../lib/csv";
+import { readXlsx, rowsToCsv } from "../../../lib/xlsx";
 import { importPatients, type ImportPreview } from "../../../lib/practice-client";
 import { PageHeader } from "../../components/WorkspacePage";
 
@@ -26,7 +27,14 @@ export default function ImportPatientsPage() {
   async function onFile(file: File | undefined) {
     if (!file) return;
     if (file.size > 10 * 1024 * 1024) return setError("The file is larger than 10 MB. Split it into smaller files.");
-    const text = await file.text();
+    let text: string;
+    try {
+      // Excel files are turned into the same CSV the importer already checks.
+      text = /\.xlsx$/i.test(file.name) ? rowsToCsv(await readXlsx(file)) : await file.text();
+    } catch (readError) {
+      if (input.current) input.current.value = "";
+      return setError(readError instanceof Error ? readError.message : "The file couldn't be read.");
+    }
     setCsv(text);
     setFileName(file.name);
     setPreview(null);
@@ -53,7 +61,7 @@ export default function ImportPatientsPage() {
       <PageHeader
         eyebrow="Patients"
         title="Import patients"
-        description="Upload a CSV exported from your previous system. You'll see what will be imported before anything is saved."
+        description="Upload a CSV or Excel (.xlsx) file exported from your previous system. You'll see what will be imported before anything is saved."
         actions={
           <Button
             variant="secondary"
@@ -69,8 +77,8 @@ export default function ImportPatientsPage() {
       {error && <div className="mb-6"><Alert tone="error">{error}</Alert></div>}
       <Card>
         <div className="flex flex-wrap items-center gap-3 text-sm">
-          <input ref={input} type="file" accept=".csv,text/csv" className="sr-only" aria-label="Choose a CSV file" onChange={(event) => onFile(event.target.files?.[0])} />
-          <Button onClick={() => input.current?.click()} loading={busy === "check"} loadingLabel="Checking…" icon={<FileUp className="size-4" aria-hidden="true" />}>Choose CSV file</Button>
+          <input ref={input} type="file" accept=".csv,text/csv,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" className="sr-only" aria-label="Choose a CSV or Excel file" onChange={(event) => onFile(event.target.files?.[0])} />
+          <Button onClick={() => input.current?.click()} loading={busy === "check"} loadingLabel="Checking…" icon={<FileUp className="size-4" aria-hidden="true" />}>Choose CSV or Excel file</Button>
           {fileName && <span className="text-ink-muted">{fileName}</span>}
         </div>
         <p className="mt-3 text-xs text-ink-muted">

@@ -17,7 +17,9 @@ async function bootstrap() {
 
   // The Next.js app forwards /api/v1 to this server; trust its X-Forwarded-For
   // only from loopback so client IPs used for rate limiting and audit are correct.
-  app.set("trust proxy", config.get<string>("TRUST_PROXY", "loopback"));
+  // A number (e.g. 2 behind Railway and Vercel) means "this many proxies in front".
+  const trustProxy = String(config.get<string>("TRUST_PROXY", "loopback")).trim();
+  app.set("trust proxy", /^\d+$/.test(trustProxy) ? Number(trustProxy) : trustProxy);
   // HSTS and upgrade-insecure-requests only make sense when the site is served over
   // HTTPS. On a plain-http development server they can make browsers insist on
   // https://localhost ("can't provide a secure connection"), so they are

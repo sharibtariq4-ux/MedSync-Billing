@@ -10,6 +10,14 @@ export const TIME_OFF_KINDS = ["VACATION", "SICK", "TRAINING", "OTHER"] as const
 
 const name = (person: { firstName: string | null; lastName: string | null }) => [person.firstName, person.lastName].filter(Boolean).join(" ") || "Staff member";
 
+const ROLE_NAMES: Record<UserRole, string> = {
+  ADMIN: "Administrator",
+  DOCTOR: "Doctor",
+  RECEPTIONIST: "Receptionist",
+  BILLING_SPECIALIST: "Biller",
+  PATIENT: "Patient",
+};
+
 /**
  * Staff rota (scheduled shifts), time-off requests and approvals, and visit
  * figures broken down by location.
@@ -100,11 +108,12 @@ export class StaffingService {
       data: { organizationId: user.organizationId, userId: user.id, startDate, endDate, kind, reason: input.reason?.trim().slice(0, 300) || null },
     });
     await recordAudit(this.prisma, user, "TIME_OFF_REQUESTED", "TimeOff", request.id, { ipAddress });
+    const person = await this.prisma.user.findUnique({ where: { id: user.id }, select: { firstName: true, lastName: true } });
     await this.notifications.notifyRoles(user.organizationId, [UserRole.ADMIN], {
       type: "TIME_OFF_REQUESTED",
-      title: "A time-off request needs a decision",
+      title: `${person ? name(person) : "A staff member"} (${ROLE_NAMES[user.role]}) asked for time off`,
       body: `${input.startDate} to ${input.endDate}`,
-      link: "/dashboard/staff-schedule",
+      link: "/dashboard/admin/time-off",
     });
     return request;
   }
@@ -134,20 +143,45 @@ export class StaffingService {
     );
   }
 
-  async decideTimeOff(id: string, status: "APPROVED" | "DENIED", user: AuthenticatedUser, ipAddress?: string) {
+  async decideTimeOff(id: string, status: "APPROVED" | "DENIED", user: AuthenticatedUser, ipAddress?: string, note?: string) {
     if (!this.manager(user)) throw new ForbiddenException("Only managers decide time off.");
     const request = await this.prisma.timeOff.findFirst({ where: { id, organizationId: user.organizationId } });
     if (!request) throw new NotFoundException("Request not found.");
     if (request.status !== "PENDING") throw new BadRequestException("This request was already decided.");
-    const updated = await this.prisma.timeOff.update({ where: { id }, data: { status, decidedById: user.id, decidedAt: new Date() } });
-    await recordAudit(this.prisma, user, status === "APPROVED" ? "TIME_OFF_APPROVED" : "TIME_OFF_DENIED", "TimeOff", id, { details: { staffUserId: request.userId }, ipAddress });
+    const decisionNote = note?.trim().slice(0, 500) || null;
+    // Only a pending request changes, so two managers deciding at once can't both win.
+    const changed = await this.prisma.timeOff.updateMany({ where: { id, status: "PENDING" }, data: { status, decidedById: user.id, decidedAt: new Date(), decisionNote } });
+    if (!changed.count) throw new BadRequestException("This request was already decided.");
+    const updated = await this.prisma.timeOff.findUniqueOrThrow({ where: { id } });
+    await recordAudit(this.prisma, user, status === "APPROVED" ? "TIME_OFF_APPROVED" : "TIME_OFF_DENIED", "TimeOff", id, { details: { staffUserId: request.userId, withNote: Boolean(decisionNote) }, ipAddress });
+    const dates = `${request.startDate.toISOString().slice(0, 10)} to ${request.endDate.toISOString().slice(0, 10)}`;
     await this.notifications.notifyUser(user.organizationId, request.userId, {
       type: "TIME_OFF_DECIDED",
       title: `Your time off was ${status === "APPROVED" ? "approved" : "declined"}`,
-      body: `${request.startDate.toISOString().slice(0, 10)} to ${request.endDate.toISOString().slice(0, 10)}`,
-      link: "/dashboard/timesheet",
+      body: decisionNote ? `${dates}\n\nNote: ${decisionNote}` : dates,
+      link: "/dashboard/staff-schedule",
     });
     return updated;
+  }
+
+  /** Managers: every request (pending and decided), newest first, with who asked and who decided. */
+  async allTimeOff(user: AuthenticatedUser, status?: string) {
+    if (!this.manager(user)) throw new ForbiddenException("Only managers review time off.");
+    const filter = status && ["PENDING", "APPROVED", "DENIED", "CANCELLED"].includes(status) ? { status } : {};
+    const requests = await this.prisma.timeOff.findMany({ where: { organizationId: user.organizationId, ...filter }, orderBy: { createdAt: "desc" }, take: 300 });
+    const ids = [...new Set(requests.flatMap((row) => [row.userId, row.decidedById]).filter((value): value is string => Boolean(value)))];
+    const people = await this.prisma.user.findMany({ where: { id: { in: ids }, organizationId: user.organizationId }, select: { id: true, firstName: true, lastName: true, role: true, memberCode: true } });
+    const byId = new Map(people.map((person) => [person.id, person]));
+    return requests.map((row) => {
+      const person = byId.get(row.userId);
+      const decider = row.decidedById ? byId.get(row.decidedById) : undefined;
+      return {
+        ...row,
+        person: person ? { id: person.id, name: name(person), role: person.role, roleLabel: ROLE_NAMES[person.role], memberCode: person.memberCode } : null,
+        decidedBy: decider ? name(decider) : null,
+        days: Math.round((row.endDate.getTime() - row.startDate.getTime()) / 86_400_000),
+      };
+    });
   }
 
   /* ---------- Location report ---------- */

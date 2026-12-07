@@ -16,6 +16,7 @@ import {
   type ProcedureSystem,
 } from "../../lib/api-client";
 import CodeSearch from "./CodeSearch";
+import DiagnosisSuggestions from "./DiagnosisSuggestions";
 
 const MAX_DIAGNOSES = 12;
 const MAX_POINTERS = 4;
@@ -102,6 +103,11 @@ export function DiagnosesCard({ encounter, onSaved }: { encounter: Encounter; on
             placeholder="Search by code (J20.9) or words (acute bronchitis)"
             exclude={draft.map((item) => item.code)}
             onPick={(match) => setDraft((items) => [...items, { code: match.code, display: match.display, description: match.description, source: "NEW" }])}
+          />
+          <DiagnosisSuggestions
+            encounterId={encounter.id}
+            exclude={draft.map((item) => item.code)}
+            onAdd={(match) => setDraft((items) => (items.some((item) => item.code === match.code) ? items : [...items, { code: match.code, display: match.display, description: match.description, source: "NEW" }]))}
           />
         </div>
       )}

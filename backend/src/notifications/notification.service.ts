@@ -14,8 +14,11 @@ export type NotificationInput = {
   link?: string;
 };
 
-/** Appointment reminders already send their own email, with the visit time. */
-const EMAILED_ELSEWHERE = ["APPOINTMENT_REMINDER"];
+/**
+ * No "you have a notification" email for these: appointment reminders send their own email,
+ * and queue and "starting now" notices only matter in the moment.
+ */
+const EMAILED_ELSEWHERE = ["APPOINTMENT_REMINDER", "QUEUE_NEXT", "QUEUE_CALLED", "QUEUE_APPROACHING", "QUEUE_SELF_JOINED", "APPOINTMENT_STARTING", "MEETING_REMINDER", "CALL_STARTED"];
 
 const notificationSelect = {
   id: true,

@@ -4,6 +4,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { PageHeader } from "../components/WorkspacePage";
+import PatientExportButtons from "../components/PatientExportButtons";
 import {
   createPatientInApi,
   listPatientsFromApi,
@@ -414,7 +415,10 @@ export default function PatientsPage() {
         <PageHeader
           title="Patients"
           description="Patient demographics, insurance, and authorized medical information."
-          actions={canManagePatients && (
+          actions={
+            <div className="flex flex-wrap items-center gap-2">
+              {user.role !== "PATIENT" && <PatientExportButtons />}
+              {canManagePatients && (
               <button
                 onClick={openCreateForm}
                 disabled={dataSource === "loading" || dataSource === "error" || isSaving}
@@ -422,7 +426,9 @@ export default function PatientsPage() {
               >
                 + Add patient
               </button>
-          )}
+              )}
+            </div>
+          }
         />
 
         {dataSource === "loading" && (

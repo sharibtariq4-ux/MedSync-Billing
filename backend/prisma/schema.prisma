@@ -169,6 +169,9 @@ model Organization {
   memberIds                    MemberId[]
   starterKeys                  StarterKey[]
   enrollmentCodes              EnrollmentCode[]
+  queueEntries                 QueueEntry[]
+  queueInvites                 QueueInvite[]
+  meetings                     Meeting[]
   chatRooms                    ChatRoom[]
   chatMessages                 ChatMessage[]
   chatBlocks                   ChatBlock[]
@@ -497,6 +500,9 @@ model Patient {
   careCases           CareCase[]
 
   enrollmentCodes EnrollmentCode[]
+  queueEntries    QueueEntry[]
+  queueInvites    QueueInvite[]
+  meetings        Meeting[]
 
   @@unique([id, organizationId])
   @@unique([organizationId, memberCode])
@@ -591,6 +597,8 @@ model Provider {
   claims               Claim[]
   invitations          Invitation[]
   followUps            FollowUp[]
+  queueEntries         QueueEntry[]
+  meetings             Meeting[]
 
   @@unique([id, organizationId])
   @@unique([userId, organizationId])
@@ -915,6 +923,8 @@ model Claim {
   /// Institutional claims: type of bill, statement period, admission, patient status,
   /// condition / occurrence / value codes, admitting and reason-for-visit diagnoses.
   institutional              Json?
+  /// CMS-1500 boxes that aren't kept elsewhere (10a-d, 11a-b, 14-16, 18-20, 22, 24C, 27, 31, 32 overrides).
+  paperForm                  Json?
   submissionBatchId          String?
   primaryClaim               Claim?            @relation("ClaimCoordination", fields: [primaryClaimId, organizationId], references: [id, organizationId], onDelete: Restrict)
   followingClaims            Claim[]           @relation("ClaimCoordination")
@@ -1978,6 +1988,8 @@ model TimeOff {
   status         String       @default("PENDING")
   decidedById    String?
   decidedAt      DateTime?
+  /// The manager's reply when approving or declining.
+  decisionNote   String?
   createdAt      DateTime     @default(now())
   organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
 
@@ -3046,4 +3058,97 @@ model AiAction {
 
   @@index([organizationId, userId, status])
   @@index([conversationId])
+}
+
+/**
+ * ---------- Stage 16: waiting-room queue, online meetings ----------
+ */
+
+/// Today's waiting-room queue. Patients join at the desk, or by themselves with a link or QR code.
+model QueueEntry {
+  id              String       @id @default(cuid())
+  organizationId  String
+  patientId       String
+  appointmentId   String?
+  providerId      String?
+  /// The practice's local day (YYYY-MM-DD) this place in the queue is for.
+  queueDate       String
+  /// Lower comes first. Staff can move people up and down.
+  sortKey         Float
+  /// WAITING, CALLED, IN_SERVICE, SERVED, REMOVED or NO_SHOW
+  status          String       @default("WAITING")
+  /// STAFF, LINK (the patient's own link or QR code) or KIOSK
+  source          String       @default("STAFF")
+  /// When the patient is expected to be seen (their appointment, or an estimate).
+  expectedAt      DateTime?
+  note            String?
+  joinedAt        DateTime     @default(now())
+  calledAt        DateTime?
+  servedAt        DateTime?
+  removedAt       DateTime?
+  /// The last thing the patient was told: JOINED, NEXT, CALLED or APPROACHING.
+  lastNotice      String?
+  lastNoticeAt    DateTime?
+  /// The patient's private "where am I in the queue" link (only its hash is kept).
+  statusTokenHash String?      @unique
+  createdById     String?
+  updatedAt       DateTime     @updatedAt
+  organization    Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  patient         Patient      @relation(fields: [patientId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  provider        Provider?    @relation(fields: [providerId, organizationId], references: [id, organizationId], onDelete: Restrict)
+
+  @@index([organizationId, queueDate, status])
+  @@index([organizationId, patientId, queueDate])
+}
+
+/// A link (and QR code) for joining the waiting list. For one patient, or for the whole hospital (patientId null).
+model QueueInvite {
+  id             String       @id @default(cuid())
+  organizationId String
+  patientId      String?
+  tokenHash      String       @unique
+  createdById    String
+  expiresAt      DateTime
+  revokedAt      DateTime?
+  /// Wrong last name, date of birth or patient ID. The link stops working after too many.
+  failedAttempts Int          @default(0)
+  lastUsedAt     DateTime?
+  createdAt      DateTime     @default(now())
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  patient        Patient?     @relation(fields: [patientId, organizationId], references: [id, organizationId], onDelete: Cascade)
+
+  @@index([organizationId, createdAt])
+}
+
+/// An online audio or video meeting between a patient and a doctor, or a quick call from the front desk.
+model Meeting {
+  id              String       @id @default(cuid())
+  organizationId  String
+  patientId       String?
+  providerId      String?
+  title           String
+  /// AUDIO or VIDEO
+  mode            String
+  /// SCHEDULED, or INSTANT (a call the front desk starts now)
+  kind            String       @default("SCHEDULED")
+  startsAt        DateTime
+  durationMinutes Int          @default(30)
+  /// SCHEDULED, CANCELLED or ENDED
+  status          String       @default("SCHEDULED")
+  /// The video service that hosts the room: jitsi or daily.
+  videoProvider   String
+  roomName        String
+  /// The room's address at the video service. Only people in the meeting see it.
+  joinUrl         String
+  notes           String?
+  createdById     String
+  cancelledAt     DateTime?
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+  organization    Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  patient         Patient?     @relation(fields: [patientId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  provider        Provider?    @relation(fields: [providerId, organizationId], references: [id, organizationId], onDelete: Restrict)
+
+  @@index([organizationId, startsAt])
+  @@index([organizationId, providerId, startsAt])
 }

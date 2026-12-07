@@ -10,6 +10,8 @@ import VisitHistoryCard from "./VisitHistoryCard";
 import FamilyCard from "./FamilyCard";
 import PatientTasksCard from "./PatientTasksCard";
 import VitalsTrendCard from "./VitalsTrendCard";
+import SendUpdateButton from "./SendUpdateButton";
+import { Printer } from "lucide-react";
 import { getPatientFromApi, type ApiPatientRecord } from "../../../lib/api-client";
 
 /** The chart as this page displays it, flattened from the API record and its primary policy. */
@@ -106,6 +108,9 @@ function PatientDetailsContent() {
   const { user, can } = useAuth();
   const seesBilling = can("claims.read") || can("invoices.read");
   const isPatient = user.role === "PATIENT";
+  // The medical chart is for doctors and billers; updates come from doctors and the front desk.
+  const seesChart = user.role === "DOCTOR" || user.role === "BILLING_SPECIALIST";
+  const sendsUpdates = user.role === "ADMIN" || user.role === "RECEPTIONIST" || user.role === "DOCTOR";
   const backHref = isPatient ? "/dashboard/patient" : DIRECTORY_URL;
   const [patient, setPatient] = useState<Patient | null>(null);
   const [hasPortalAccount, setHasPortalAccount] = useState(false);
@@ -248,6 +253,12 @@ function PatientDetailsContent() {
                     </Link>
                   </>
                 )}
+                {seesChart && (
+                  <Link href={`/dashboard/patients/${patient.id}/chart`} className="rounded-md border border-line px-4 py-2 text-center text-sm hover:bg-surface-muted">
+                    Medical chart
+                  </Link>
+                )}
+                {sendsUpdates && <SendUpdateButton patientId={patient.id} name={`${patient.firstName} ${patient.lastName}`.trim()} />}
                 <Link
                   href={DIRECTORY_URL}
                   className="rounded-md border border-line px-4 py-2 text-center text-sm hover:bg-surface-muted"
@@ -323,6 +334,19 @@ function PatientDetailsContent() {
           Provided by your organization&apos;s secure API. Fields your role is not
           permitted to view are not sent to this browser.
         </p>
+
+        {!isPatient && (
+          <div className="flex justify-end">
+            <Link
+              href={`/dashboard/patients/${patient.id}/print`}
+              target="_blank"
+              className="inline-flex items-center gap-2 rounded-md bg-brand-blue px-4 py-2.5 text-sm font-medium text-white hover:opacity-90"
+              data-print-patient
+            >
+              <Printer className="size-4" aria-hidden="true" /> Print Patient Details
+            </Link>
+          </div>
+        )}
       </div>
     </div>
   );

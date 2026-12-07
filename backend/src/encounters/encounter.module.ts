@@ -1,6 +1,7 @@
 import { Module } from "@nestjs/common";
 import { AuthModule } from "../auth/auth.module";
 import { CodeSetService } from "./code-set.service";
+import { DiagnosisSuggestionService } from "./diagnosis-suggestions.service";
 import { CodeSetController, EncounterController, FollowUpController } from "./encounter.controller";
 import { EncounterService } from "./encounter.service";
 import { FollowUpService } from "./follow-up.service";
@@ -8,7 +9,7 @@ import { FollowUpService } from "./follow-up.service";
 @Module({
   imports: [AuthModule],
   controllers: [EncounterController, CodeSetController, FollowUpController],
-  providers: [EncounterService, CodeSetService, FollowUpService],
+  providers: [EncounterService, CodeSetService, FollowUpService, DiagnosisSuggestionService],
   exports: [EncounterService, CodeSetService, FollowUpService],
 })
 export class EncounterModule {}

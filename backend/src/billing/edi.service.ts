@@ -6,8 +6,9 @@ import { currencyOf } from "../common/currency";
 import { pageAfter } from "../common/paging";
 import { requirePhone } from "../common/phone";
 import { PrismaService } from "../prisma/prisma.service";
-import { amount, money, SUBMITTED_CLAIM_STATUSES, sum } from "./billing-rules";
-import { ClaimFormView, loadClaimForm, presentClaimForm } from "./claim-form";
+import { amount, EDITABLE_CLAIM_STATUSES, money, SUBMITTED_CLAIM_STATUSES, sum } from "./billing-rules";
+import { ClaimFormView, loadClaimForm, presentClaimForm, presentCms1500 } from "./claim-form";
+import { cleanPaperForm } from "./cms1500";
 import { claimFinancials } from "./claim-scrubber";
 import { expectedAllowed } from "./contract.service";
 import { ClaimService } from "./claim.service";
@@ -118,7 +119,22 @@ export class EdiService {
 
   async claimForm(claimId: string, user: AuthenticatedUser) {
     if ((await currencyOf(this.prisma, user.organizationId)) !== "USD") throw new BadRequestException(US_ONLY);
-    return presentClaimForm(await loadClaimForm(this.prisma, user.organizationId, claimId));
+    return presentCms1500(await loadClaimForm(this.prisma, user.organizationId, claimId));
+  }
+
+  /** Saves the CMS-1500 boxes that live only on the paper form, then returns the updated form. */
+  async savePaperForm(claimId: string, input: Record<string, unknown>, user: AuthenticatedUser, ipAddress?: string) {
+    if ((await currencyOf(this.prisma, user.organizationId)) !== "USD") throw new BadRequestException(US_ONLY);
+    const claim = await this.prisma.claim.findFirst({ where: { id: claimId, organizationId: user.organizationId }, select: { id: true, status: true, claimType: true } });
+    if (!claim) throw new NotFoundException("Claim not found.");
+    if (!EDITABLE_CLAIM_STATUSES.includes(claim.status)) throw new BadRequestException("This claim was already sent, so its form can't be changed. Correct the claim first.");
+    if (claim.claimType === "INSTITUTIONAL") throw new BadRequestException("This is a facility claim; it uses the UB-04, not the CMS-1500.");
+    const paperForm = cleanPaperForm(input);
+    await this.prisma.$transaction(async (tx) => {
+      await tx.claim.update({ where: { id: claimId }, data: { paperForm: paperForm as Prisma.InputJsonValue } });
+      await recordAudit(tx, user, "CLAIM_FORM_SAVED", "Claim", claimId, { details: { boxes: Object.keys(paperForm) }, ipAddress });
+    });
+    return this.claimForm(claimId, user);
   }
 
   /* ---------- 837P batches ---------- */

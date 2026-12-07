@@ -20,6 +20,12 @@ import {
 import { FileInterceptor } from "@nestjs/platform-express";
 import { Request, Response } from "express";
 import { InstitutionalClaimDto, ReferringProviderDto } from "./dto/billing.dto";
+import { IsObject } from "class-validator";
+
+/** The CMS-1500 boxes kept only on the paper form; cms1500.ts checks each one. */
+class PaperFormDto {
+  @IsObject() boxes!: Record<string, unknown>;
+}
 import { ADMISSION_SOURCES, ADMISSION_TYPES, FACILITY_TYPES, PATIENT_STATUSES } from "./institutional";
 import { memoryStorage } from "multer";
 import { AccessTokenGuard } from "../auth/access-token.guard";
@@ -173,6 +179,12 @@ export class BillingEdiController {
   @RequirePermissions(Permission.ClaimsRead)
   claimForm(@Param("id") id: string, @CurrentUser() user: AuthenticatedUser) {
     return this.edi.claimForm(id, user);
+  }
+
+  @Put("claims/:id/form")
+  @RequirePermissions(Permission.ClaimsWrite)
+  saveClaimForm(@Param("id") id: string, @Body() dto: PaperFormDto, @CurrentUser() user: AuthenticatedUser, @Req() request: Request) {
+    return this.edi.savePaperForm(id, dto.boxes, user, request.ip);
   }
 
   @Post("claims/:id/secondary")

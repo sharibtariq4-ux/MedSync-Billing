@@ -8,6 +8,7 @@ import { ChatModule } from "./chat/chat.module";
 import { AiModule } from "./ai/ai.module";
 import { WorkModule } from "./work/work.module";
 import { AutomationModule } from "./automation/automation.module";
+import { FrontDeskModule } from "./frontdesk/frontdesk.module";
 import { PatientRecordsModule } from "./patient-records/patient-records.module";
 import { PracticeModule } from "./practice/practice.module";
 import { SalesModule } from "./sales/sales.module";
@@ -77,6 +78,7 @@ import { UserModule } from "./users/user.module";
     AiModule,
     WorkModule,
     AutomationModule,
+    FrontDeskModule,
   ],
   controllers: [HealthController],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],

@@ -132,6 +132,8 @@ export type PatientQr = {
   hospital: { name: string; joinCode: string | null };
   patient: { name: string; memberCode: string | null };
   appointment: null | { code: string | null; startsAt: string; doctor: string };
+  /** False when the link points at localhost, so a phone can't open it. */
+  phoneReady?: boolean;
 };
 export const createPatientQr = (input: { patientId: string; appointmentId?: string; providerId?: string; startsAt?: string; visitType?: string }) =>
   post<PatientQr>("/enrollment-codes", input);

@@ -7,6 +7,7 @@ import { Permission } from "../auth/permissions";
 import { RequirePermissions } from "../auth/permissions.decorator";
 import { PermissionsGuard } from "../auth/permissions.guard";
 import { CodeSetService } from "./code-set.service";
+import { DiagnosisSuggestionService } from "./diagnosis-suggestions.service";
 import {
   AmendEncounterDto,
   CodingAnswerDto,
@@ -33,7 +34,17 @@ import { FollowUpService } from "./follow-up.service";
 @UseGuards(AccessTokenGuard, PermissionsGuard)
 @RequirePermissions(Permission.EncountersRead)
 export class EncounterController {
-  constructor(private readonly encounters: EncounterService) {}
+  constructor(
+    private readonly encounters: EncounterService,
+    private readonly suggestions: DiagnosisSuggestionService,
+  ) {}
+
+  /** ICD-10 codes to consider, from the problem list and earlier visits. Never saved automatically. */
+  @Get(":id/diagnosis-suggestions")
+  @RequirePermissions(Permission.EncountersRead, Permission.CodingRead)
+  diagnosisSuggestions(@Param("id") id: string, @CurrentUser() user: AuthenticatedUser, @Req() request: Request) {
+    return this.suggestions.suggest(id, user, request.ip);
+  }
 
   @Get()
   list(@Query() query: ListEncountersDto, @CurrentUser() user: AuthenticatedUser) {

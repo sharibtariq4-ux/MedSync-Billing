@@ -127,6 +127,42 @@ export type ClaimForm = {
   serviceFacility: { name: string; address: string | null; city: string | null; region: string | null; postalCode: string | null; npi: string | null };
   acceptAssignment: boolean;
   attachments: Array<{ id: string; reportType: string; fileName: string }>;
+  /** CMS-1500 boxes kept only for the paper form (10a-d, 11a-b, 14-16, 18-20, 22, 24C, 31, 32). */
+  paper?: PaperForm;
+  status?: string;
+  serviceDate?: string;
+  /** Required NUCC boxes that are still empty. */
+  problems?: Array<{ box: string; message: string }>;
+  /** False once the claim has been sent. */
+  editable?: boolean;
+};
+
+export type PaperForm = {
+  employment?: boolean;
+  autoAccident?: boolean;
+  autoAccidentState?: string;
+  otherAccident?: boolean;
+  claimCodes?: string;
+  insuredDateOfBirth?: string;
+  insuredSex?: "M" | "F" | "";
+  otherClaimId?: string;
+  currentIllnessDate?: string;
+  currentIllnessQualifier?: "431" | "484";
+  otherDate?: string;
+  otherDateQualifier?: string;
+  unableToWorkFrom?: string;
+  unableToWorkTo?: string;
+  hospitalizedFrom?: string;
+  hospitalizedTo?: string;
+  additionalInfo?: string;
+  outsideLab?: boolean;
+  outsideLabCharges?: string;
+  resubmissionCode?: "" | "7" | "8";
+  originalReference?: string;
+  lines?: Record<string, { toDate?: string; emergency?: boolean }>;
+  acceptAssignment?: boolean;
+  signedDate?: string;
+  facility?: { name?: string; address?: string; city?: string; region?: string; postalCode?: string; npi?: string; otherId?: string };
 };
 
 export type PriorAuthStatus = "REQUESTED" | "APPROVED" | "DENIED" | "EXPIRED" | "CANCELLED";
@@ -238,6 +274,9 @@ export const postRemittance = (id: string) => apiRequest<Remittance>(`/edi/remit
 export const discardRemittance = (id: string) => apiRequest<Remittance>(`/edi/remittances/${encodeURIComponent(id)}/discard`, { method: "POST" });
 
 export const getClaimForm = (id: string) => apiRequest<ClaimForm>(`${claimPath(id)}/form`);
+/** Saves the CMS-1500 boxes that live only on the paper form; returns the refreshed form. */
+export const saveClaimPaperForm = (id: string, boxes: PaperForm) =>
+  apiRequest<ClaimForm>(`${claimPath(id)}/form`, { method: "PUT", body: JSON.stringify({ boxes }) });
 export const createSecondaryClaim = (id: string, policyId?: string) =>
   apiRequest<Claim>(`${claimPath(id)}/secondary`, { method: "POST", body: JSON.stringify(policyId ? { policyId } : {}) });
 export const REFERRING_QUALIFIERS: Record<string, string> = { DN: "Referring provider", DK: "Ordering provider", DQ: "Supervising provider" };

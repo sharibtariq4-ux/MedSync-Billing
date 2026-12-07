@@ -12,6 +12,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { createConnection } from "node:net";
+import { networkInterfaces } from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -97,6 +98,17 @@ if (!webPort) {
   if (webPort !== 3000) say(`Port 3000 is in use by another program, so this website will use port ${webPort}.`);
 }
 const apiPort = Number(readSetting("PORT")) || 4000;
+
+/**
+ * The address phones on the same Wi-Fi use to open this website (for QR codes and patient
+ * links). localhost only works on this computer. PUBLIC_APP_URL in backend/.env wins.
+ */
+function wifiAddress() {
+  const candidates = Object.values(networkInterfaces()).flat().filter((row) => row && row.family === "IPv4" && !row.internal);
+  const privateRange = (ip) => /^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(ip);
+  return (candidates.find((row) => privateRange(row.address)) ?? candidates[0])?.address ?? null;
+}
+const publicUrl = process.env.PUBLIC_APP_URL || readSetting("PUBLIC_APP_URL") || (wifiAddress() ? `http://${wifiAddress()}:${webPort}` : undefined);
 const apiOrigin = process.env.MEDSYNC_API_ORIGIN ?? `http://127.0.0.1:${apiPort}`;
 const nextProgram = fileURLToPath(import.meta.resolve("next/dist/bin/next", pathToFileURL(path.join(root, "package.json")).href));
 const children = [];
@@ -174,7 +186,7 @@ if (process.env.MEDSYNC_API_ORIGIN) {
     start("API", "dist/main.js", [], {
       cwd: backend,
       // Links in emails and payment pages must open this website's port.
-      env: { ...process.env, PORT: String(apiPort), FRONTEND_ORIGIN: `http://localhost:${webPort}` },
+      env: { ...process.env, PORT: String(apiPort), FRONTEND_ORIGIN: `http://localhost:${webPort}`, ...(publicUrl ? { PUBLIC_APP_URL: publicUrl } : {}) },
     });
     const deadline = Date.now() + 120_000;
     while (!stopping && Date.now() < deadline && !(await isOpen(apiPort, "127.0.0.1"))) {
@@ -189,6 +201,7 @@ process.on("SIGTERM", () => stop());
 
 if (!stopping) {
   say(`Open http://localhost:${webPort}`);
+  if (publicUrl) say(`Phones on the same Wi-Fi (patient QR codes and links) open ${publicUrl}`);
   const webArgs = requestedPort() ? args : [...args, "-p", String(webPort)];
   start("website", nextProgram, [fast ? "start" : "dev", ...webArgs], {
     cwd: root,
