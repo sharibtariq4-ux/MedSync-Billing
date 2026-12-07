@@ -101,7 +101,7 @@ export default function DemoRequestForm() {
         error instanceof ApiError && error.status === 429
           ? "You've sent several requests in a short time. Please wait a few minutes and try again."
           : error instanceof ApiError && error.status === 404
-            ? "The request service isn't available right now. Please reach us on WhatsApp or Instagram instead."
+            ? "The request service isn't available right now. Please reach us on Instagram instead."
             : error instanceof Error
               ? error.message
               : "Your request could not be sent. Please try again.",

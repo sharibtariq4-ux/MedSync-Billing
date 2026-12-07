@@ -158,10 +158,10 @@ export const CONTACT_CHANNELS: Array<{
     href: "https://www.instagram.com/curly_by_nature/",
   },
   { channel: "facebook", label: "Facebook", handle: "Sharib rajpwt" },
-  {
-    channel: "whatsapp",
-    label: "WhatsApp",
-    handle: "0304 2087947",
-    href: "https://wa.me/923042087947",
-  },
 ];
+
+/** The "Connect on Instagram" button in the landing page's Contact section. */
+export const INSTAGRAM_CONTACT = {
+  handle: "@itz_shary_rajpwt",
+  href: "https://www.instagram.com/itz_shary_rajpwt/",
+};

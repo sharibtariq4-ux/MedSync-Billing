@@ -17,6 +17,7 @@ import {
 import {
   AI_GROUP,
   CONTACT_CHANNELS,
+  INSTAGRAM_CONTACT,
   FEATURE_GROUPS,
   ROLES,
   STATUS_LABELS,
@@ -433,6 +434,18 @@ export default function Home() {
                   );
                 })}
               </ul>
+              <a
+                href={INSTAGRAM_CONTACT.href}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={`Connect on Instagram: ${INSTAGRAM_CONTACT.handle} (opens in a new tab)`}
+                data-instagram-contact
+                className="medsync-primary-action mt-6 inline-flex items-center gap-2.5 rounded-xl px-6 py-3.5 font-semibold"
+              >
+                <SocialIcon channel="instagram" className="size-4.5" />
+                Connect on Instagram
+                <ArrowRight className="size-4" aria-hidden="true" />
+              </a>
             </div>
 
             <div className="medsync-reveal medsync-premium-card p-6 sm:p-9">

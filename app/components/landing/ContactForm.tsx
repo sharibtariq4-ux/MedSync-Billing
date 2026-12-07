@@ -64,7 +64,7 @@ export default function ContactForm({ question = false }: { question?: boolean }
         error instanceof ApiError && error.status === 429
           ? "You've sent several messages in a short time. Please wait a few minutes and try again."
           : error instanceof ApiError && error.status === 404
-            ? "The contact service isn't available right now. Please reach us on WhatsApp or Instagram instead."
+            ? "The contact service isn't available right now. Please reach us on Instagram instead."
             : error instanceof Error
               ? error.message
               : "Your message could not be sent. Please try again.",
