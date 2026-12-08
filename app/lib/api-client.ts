@@ -644,7 +644,6 @@ export type OrganizationSettings = {
   allowPatientSelfRegistration: boolean;
   /** Staff must use two-step sign-in. */
   requireTwoFactor: boolean;
-  telehealthBaseUrl?: string | null;
   reviewRequestsEnabled?: boolean;
   publicReviewUrl?: string | null;
   contactEmail: string | null;
@@ -817,7 +816,6 @@ export type Appointment = {
   roomId?: string | null;
   equipmentIds?: string[];
   seriesId?: string | null;
-  isVideoVisit?: boolean;
   addOns?: Array<{ id: string; name: string; minutes: number; price: string | null }>;
 };
 

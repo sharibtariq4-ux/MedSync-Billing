@@ -13,9 +13,7 @@ import { useAuth } from "../../lib/auth/AuthProvider";
 import { APPOINTMENT_STATUS, TRANSITION_ACTION, VISIT_TYPE_LABEL } from "../../lib/labels";
 import { exactMoney, formatMoney } from "../../lib/money";
 import { formatDateTimeIn, formatTime } from "../../lib/zoned-time";
-import { getVideoLink } from "../../lib/practice-client";
 import { cancelAppointmentSeries } from "../../lib/records-client";
-import { Video } from "lucide-react";
 import PackagePanel from "./PackagePanel";
 import { getAttendance, getMissedVisitFees, type Attendance } from "../../lib/scheduling-client";
 
@@ -80,13 +78,11 @@ export function StatusActions({
     }
   }
 
-  const video = appointment.isVideoVisit && !["CANCELLED", "COMPLETED", "NO_SHOW"].includes(appointment.status);
-  if (!appointment.allowedTransitions.length && !appointment.canReschedule && !video) return null;
+  if (!appointment.allowedTransitions.length && !appointment.canReschedule) return null;
 
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap gap-2">
-        {video && <JoinVideoButton appointmentId={appointment.id} size={size} />}
         {primary.map((status) => (
           <Button key={status} size={size} variant={status === "CHECKED_IN" || status === "IN_PROGRESS" ? "primary" : "secondary"} loading={pending === status} disabled={pending !== null} onClick={() => void change(status)}>
             {TRANSITION_ACTION[status]}
@@ -367,30 +363,5 @@ function Detail({ term, children }: { term: string; children: React.ReactNode })
       <dt className="text-xs text-ink-muted">{term}</dt>
       <dd className="mt-0.5 text-ink">{children}</dd>
     </div>
-  );
-}
-
-/** Opens the visit's private video room (from 30 minutes before the start). */
-export function JoinVideoButton({ appointmentId, size = "sm" }: { appointmentId: string; size?: "sm" | "md" | "lg" }) {
-  const [pending, setPending] = useState(false);
-  const [message, setMessage] = useState("");
-  async function join() {
-    setPending(true);
-    setMessage("");
-    try {
-      const link = await getVideoLink(appointmentId);
-      window.open(link.url, "_blank", "noopener,noreferrer");
-      if (link.publicServer) setMessage("Opened on the public Jitsi Meet server. For patient care, your practice should use a self-hosted server covered by an agreement.");
-    } catch (joinError) {
-      setMessage(joinError instanceof Error ? joinError.message : "The video room couldn't be opened.");
-    } finally {
-      setPending(false);
-    }
-  }
-  return (
-    <span className="flex flex-col gap-1">
-      <Button size={size} loading={pending} onClick={() => void join()} icon={<Video className="size-4" aria-hidden="true" />}>Join video visit</Button>
-      {message && <span className="max-w-xs text-xs text-ink-muted">{message}</span>}
-    </span>
   );
 }

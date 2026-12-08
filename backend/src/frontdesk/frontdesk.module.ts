@@ -1,13 +1,12 @@
 import { Body, Controller, Get, Headers, HttpCode, Module, Param, Patch, Post, Query, Req, UseGuards } from "@nestjs/common";
 import { Throttle } from "@nestjs/throttler";
-import { IsIn, IsInt, IsISO8601, IsOptional, IsString, Matches, Max, MaxLength, Min, MinLength } from "class-validator";
+import { IsIn, IsOptional, IsString, Matches, MaxLength, MinLength } from "class-validator";
 import { Request } from "express";
 import { AccessTokenGuard } from "../auth/access-token.guard";
 import { AuthModule } from "../auth/auth.module";
 import { AuthenticatedUser } from "../auth/auth.types";
 import { CurrentUser } from "../auth/current-user.decorator";
 import { PermissionsGuard } from "../auth/permissions.guard";
-import { MeetingService } from "./meeting.service";
 import { PatientUpdateService } from "./patient-update.service";
 import { QUEUE_STATUSES, QueueService, type QueueStatus } from "./queue.service";
 import { ReminderService } from "./reminder.service";
@@ -46,35 +45,17 @@ class JoinQueueDto {
   @IsString() @MinLength(3) @MaxLength(30) patientId!: string;
 }
 
-class MeetingDto {
-  @Matches(ID) patientId!: string;
-  @Matches(ID) providerId!: string;
-  @IsISO8601({ strict: true }) startsAt!: string;
-  @IsOptional() @IsInt() @Min(10) @Max(180) durationMinutes?: number;
-  @IsIn(["AUDIO", "VIDEO"]) mode!: "AUDIO" | "VIDEO";
-  @IsOptional() @IsString() @MaxLength(120) title?: string;
-  @IsOptional() @IsString() @MaxLength(1000) notes?: string;
-}
-
-class CallDto {
-  @IsIn(["PATIENT", "DOCTOR"]) with!: "PATIENT" | "DOCTOR";
-  @IsOptional() @Matches(ID) patientId?: string;
-  @IsOptional() @Matches(ID) providerId?: string;
-  @IsIn(["AUDIO", "VIDEO"]) mode!: "AUDIO" | "VIDEO";
-}
-
 class PatientUpdateDto {
   @IsString() @MinLength(2) @MaxLength(120) title!: string;
   @IsOptional() @IsString() @MaxLength(1000) message?: string;
 }
 
-/** Stage 16: today's waiting-room queue, online meetings and calls, and updates to patients. */
+/** Front desk (Receptionist portal): today's waiting-room queue and updates sent to patients. */
 @Controller()
 @UseGuards(AccessTokenGuard, PermissionsGuard)
 export class FrontDeskController {
   constructor(
     private readonly queue: QueueService,
-    private readonly meetings: MeetingService,
     private readonly updates: PatientUpdateService,
   ) {}
 
@@ -115,33 +96,6 @@ export class FrontDeskController {
     return this.queue.move(id, dto.direction, user, request.ip);
   }
 
-  @Get("meetings")
-  meetingsList(@CurrentUser() user: AuthenticatedUser, @Query("scope") scope?: string) {
-    return this.meetings.list(user, scope === "past" ? "past" : "upcoming");
-  }
-
-  @Post("meetings")
-  createMeeting(@Body() dto: MeetingDto, @CurrentUser() user: AuthenticatedUser, @Req() request: Request) {
-    return this.meetings.create(dto, user, request.ip);
-  }
-
-  @Post("meetings/call")
-  startCall(@Body() dto: CallDto, @CurrentUser() user: AuthenticatedUser, @Req() request: Request) {
-    return this.meetings.startCall(dto, user, request.ip);
-  }
-
-  @Post("meetings/:id/join")
-  @HttpCode(200)
-  join(@Param("id") id: string, @CurrentUser() user: AuthenticatedUser, @Req() request: Request) {
-    return this.meetings.join(id, user, request.ip);
-  }
-
-  @Post("meetings/:id/cancel")
-  @HttpCode(200)
-  cancel(@Param("id") id: string, @CurrentUser() user: AuthenticatedUser, @Req() request: Request) {
-    return this.meetings.cancel(id, user, request.ip);
-  }
-
   @Post("patients/:id/updates")
   @Throttle({ default: { limit: 20, ttl: 60_000 } })
   sendUpdate(@Param("id") id: string, @Body() dto: PatientUpdateDto, @CurrentUser() user: AuthenticatedUser, @Req() request: Request) {
@@ -180,7 +134,7 @@ export class PublicQueueController {
 @Module({
   imports: [AuthModule],
   controllers: [FrontDeskController, PublicQueueController],
-  providers: [QueueService, MeetingService, ReminderService, PatientUpdateService],
+  providers: [QueueService, ReminderService, PatientUpdateService],
   exports: [QueueService],
 })
 export class FrontDeskModule {}

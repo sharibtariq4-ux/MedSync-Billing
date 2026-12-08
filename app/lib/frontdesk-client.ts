@@ -1,6 +1,6 @@
 import { apiRequest } from "./api-client";
 
-/* Stage 16: today's waiting-room queue, online meetings and calls, updates to patients,
+/* Stage 16: today's waiting-room queue, updates to patients,
  * time-off review, patient export and the medical chart. */
 
 /* ---------- Waiting-room queue ---------- */
@@ -79,32 +79,6 @@ export const queueLinkInfo = (token: string) => publicQueue<{ hospital: string; 
 export const joinQueue = (token: string, input: { lastName: string; dateOfBirth: string; patientId: string }) =>
   publicQueue<QueuePlace & { alreadyInQueue: boolean; statusToken: string | null }>("/join", { "x-queue-link": token }, input);
 export const queueStatus = (statusToken: string) => publicQueue<QueuePlace>("/status", { "x-queue-status": statusToken });
-
-/* ---------- Online meetings and calls ---------- */
-
-export type CallMode = "AUDIO" | "VIDEO";
-export type Meeting = {
-  id: string;
-  title: string;
-  mode: CallMode;
-  kind: "SCHEDULED" | "INSTANT";
-  status: "SCHEDULED" | "CANCELLED" | "ENDED";
-  startsAt: string;
-  endsAt: string;
-  durationMinutes: number;
-  notes: string | null;
-  videoProvider: string;
-  patient: { id: string; name: string; memberCode: string | null; hasAccount: boolean; phone: string | null } | null;
-  doctor: { id: string; name: string; hasAccount: boolean } | null;
-  /** Only for the front desk, to share with someone who has no account. */
-  joinUrl: string | null;
-};
-export const listMeetings = (scope: "upcoming" | "past" = "upcoming") => apiRequest<{ provider: string; meetings: Meeting[] }>(`/meetings?scope=${scope}`);
-export const scheduleMeeting = (input: { patientId: string; providerId: string; startsAt: string; durationMinutes: number; mode: CallMode; title?: string; notes?: string }) =>
-  send<Meeting>("/meetings", "POST", input);
-export const startCall = (input: { with: "PATIENT" | "DOCTOR"; patientId?: string; providerId?: string; mode: CallMode }) => send<Meeting>("/meetings/call", "POST", input);
-export const joinMeeting = (id: string) => send<{ joinUrl: string; mode: CallMode }>(`/meetings/${encodeURIComponent(id)}/join`, "POST", {});
-export const cancelMeeting = (id: string) => send<Meeting>(`/meetings/${encodeURIComponent(id)}/cancel`, "POST", {});
 
 /* ---------- Updates to patients ---------- */
 

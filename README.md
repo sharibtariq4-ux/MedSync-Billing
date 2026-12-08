@@ -71,5 +71,4 @@ Once the project is on GitHub, `.github/workflows/checks.yml` runs all of these 
 - Accounts for email, card payments and texts (plus Claude, if you turn it on), tested and with BAAs where needed
 - A clinician's review of the assistant's emergency rules and health answers, and emergency numbers checked for every country you serve
 - 837P and 837I test files accepted by your clearinghouse
-- A video server covered by a BAA
 - Terms, a privacy policy and a Notice of Privacy Practices written by a lawyer, plus a HIPAA risk assessment

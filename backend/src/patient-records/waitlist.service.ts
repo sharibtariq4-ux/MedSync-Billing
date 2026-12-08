@@ -44,10 +44,11 @@ export class WaitlistService {
     return entries.map((entry) => ({ ...entry, providerName: entry.providerId ? name.get(entry.providerId) ?? null : null, waitingDays: Math.floor((Date.now() - entry.createdAt.getTime()) / 86_400_000) }));
   }
 
-  async create(input: WaitlistInput, user: AuthenticatedUser, ipAddress?: string, byPatientId?: string) {
-    const patientId = byPatientId ?? input.patientId;
+  /** Staff (the front desk) add a patient to the waitlist. Patients can't add themselves. */
+  async create(input: WaitlistInput, user: AuthenticatedUser, ipAddress?: string) {
+    const patientId = input.patientId;
     if (!patientId) throw new BadRequestException("Choose the patient.");
-    const patient = await this.prisma.patient.findFirst({ where: { id: patientId, organizationId: user.organizationId }, select: { id: true, firstName: true, lastName: true } });
+    const patient = await this.prisma.patient.findFirst({ where: { id: patientId, organizationId: user.organizationId }, select: { id: true, userId: true } });
     if (!patient) throw new NotFoundException("Patient not found.");
     if (input.providerId) {
       const provider = await this.prisma.provider.findFirst({ where: { id: input.providerId, organizationId: user.organizationId }, select: { id: true } });
@@ -71,14 +72,15 @@ export class WaitlistService {
           createdById: user.id,
         },
       });
-      await recordAudit(tx, user, "WAITLIST_ADDED", "WaitlistEntry", created.id, { details: { patientId, byPatient: Boolean(byPatientId) }, ipAddress });
+      await recordAudit(tx, user, "WAITLIST_ADDED", "WaitlistEntry", created.id, { details: { patientId }, ipAddress });
       return created;
     });
-    if (byPatientId) {
-      await this.notifications.notifyRoles(user.organizationId, [UserRole.RECEPTIONIST], {
+    if (patient.userId) {
+      await this.notifications.notifyUser(user.organizationId, patient.userId, {
         type: "WAITLIST_JOINED",
-        title: `${patient.firstName} ${patient.lastName} joined the waitlist`,
-        link: "/dashboard/waitlist",
+        title: "You were added to the waitlist",
+        body: "The front desk will contact you if an earlier time opens up.",
+        link: "/dashboard/patient/waitlist",
       });
     }
     return entry;
@@ -155,6 +157,7 @@ export class WaitlistService {
   }
 
   /* ---------- Patient portal ---------- */
+  // Patients only see and withdraw their own entries. The front desk adds them (create above).
 
   async mine(user: AuthenticatedUser) {
     const patient = await this.ownPatient(user);
@@ -162,11 +165,6 @@ export class WaitlistService {
       where: { organizationId: user.organizationId, patientId: patient.id, status: { in: ["WAITING", "OFFERED"] } },
       orderBy: { createdAt: "desc" },
     });
-  }
-
-  async join(input: WaitlistInput, user: AuthenticatedUser, ipAddress?: string) {
-    const patient = await this.ownPatient(user);
-    return this.create(input, user, ipAddress, patient.id);
   }
 
   async leave(id: string, user: AuthenticatedUser, ipAddress?: string) {

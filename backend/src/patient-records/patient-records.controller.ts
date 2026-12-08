@@ -246,11 +246,6 @@ export class PortalRecordsController {
     return this.waitlist.mine(user);
   }
 
-  @Post("waitlist")
-  joinWaitlist(@Body() dto: WaitlistDto, @CurrentUser() user: AuthenticatedUser, @Req() request: Request) {
-    return this.waitlist.join({ ...dto, patientId: undefined }, user, request.ip);
-  }
-
   @Delete("waitlist/:id")
   leaveWaitlist(@Param("id") id: string, @CurrentUser() user: AuthenticatedUser, @Req() request: Request) {
     return this.waitlist.leave(id, user, request.ip);

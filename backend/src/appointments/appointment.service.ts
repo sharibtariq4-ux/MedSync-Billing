@@ -7,7 +7,7 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import { AppointmentStatus, PatientStatus, Prisma, UserRole } from "@prisma/client";
-import { randomBytes, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { AuthenticatedUser } from "../auth/auth.types";
 import { FormsService } from "../patient-records/forms.service";
 import { WaitlistService } from "../patient-records/waitlist.service";
@@ -226,7 +226,6 @@ export class AppointmentService {
           locationId: resources.locationId,
           roomId: resources.roomId,
           equipmentIds: resources.equipmentIds,
-          telehealthRoom: dto.visitType === "TELEHEALTH" ? randomBytes(12).toString("base64url") : null,
           addOns: addOns as unknown as Prisma.InputJsonValue,
         },
         select: appointmentSelect,
@@ -402,7 +401,6 @@ export class AppointmentService {
           roomId: resources.roomId,
           equipmentIds: resources.equipmentIds,
           ...(dto.addOnIds ? { addOns: addOns as unknown as Prisma.InputJsonValue } : {}),
-          ...((dto.visitType ?? existing.visitType) === "TELEHEALTH" && !existing.telehealthRoom ? { telehealthRoom: randomBytes(12).toString("base64url") } : {}),
           // A new time needs to be confirmed with the patient again.
           ...(timeChanged ? { status: S.SCHEDULED, confirmedAt: null } : {}),
         },
@@ -728,7 +726,6 @@ export class AppointmentService {
           locationId: resources.locationId,
           roomId: resources.roomId,
           openForPortal: dto.openForPortal ?? true,
-          telehealthRoom: dto.visitType === "TELEHEALTH" ? randomBytes(12).toString("base64url") : null,
           createdById: user.id,
         },
       });
@@ -772,7 +769,6 @@ export class AppointmentService {
           reason: session.title,
           locationId: session.locationId,
           roomId: session.roomId,
-          telehealthRoom: session.telehealthRoom,
           groupSessionId: session.id,
           bookedVia: actor === "patient" ? "PORTAL" : "STAFF",
         },
@@ -946,37 +942,6 @@ export class AppointmentService {
     return { locationId, roomId, equipmentIds };
   }
 
-  /**
-   * The meeting link for a video visit, for the patient, their provider or staff.
-   * Available from 30 minutes before until an hour after the visit.
-   */
-  async videoLink(id: string, user: AuthenticatedUser, ipAddress?: string) {
-    const appointment = await this.prisma.appointment.findFirst({
-      where: { id, ...this.scope(user) },
-      select: { id: true, visitType: true, startsAt: true, endsAt: true, status: true, telehealthRoom: true },
-    });
-    if (!appointment) throw new NotFoundException("Appointment not found.");
-    if (appointment.visitType !== "TELEHEALTH") throw new BadRequestException("This isn't a video visit.");
-    if (appointment.status === S.CANCELLED || appointment.status === S.NO_SHOW || appointment.status === S.COMPLETED) {
-      throw new BadRequestException("This visit is no longer open.");
-    }
-    const now = Date.now();
-    if (now < appointment.startsAt.getTime() - 30 * 60_000) throw new BadRequestException("The video room opens 30 minutes before the visit.");
-    if (now > appointment.endsAt.getTime() + 60 * 60_000) throw new BadRequestException("This video visit has ended.");
-    let room = appointment.telehealthRoom;
-    if (!room) {
-      room = randomBytes(12).toString("base64url");
-      await this.prisma.appointment.update({ where: { id }, data: { telehealthRoom: room } });
-    }
-    const org = await this.prisma.organization.findUniqueOrThrow({ where: { id: user.organizationId }, select: { telehealthBaseUrl: true } });
-    const base = (org.telehealthBaseUrl?.trim() || "https://meet.jit.si").replace(/\/$/, "");
-    await recordAudit(this.prisma, user, "TELEHEALTH_JOINED", "Appointment", id, { ipAddress });
-    return {
-      url: `${base}/MedSync-${room}`,
-      publicServer: base === "https://meet.jit.si",
-    };
-  }
-
   /** Serializable isolation so two bookings can't take the same slot concurrently. */
   private async serializable<T>(work: (transaction: Prisma.TransactionClient) => Promise<T>): Promise<T> {
     try {
@@ -1088,7 +1053,6 @@ export class AppointmentService {
         (appointment.status === S.SCHEDULED || appointment.status === S.CONFIRMED) &&
         (actor !== "patient" ||
           (!appointment.groupSessionId && appointment.startsAt.getTime() - Date.now() >= PATIENT_CANCELLATION_NOTICE_HOURS * 3_600_000)),
-      isVideoVisit: appointment.visitType === "TELEHEALTH",
       addOns: parseAddOns(addOns),
     };
   }

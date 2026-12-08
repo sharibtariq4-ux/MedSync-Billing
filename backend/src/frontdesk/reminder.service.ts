@@ -5,16 +5,14 @@ import { runAsDemo } from "../common/demo-mode";
 import { zonedParts } from "../common/zoned-time";
 import { NotificationService } from "../notifications/notification.service";
 import { PrismaService } from "../prisma/prisma.service";
-import { MeetingService } from "./meeting.service";
 import { QueueService } from "./queue.service";
 
 /** How long before the start the "about to begin" notice goes out. */
 export const STARTING_SOON_MS = 15 * 60_000;
 
 /**
- * Every minute: "Your appointment is about to begin" for visits starting in the next 15 minutes,
- * and a reminder to both people before an online meeting. A marker row per visit makes each
- * notice go out once, even with several API servers running.
+ * Every minute: "Your appointment is about to begin" for visits starting in the next 15 minutes.
+ * A marker row per visit makes each notice go out once, even with several API servers running.
  */
 @Injectable()
 export class ReminderService {
@@ -24,7 +22,6 @@ export class ReminderService {
     private readonly prisma: PrismaService,
     private readonly notifications: NotificationService,
     private readonly queue: QueueService,
-    private readonly meetings: MeetingService,
   ) {}
 
   @Cron("0 * * * * *", { name: "starting-soon" })
@@ -57,20 +54,6 @@ export class ReminderService {
       sent += 1;
     }
 
-    const meetings = await this.prisma.meeting.findMany({
-      where: { kind: "SCHEDULED", status: "SCHEDULED", startsAt: { gt: now, lte: soon } },
-      include: {
-        patient: { select: { id: true, firstName: true, lastName: true, memberCode: true, userId: true, email: true, phone: true } },
-        provider: { select: { id: true, fullName: true, userId: true } },
-        organization: { select: { isPublicDemo: true } },
-      },
-      take: 500,
-    });
-    for (const { organization, ...meeting } of meetings) {
-      if (!(await this.once(meeting.organizationId, "MEETING_REMINDER", meeting.id))) continue;
-      await runAsDemo(organization.isPublicDemo, () => this.meetings.remind(meeting));
-      sent += 1;
-    }
     return sent;
   }
 
@@ -89,7 +72,7 @@ export class ReminderService {
       await this.notifications.notifyUser(visit.organizationId, visit.patient.userId, {
         type: "APPOINTMENT_STARTING",
         title: "Your appointment is about to begin. Please get ready.",
-        body: `Your ${visit.visitType === "TELEHEALTH" ? "video visit" : "visit"} with ${visit.provider.fullName} starts at ${time}.`,
+        body: `Your ${visit.visitType === "TELEHEALTH" ? "telehealth visit" : "visit"} with ${visit.provider.fullName} starts at ${time}.`,
         link: "/dashboard/appointments",
       });
     }

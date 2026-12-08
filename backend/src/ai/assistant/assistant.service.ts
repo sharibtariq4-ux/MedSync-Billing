@@ -28,7 +28,7 @@ type Flow = {
   date?: string;
   minutes?: number;
   unsure?: boolean;
-  video?: boolean;
+  telehealth?: boolean;
   visitId?: string;
   reason?: string;
   access?: "ON" | "OFF" | "BLOCKED";
@@ -1242,7 +1242,7 @@ export class AssistantService {
       flow.specialty = specialty.name;
       flow.providerId = undefined;
     }
-    if (/\b(video|online|telehealth)\b/.test(text)) flow.video = true;
+    if (/\b(online|telehealth)\b/.test(text)) flow.telehealth = true;
     if (user.role !== UserRole.PATIENT) {
       const question = await this.needPatient(context, flow);
       if (question) return question;
@@ -1293,7 +1293,7 @@ export class AssistantService {
         patient: flow.patientId ? { id: flow.patientId } : { userId: user.id },
       },
     });
-    const visitType = flow.video ? "TELEHEALTH" : seenBefore ? "FOLLOW_UP" : "NEW_PATIENT";
+    const visitType = flow.telehealth ? "TELEHEALTH" : seenBefore ? "FOLLOW_UP" : "NEW_PATIENT";
     const rows = await this.slotsFor(context, doctors, flow.date, visitType);
     const open = rows.filter((row) => row.slots.length);
     if (!open.length) {

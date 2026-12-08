@@ -116,10 +116,6 @@ export const NOTIFICATION_TYPE_CATEGORY: Record<string, NotificationCategory> = 
   QUEUE_APPROACHING: "appointments",
   QUEUE_SELF_JOINED: "patients",
   APPOINTMENT_STARTING: "appointments",
-  MEETING_SCHEDULED: "appointments",
-  MEETING_REMINDER: "appointments",
-  MEETING_CANCELLED: "appointments",
-  CALL_STARTED: "appointments",
   PATIENT_UPDATE: "appointments",
 };
 

@@ -18,7 +18,7 @@ export type NotificationInput = {
  * No "you have a notification" email for these: appointment reminders send their own email,
  * and queue and "starting now" notices only matter in the moment.
  */
-const EMAILED_ELSEWHERE = ["APPOINTMENT_REMINDER", "QUEUE_NEXT", "QUEUE_CALLED", "QUEUE_APPROACHING", "QUEUE_SELF_JOINED", "APPOINTMENT_STARTING", "MEETING_REMINDER", "CALL_STARTED"];
+const EMAILED_ELSEWHERE = ["APPOINTMENT_REMINDER", "QUEUE_NEXT", "QUEUE_CALLED", "QUEUE_APPROACHING", "QUEUE_SELF_JOINED", "APPOINTMENT_STARTING"];
 
 const notificationSelect = {
   id: true,

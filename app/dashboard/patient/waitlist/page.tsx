@@ -1,26 +1,23 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import Alert from "../../../components/ui/Alert";
 import Button from "../../../components/ui/Button";
 import Card from "../../../components/ui/Card";
 import Spinner from "../../../components/ui/Spinner";
 import StatusBadge from "../../../components/ui/StatusBadge";
-import TextField, { fieldControlClass } from "../../../components/ui/TextField";
 import { listBookableProviders, type BookableProvider } from "../../../lib/api-client";
 import { formatDate, formatDateTime } from "../../../lib/labels";
-import { joinWaitlist, leaveWaitlist, listMyWaitlist, type WaitlistEntry } from "../../../lib/records-client";
+import { leaveWaitlist, listMyWaitlist, type WaitlistEntry } from "../../../lib/records-client";
 import { PageHeader } from "../../components/WorkspacePage";
 import TodayQueueCard from "../../components/TodayQueueCard";
 
-/** Patients ask to be told when an earlier appointment opens up. */
+/** Patient portal: shows the patient's waitlist entries and their status. Only the front desk adds patients to the waitlist. */
 export default function MyWaitlistPage() {
   const [entries, setEntries] = useState<WaitlistEntry[] | null>(null);
   const [providers, setProviders] = useState<BookableProvider[]>([]);
-  const [form, setForm] = useState({ providerId: "", earliestDate: "", latestDate: "", preferredTimes: "", notes: "" });
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
-  const [busy, setBusy] = useState(false);
   const [reload, setReload] = useState(0);
 
   useEffect(() => {
@@ -37,28 +34,6 @@ export default function MyWaitlistPage() {
     };
   }, [reload]);
 
-  async function join() {
-    setBusy(true);
-    setError("");
-    setNotice("");
-    try {
-      await joinWaitlist({
-        providerId: form.providerId || null,
-        earliestDate: form.earliestDate || null,
-        latestDate: form.latestDate || null,
-        preferredTimes: form.preferredTimes.trim() || null,
-        notes: form.notes.trim() || null,
-      });
-      setForm({ providerId: "", earliestDate: "", latestDate: "", preferredTimes: "", notes: "" });
-      setNotice("You're on the waitlist. We'll let you know if an earlier time opens up.");
-      setReload((value) => value + 1);
-    } catch (joinError) {
-      setError(joinError instanceof Error ? joinError.message : "You couldn't be added.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
   async function leave(entry: WaitlistEntry) {
     try {
       await leaveWaitlist(entry.id);
@@ -72,10 +47,9 @@ export default function MyWaitlistPage() {
 
   return (
     <>
-      <PageHeader eyebrow="Appointments" title="Waitlist" description="Want to be seen sooner? Join the waitlist and the practice will contact you when an earlier time opens up." />
+      <PageHeader eyebrow="Appointments" title="Waitlist" description="Want to be seen sooner? Ask the front desk to add you to the waitlist. Your waitlist entries and their status show here." />
       {error && <div className="mb-6"><Alert tone="error">{error}</Alert></div>}
-      {notice && <div className="mb-6"><Alert tone="success">{notice}</Alert></div>}
-      <TodayQueueCard />
+            <TodayQueueCard />
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
         <Card title="You're waiting for">
           {!entries ? (
@@ -98,30 +72,20 @@ export default function MyWaitlistPage() {
                   </div>
                   <div className="flex items-center gap-2">
                     <StatusBadge tone={entry.status === "OFFERED" ? "success" : "info"}>{entry.status === "OFFERED" ? "Time offered" : "Waiting"}</StatusBadge>
-                    <Button size="sm" variant="ghost" onClick={() => leave(entry)}>Leave</Button>
+                    <Button size="sm" variant="ghost" onClick={() => leave(entry)}>Withdraw</Button>
                   </div>
                 </li>
               ))}
             </ul>
           )}
         </Card>
-        <Card title="Join the waitlist">
-          <div className="space-y-3 text-sm">
-            <label className="block">
-              <span className="mb-1 block font-semibold text-ink">Provider</span>
-              <select className={fieldControlClass} value={form.providerId} onChange={(event) => setForm({ ...form, providerId: event.target.value })}>
-                <option value="">Any provider</option>
-                {providers.map((provider) => <option key={provider.id} value={provider.id}>{provider.fullName}</option>)}
-              </select>
-            </label>
-            <div className="grid grid-cols-2 gap-3">
-              <TextField label="From" type="date" value={form.earliestDate} onChange={(event) => setForm({ ...form, earliestDate: event.target.value })} />
-              <TextField label="Until" type="date" value={form.latestDate} onChange={(event) => setForm({ ...form, latestDate: event.target.value })} />
-            </div>
-            <TextField label="Best times (optional)" placeholder="Mornings, or Tue/Thu after 3pm" value={form.preferredTimes} maxLength={200} onChange={(event) => setForm({ ...form, preferredTimes: event.target.value })} />
-            <TextField label="Anything else? (optional)" value={form.notes} maxLength={1000} onChange={(event) => setForm({ ...form, notes: event.target.value })} />
-            <Button fullWidth onClick={join} loading={busy} loadingLabel="Adding…">Join the waitlist</Button>
-          </div>
+        <Card title="How the waitlist works">
+          <ol className="list-decimal space-y-2 pl-5 text-sm text-ink-muted">
+            <li>Book or request an appointment under <Link href="/dashboard/appointments" className="font-semibold text-brand-blue hover:underline">Appointments</Link>.</li>
+            <li>If you&apos;d like to be seen sooner, ask the front desk (call, or send a <Link href="/dashboard/messages" className="font-semibold text-brand-blue hover:underline">message</Link>).</li>
+            <li>The front desk adds you to the waitlist. It shows here, with its status.</li>
+            <li>When an earlier time opens up, the front desk offers it to you.</li>
+          </ol>
         </Card>
       </div>
     </>

@@ -17,7 +17,7 @@ const VISIT_LABEL: Record<string, string> = {
   ANNUAL_WELLNESS: "Annual wellness visit",
   SICK_VISIT: "Sick visit",
   PROCEDURE: "Procedure",
-  TELEHEALTH: "Video visit",
+  TELEHEALTH: "Telehealth",
 };
 
 /**

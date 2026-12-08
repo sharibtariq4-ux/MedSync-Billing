@@ -1,6 +1,6 @@
 import { apiRequest } from "./api-client";
 
-/* Stage 7d: locations & rooms, video visits, scores, treatment plans, note templates,
+/* Stage 7d: locations & rooms, scores, treatment plans, note templates,
  * reviews, timesheets and patient import. */
 
 export type Location = { id: string; name: string; address: string | null; phone: string | null; active: boolean };
@@ -15,8 +15,6 @@ export const saveLocation = (id: string | null, input: Partial<Omit<Location, "i
   apiRequest<Location>(id ? `/locations/${encodeURIComponent(id)}` : "/locations", { method: id ? "PATCH" : "POST", body: JSON.stringify(input) });
 export const saveRoom = (id: string | null, input: Partial<Omit<Room, "id">>) =>
   apiRequest<Room>(id ? `/rooms/${encodeURIComponent(id)}` : "/rooms", { method: id ? "PATCH" : "POST", body: JSON.stringify(input) });
-
-export const getVideoLink = (appointmentId: string) => apiRequest<{ url: string; publicServer: boolean }>(`/appointments/${encodeURIComponent(appointmentId)}/video`);
 
 export type ScoreSeries = { templateId: string; name: string; results: Array<{ id: string; date: string | null; score: number; label: string | null }> };
 export const getFormScores = (patientId: string) => apiRequest<ScoreSeries[]>(`/patients/${encodeURIComponent(patientId)}/form-scores`);

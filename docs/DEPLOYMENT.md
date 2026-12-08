@@ -38,9 +38,6 @@ Nothing here is live until the steps below are done with your own Vercel and Rai
 | `PUBLIC_APP_URL` | The same website address. QR codes and patient links use it |
 | `TRUST_PROXY` | `2` (Railway's proxy plus Vercel), so sign-in history and rate limits see the real visitor address. Check a sign-in in Login Activity shows your own IP; adjust if not |
 | `UPLOAD_DIR` | `/data/storage` (on the volume) |
-| `VIDEO_PROVIDER` | `jitsi` or `daily` (see section 5) |
-| `VIDEO_BASE_URL` | Your Jitsi server, if `jitsi` |
-| `DAILY_API_KEY` | If `daily` |
 | `SMTP_*`, `MAIL_FROM`, `CONTACT_INBOX` | Email, as in `backend/.env.example` |
 | `TEST_CHECKOUT` | Leave unset in production (it allows test purchases) |
 
@@ -74,22 +71,10 @@ The ICD-10-CM and HCPCS files are free downloads from cms.gov (see the top of
 
 - Sign in to each portal. Cookies should show `Secure` and `HttpOnly` (browser developer tools).
 - Patient QR Code → "Waiting-list QR code": no "localhost" warning. Scan it with a phone on mobile data and join the queue.
-- Online Meetings → schedule one 20 minutes ahead and join it from two devices.
 - Upload a document, restart the API service, and open it again (the volume keeps it).
 
-## 5. Video calls: free tiers and limits
+## 5. What stays on your side
 
-| Provider | Cost | Notes |
-| --- | --- | --- |
-| **Jitsi, `meet.jit.si`** | Free | A public test server. It may ask the first person to sign in, and it isn't meant for production or health data. Fine for trying the feature. |
-| **Jitsi, your own server** | Server cost only | Set `VIDEO_BASE_URL`. Full control of where calls go. |
-| **8x8 JaaS** (hosted Jitsi) | Free developer tier, then paid by monthly active users | https://jitsi.org/jaas/ |
-| **Daily** | 10,000 participant-minutes free each month, then about $0.004 per participant-minute | Private rooms created per meeting; set `VIDEO_PROVIDER=daily` and `DAILY_API_KEY`. https://www.daily.co/pricing/video-sdk/ |
-
-Health data on video calls in the US needs a provider that signs a BAA (Daily and 8x8 offer them on paid plans).
-
-## 6. What stays on your side
-
-- A HIPAA-ready setup needs BAAs with every service that stores or carries patient data (hosting, database, email, video). Vercel and Railway offer these only on certain plans; check before using real patient data.
+- A HIPAA-ready setup needs BAAs with every service that stores or carries patient data (hosting, database, email). Vercel and Railway offer these only on certain plans; check before using real patient data.
 - Backups: turn on Railway's PostgreSQL backups, and keep `DATA_ENCRYPTION_KEY` somewhere safe outside Railway.
 - Claims aren't sent to payers automatically. MedSync creates 837P/837I files; a clearinghouse contract and its connection details are needed to send them.

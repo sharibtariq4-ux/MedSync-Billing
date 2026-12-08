@@ -46,8 +46,6 @@ export class UpdateOrganizationDto {
   @IsOptional() @IsBoolean() allowPatientSelfRegistration?: boolean;
   /** Staff must turn on two-step sign-in. */
   @IsOptional() @IsBoolean() requireTwoFactor?: boolean;
-  /** Video visit server, e.g. https://meet.example.org (self-hosted Jitsi). Empty = public Jitsi Meet. */
-  @IsOptional() @ValidateIf((_object, value) => value !== "") @IsUrl({ protocols: ["https"], require_protocol: true }) @MaxLength(200) telehealthBaseUrl?: string;
   @IsOptional() @IsBoolean() reviewRequestsEnabled?: boolean;
   @IsOptional() @ValidateIf((_object, value) => value !== "") @IsUrl({ protocols: ["https"], require_protocol: true }) @MaxLength(500) publicReviewUrl?: string;
 

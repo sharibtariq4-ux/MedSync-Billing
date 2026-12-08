@@ -69,12 +69,6 @@ export class AppointmentController {
     return this.appointments.cancelGroup(id, dto.reason, user, request.ip);
   }
 
-  @Get(":id/video")
-  video(@Param("id") id: string, @CurrentUser() user: AuthenticatedUser, @Req() request: Request) {
-    this.assertCanRead(user);
-    return this.appointments.videoLink(id, user, request.ip);
-  }
-
   @Post("series")
   @RequirePermissions(Permission.AppointmentsWrite)
   createSeries(@Body() dto: CreateSeriesDto, @CurrentUser() user: AuthenticatedUser, @Req() request: Request) {

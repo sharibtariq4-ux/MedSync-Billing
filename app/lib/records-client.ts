@@ -142,7 +142,6 @@ export const addToWaitlist = (input: WaitlistInput) => apiRequest<WaitlistEntry>
 export const updateWaitlist = (id: string, input: WaitlistInput & { status?: WaitlistEntry["status"]; offeredSlot?: string | null }) =>
   apiRequest<WaitlistEntry>(`/waitlist/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(input) });
 export const listMyWaitlist = () => apiRequest<WaitlistEntry[]>("/portal/waitlist");
-export const joinWaitlist = (input: WaitlistInput) => apiRequest<WaitlistEntry>("/portal/waitlist", { method: "POST", body: JSON.stringify(input) });
 export const leaveWaitlist = (id: string) => apiRequest<{ removed: true }>(`/portal/waitlist/${encodeURIComponent(id)}`, { method: "DELETE" });
 
 /* ---------- Recurring visits ---------- */

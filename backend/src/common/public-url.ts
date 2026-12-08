@@ -2,7 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import type { ConfigService } from "@nestjs/config";
 
 /**
- * The website address a patient's phone opens (links in QR codes, waiting-list and meeting links).
+ * The website address a patient's phone opens (links in QR codes and waiting-list links).
  * PUBLIC_APP_URL is the public address (https://app.example.com, or this PC's Wi-Fi address while
  * testing). Without it, FRONTEND_ORIGIN is used, which is often http://localhost:3000: fine on this
  * computer, but a phone can't open it.

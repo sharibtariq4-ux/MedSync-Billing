@@ -1,7 +1,6 @@
 /**
  * Stage 16 against the real database: the waiting-room queue (staff and self-join by link, no
- * duplicates, wrong details refused, positions, call next, reorder), online meetings (clashes,
- * notices, who sees the link), updates to patients, time-off decisions with a note, the patient
+ * duplicates, wrong details refused, positions, call next, reorder), updates to patients, time-off decisions with a note, the patient
  * export by role and the medical chart. Creates its own hospital and deletes only that afterwards.
  */
 const { test, before, after } = require("node:test");
@@ -10,7 +9,6 @@ const { randomUUID } = require("node:crypto");
 const { PrismaClient } = require("@prisma/client");
 const { permissionsForRole } = require("../../dist/auth/permissions.js");
 const { QueueService } = require("../../dist/frontdesk/queue.service.js");
-const { MeetingService } = require("../../dist/frontdesk/meeting.service.js");
 const { PatientUpdateService } = require("../../dist/frontdesk/patient-update.service.js");
 const { StaffingService } = require("../../dist/practice/staffing.service.js");
 const { PatientChartService } = require("../../dist/patients/patient-chart.service.js");
@@ -26,12 +24,10 @@ const notifications = {
   notifyUser: async (organizationId, userId, notice) => void told.push({ userId, ...notice }),
   notifyRoles: async (organizationId, roles, notice) => void told.push({ roles, ...notice }),
 };
-const settings = { PUBLIC_APP_URL: "https://clinic.example.test", VIDEO_PROVIDER: "jitsi", VIDEO_BASE_URL: "https://meet.example.test" };
+const settings = { PUBLIC_APP_URL: "https://clinic.example.test" };
 const config = { get: (key, fallback) => settings[key] ?? fallback, getOrThrow: (key) => settings[key] };
-const noMail = { isConfigured: () => false, canSendContact: () => false, send: async () => undefined };
 
 const queue = new QueueService(prisma, notifications, config);
-const meetings = new MeetingService(prisma, notifications, noMail, config);
 const updates = new PatientUpdateService(prisma, notifications);
 const staffing = new StaffingService(prisma, notifications);
 const charts = new PatientChartService(prisma);
@@ -163,37 +159,6 @@ test("reorder, call next, serve: positions and notices update", async () => {
   day = await queue.list(user);
   assert.equal(day.entries.find((row) => row.id === called.id).status, "WAITING", "back in line after a mistake");
   await assert.rejects(queue.list(await as(biller)), "billers don't see the waiting room");
-});
-
-test("meetings: the front desk books them, clashes are refused, only the desk sees the raw link", async () => {
-  const user = await as(desk);
-  const startsAt = new Date(Date.now() + 2 * 86_400_000);
-  startsAt.setUTCHours(10, 0, 0, 0);
-  const meeting = await meetings.create({ patientId: alice.id, providerId: provider.id, startsAt: startsAt.toISOString(), durationMinutes: 30, mode: "VIDEO" }, user);
-  assert.equal(meeting.status, "SCHEDULED");
-  assert.match(meeting.joinUrl, /^https:\/\/meet\.example\.test\/MedSync/);
-  assert.ok(told.some((notice) => notice.userId === patientUser.id && notice.type === "MEETING_SCHEDULED"));
-  assert.ok(told.some((notice) => notice.userId === doctorUser.id && notice.type === "MEETING_SCHEDULED"));
-  await assert.rejects(
-    meetings.create({ patientId: bob.id, providerId: provider.id, startsAt: new Date(startsAt.getTime() + 10 * 60_000).toISOString(), durationMinutes: 30, mode: "AUDIO" }, user),
-    /another meeting/,
-  );
-  await assert.rejects(meetings.create({ patientId: bob.id, providerId: provider.id, startsAt: startsAt.toISOString(), mode: "AUDIO" }, await as(patientUser)), "patients can't book");
-
-  const seen = await meetings.list(await as(patientUser));
-  assert.equal(seen.meetings.length, 1, "the patient sees their meeting");
-  assert.equal(seen.meetings[0].joinUrl, null, "and joins through the Join button, not a stored link");
-  assert.equal((await meetings.list(await as(biller)).catch(() => ({ meetings: [] }))).meetings.length, 0);
-  await assert.rejects(meetings.join(meeting.id, await as(patientUser)), /opens 15 minutes before/);
-
-  await meetings.cancel(meeting.id, user);
-  assert.ok(told.some((notice) => notice.type === "MEETING_CANCELLED"));
-
-  const call = await meetings.startCall({ with: "DOCTOR", providerId: otherProvider.id, mode: "AUDIO" }, user);
-  assert.equal(call.kind, "INSTANT");
-  assert.match(call.joinUrl, /startAudioOnly=true/);
-  const room = await meetings.join(call.id, user);
-  assert.ok(room.joinUrl);
 });
 
 test("updates to patients reach their portal; patients without an account are reported", async () => {

@@ -48,7 +48,6 @@ type Form = {
   taxId: string;
   allowPatientSelfRegistration: boolean;
   requireTwoFactor: boolean;
-  telehealthBaseUrl: string;
   reviewRequestsEnabled: boolean;
   publicReviewUrl: string;
   hospitalEmail: string;
@@ -74,7 +73,6 @@ function toForm(org: OrganizationSettings): Form {
     taxId: org.taxId ?? "",
     allowPatientSelfRegistration: org.allowPatientSelfRegistration,
     requireTwoFactor: org.requireTwoFactor ?? false,
-    telehealthBaseUrl: org.telehealthBaseUrl ?? "",
     reviewRequestsEnabled: org.reviewRequestsEnabled ?? false,
     publicReviewUrl: org.publicReviewUrl ?? "",
     hospitalEmail: org.hospitalEmail ?? "",
@@ -265,20 +263,8 @@ function OrganizationForm({
         />
       </Card>
 
-      <Card title="Video visits & patient ratings">
+      <Card title="Patient ratings">
         <div className="space-y-4">
-          <label className="block text-sm">
-            <span className="mb-1.5 block font-semibold text-ink">Video visit server</span>
-            <input
-              className={fieldControlClass}
-              placeholder="https://meet.jit.si (public, default)"
-              value={form.telehealthBaseUrl}
-              onChange={(event) => set("telehealthBaseUrl", event.target.value)}
-            />
-            <span className="mt-1 block text-xs text-ink-muted">
-              Leave empty to use the free public Jitsi Meet server. For patient care, use a Jitsi server you host or one covered by a business associate agreement, and enter its https address here.
-            </span>
-          </label>
           <Toggle
             label="Ask patients to rate their visits"
             description="After a completed visit, patients with a portal account are asked for 1–5 stars and a comment. Turn on the “Ask patients to rate their visit” automation too."

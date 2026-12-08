@@ -14,7 +14,6 @@ const organizationSelect = {
   timezone: true,
   allowPatientSelfRegistration: true,
   requireTwoFactor: true,
-  telehealthBaseUrl: true,
   reviewRequestsEnabled: true,
   publicReviewUrl: true,
   contactEmail: true,
