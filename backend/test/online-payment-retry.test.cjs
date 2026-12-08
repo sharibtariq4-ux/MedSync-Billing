@@ -1,7 +1,7 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { Prisma } = require("@prisma/client");
-const { OnlinePaymentService } = require("../dist/payments-online/online-payment.service.js");
+const { OnlinePaymentService } = require("../dist/revenue-cycle/payments-online/online-payment.service.js");
 
 const known = (code) => new Prisma.PrismaClientKnownRequestError(code, { code, clientVersion: "test" });
 const service = new OnlinePaymentService({}, {}, {}, {}, {});

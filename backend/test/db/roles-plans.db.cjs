@@ -10,15 +10,15 @@ const { randomUUID } = require("node:crypto");
 const { PrismaClient } = require("@prisma/client");
 const { hash } = require("bcryptjs");
 const { JwtService } = require("@nestjs/jwt");
-const { permissionsForRole } = require("../../dist/auth/permissions.js");
-const { ProfilesService } = require("../../dist/auth/profiles.service.js");
-const { AuthService } = require("../../dist/auth/auth.service.js");
-const { EnrollmentService } = require("../../dist/accounts/enrollment.service.js");
-const { PanelService } = require("../../dist/accounts/panel.service.js");
-const { ChatService } = require("../../dist/chat/chat.service.js");
-const { AppointmentService } = require("../../dist/appointments/appointment.service.js");
-const { InvitationService } = require("../../dist/invitations/invitation.service.js");
-const { UserService } = require("../../dist/users/user.service.js");
+const { permissionsForRole } = require("../../dist/access/auth/permissions.js");
+const { ProfilesService } = require("../../dist/access/auth/profiles.service.js");
+const { AuthService } = require("../../dist/access/auth/auth.service.js");
+const { EnrollmentService } = require("../../dist/access/accounts/enrollment.service.js");
+const { PanelService } = require("../../dist/access/accounts/panel.service.js");
+const { ChatService } = require("../../dist/practice-operations/chat/chat.service.js");
+const { AppointmentService } = require("../../dist/front-desk/appointments/appointment.service.js");
+const { InvitationService } = require("../../dist/access/invitations/invitation.service.js");
+const { UserService } = require("../../dist/access/users/user.service.js");
 
 if (process.env.NODE_ENV === "production") throw new Error("Never run these tests against production.");
 

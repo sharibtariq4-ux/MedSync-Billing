@@ -4,11 +4,11 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { createHmac } = require("node:crypto");
-const { dataKey, decryptBuffer, encryptBuffer, isEncrypted } = require("../dist/common/encryption.js");
-const { PrivateFileStore } = require("../dist/common/file-storage.js");
-const { PracticeCredentials } = require("../dist/integrations/practice-credentials.service.js");
-const { NotificationService } = require("../dist/notifications/notification.service.js");
-const { StripeService } = require("../dist/payments-online/stripe.service.js");
+const { dataKey, decryptBuffer, encryptBuffer, isEncrypted } = require("../dist/platform/common/encryption.js");
+const { PrivateFileStore } = require("../dist/platform/common/file-storage.js");
+const { PracticeCredentials } = require("../dist/platform/integrations/practice-credentials.service.js");
+const { NotificationService } = require("../dist/platform/notifications/notification.service.js");
+const { StripeService } = require("../dist/revenue-cycle/payments-online/stripe.service.js");
 
 const key = dataKey("k".repeat(40));
 const otherKey = dataKey("z".repeat(40));

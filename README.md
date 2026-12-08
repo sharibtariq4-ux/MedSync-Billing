@@ -41,7 +41,7 @@ The limits for each package are in the Admin Panel (**Packages**), stored in the
 
 In `backend/`, `npm run seed:public-demo` makes the public demo hospital, **MedSync Demo Hospital (fictional)**. It has a doctor (DOC-9900), a front desk (REC-9900), a biller (BILL-9900), a patient (PAT-9900) and made-up sample patients, visits and claims. There is no demo administrator. Run it again to reset the four accounts. Add `-- --reset-data` to replace the sample patients, with dates around today. To use it on a server, run it with that server's `DATABASE_URL`.
 
-The sign-in pages show one-click buttons for these accounts when the website is built with `NEXT_PUBLIC_DEMO_LOGIN=true`. The password is shown on the page, so the hospital is locked down (`isPublicDemo`, see `backend/src/common/demo-mode.ts`):
+The sign-in pages show one-click buttons for these accounts when the website is built with `NEXT_PUBLIC_DEMO_LOGIN=true`. The password is shown on the page, so the hospital is locked down (`isPublicDemo`, see `backend/src/platform/common/demo-mode.ts`):
 
 - Demo accounts can't change their password, email, phone, two-step sign-in or sessions. They also can't make sign-in QR codes, join hospitals, save cards or pay online.
 - Nothing in the demo hospital sends an email or a text. That covers requests, automations and reminders.

@@ -1,7 +1,7 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { build837I } = require("../dist/billing/edi-837i.js");
-const { defaultInstitutional, institutionalProblems, normalizeInstitutional } = require("../dist/billing/institutional.js");
+const { build837I } = require("../dist/revenue-cycle/billing/edi-837i.js");
+const { defaultInstitutional, institutionalProblems, normalizeInstitutional } = require("../dist/revenue-cycle/billing/institutional.js");
 
 const base = { ...defaultInstitutional(new Date("2026-10-01T12:00:00Z"), "11"), statementTo: "2026-10-05" };
 const input = {

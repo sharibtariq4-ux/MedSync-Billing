@@ -4,7 +4,7 @@ import { HttpAdapterHost, NestFactory } from "@nestjs/core";
 import { NestExpressApplication } from "@nestjs/platform-express";
 import helmet from "helmet";
 import { AppModule } from "./app.module";
-import { PackageLimitFilter } from "./common/package-limit.filter";
+import { PackageLimitFilter } from "./platform/common/package-limit.filter";
 
 /** Startup sources that print one line per route or module (hundreds), and nothing else. */
 const STARTUP_NOISE = new Set(["RouterExplorer", "RoutesResolver", "InstanceLoader"]);

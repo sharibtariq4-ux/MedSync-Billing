@@ -2,7 +2,7 @@
  * Sends one test email to CONTACT_INBOX, the same way website questions are sent.
  * Run with: npm run mail:test
  */
-const { MailService } = require("../dist/mail/mail.service.js");
+const { MailService } = require("../dist/platform/mail/mail.service.js");
 
 async function main() {
   const inbox = process.env.CONTACT_INBOX?.trim();

@@ -7,13 +7,13 @@ const { test, before, after } = require("node:test");
 const assert = require("node:assert/strict");
 const { randomUUID } = require("node:crypto");
 const { PrismaClient } = require("@prisma/client");
-const { permissionsForRole } = require("../../dist/auth/permissions.js");
-const { QueueService } = require("../../dist/frontdesk/queue.service.js");
-const { PatientUpdateService } = require("../../dist/frontdesk/patient-update.service.js");
-const { StaffingService } = require("../../dist/practice/staffing.service.js");
-const { PatientChartService } = require("../../dist/patients/patient-chart.service.js");
-const { cleanPaperForm, cms1500Problems } = require("../../dist/billing/cms1500.js");
-const { onlyThisComputer } = require("../../dist/common/public-url.js");
+const { permissionsForRole } = require("../../dist/access/auth/permissions.js");
+const { QueueService } = require("../../dist/front-desk/frontdesk/queue.service.js");
+const { PatientUpdateService } = require("../../dist/front-desk/frontdesk/patient-update.service.js");
+const { StaffingService } = require("../../dist/practice-operations/practice/staffing.service.js");
+const { PatientChartService } = require("../../dist/clinical-care/patients/patient-chart.service.js");
+const { cleanPaperForm, cms1500Problems } = require("../../dist/revenue-cycle/billing/cms1500.js");
+const { onlyThisComputer } = require("../../dist/platform/common/public-url.js");
 
 if (process.env.NODE_ENV === "production") throw new Error("Never run these tests against production.");
 

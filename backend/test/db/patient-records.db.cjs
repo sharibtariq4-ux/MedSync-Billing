@@ -6,13 +6,13 @@ const { test, before, after } = require("node:test");
 const assert = require("node:assert/strict");
 const { randomUUID } = require("node:crypto");
 const { PrismaClient } = require("@prisma/client");
-const { PatientMergeService, PATIENT_TABLES } = require("../../dist/patients/patient-merge.service.js");
-const { PatientService } = require("../../dist/patients/patient.service.js");
-const { HealthRecordService } = require("../../dist/clinical/health-record.service.js");
-const { CareService } = require("../../dist/practice/care.service.js");
-const { PaymentService } = require("../../dist/billing/payment.service.js");
-const { StatementService } = require("../../dist/billing/statement.service.js");
-const { SalesService } = require("../../dist/sales/sales.service.js");
+const { PatientMergeService, PATIENT_TABLES } = require("../../dist/clinical-care/patients/patient-merge.service.js");
+const { PatientService } = require("../../dist/clinical-care/patients/patient.service.js");
+const { HealthRecordService } = require("../../dist/clinical-care/clinical/health-record.service.js");
+const { CareService } = require("../../dist/practice-operations/practice/care.service.js");
+const { PaymentService } = require("../../dist/revenue-cycle/billing/payment.service.js");
+const { StatementService } = require("../../dist/revenue-cycle/billing/statement.service.js");
+const { SalesService } = require("../../dist/revenue-cycle/sales/sales.service.js");
 
 if (process.env.NODE_ENV === "production") throw new Error("Never run these tests against production.");
 

@@ -4,9 +4,9 @@
  */
 const { test, beforeEach, afterEach } = require("node:test");
 const assert = require("node:assert/strict");
-const { MedicalSourcesService } = require("../dist/ai/assistant/sources/medical-sources.service.js");
-const { HealthSummaryService } = require("../dist/ai/assistant/sources/health-summary.service.js");
-const { labelBody, UNSAFE } = require("../dist/ai/assistant/sources/medical-text.js");
+const { MedicalSourcesService } = require("../dist/ai-assistant/ai/assistant/sources/medical-sources.service.js");
+const { HealthSummaryService } = require("../dist/ai-assistant/ai/assistant/sources/health-summary.service.js");
+const { labelBody, UNSAFE } = require("../dist/ai-assistant/ai/assistant/sources/medical-text.js");
 
 const realFetch = globalThis.fetch;
 let calls;

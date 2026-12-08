@@ -1,7 +1,7 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { ContactService } = require("../dist/contact/contact.service.js");
-const { MailService } = require("../dist/mail/mail.service.js");
+const { ContactService } = require("../dist/platform/contact/contact.service.js");
+const { MailService } = require("../dist/platform/mail/mail.service.js");
 
 const wait = () => new Promise((resolve) => setTimeout(resolve, 20));
 const question = { name: " Ann Lee ", email: "Ann@Example.test", subject: "Hi\r\nBcc: x@example.test", message: "What does <b>MedSync</b> cost?" };

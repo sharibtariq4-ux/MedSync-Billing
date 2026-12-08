@@ -1,8 +1,8 @@
 /** Stage 13 helpers: why an ID can't be used, what doesn't match the expected person, and the CNIC mask. */
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { idProblem, expectedMismatch } = require("../dist/accounts/enrollment.service.js");
-const { maskCnic } = require("../dist/common/national-id.js");
+const { idProblem, expectedMismatch } = require("../dist/access/accounts/enrollment.service.js");
+const { maskCnic } = require("../dist/platform/common/national-id.js");
 
 const want = { organizationId: "h1", role: "DOCTOR" };
 const row = (extra = {}) => ({ organizationId: "h1", role: "DOCTOR", status: "AVAILABLE", expiresAt: new Date(Date.now() + 86_400_000), ...extra });

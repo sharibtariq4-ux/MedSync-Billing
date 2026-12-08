@@ -7,11 +7,11 @@ const assert = require("node:assert/strict");
 const { createServer } = require("node:http");
 const { randomUUID } = require("node:crypto");
 const { PrismaClient } = require("@prisma/client");
-const { limitIn, moneyText } = require("../../dist/common/currency.js");
-const { packageLimitMessage } = require("../../dist/common/package-limit.filter.js");
-const { ExchangeRateService } = require("../../dist/organization/exchange-rate.service.js");
-const { OnlinePaymentService } = require("../../dist/payments-online/online-payment.service.js");
-const { EdiService } = require("../../dist/billing/edi.service.js");
+const { limitIn, moneyText } = require("../../dist/platform/common/currency.js");
+const { packageLimitMessage } = require("../../dist/platform/common/package-limit.filter.js");
+const { ExchangeRateService } = require("../../dist/access/organization/exchange-rate.service.js");
+const { OnlinePaymentService } = require("../../dist/revenue-cycle/payments-online/online-payment.service.js");
+const { EdiService } = require("../../dist/revenue-cycle/billing/edi.service.js");
 
 if (process.env.NODE_ENV === "production") throw new Error("Never run these tests against production.");
 

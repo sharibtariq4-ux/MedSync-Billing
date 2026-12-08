@@ -1,10 +1,10 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { assessEmergency, emergencyGuidance } = require("../dist/ai/emergency.js");
-const { normalize, oneEditApart, readDate, readPeriod, readSpecialty, readTime, saysNo, saysYes } = require("../dist/ai/assistant/language.js");
-const { KnowledgeService } = require("../dist/ai/assistant/knowledge.service.js");
-const { aiEnvironment } = require("../dist/ai/ai-settings.js");
-const { labelText, toText } = require("../dist/ai/assistant/sources/medical-text.js");
+const { assessEmergency, emergencyGuidance } = require("../dist/ai-assistant/ai/emergency.js");
+const { normalize, oneEditApart, readDate, readPeriod, readSpecialty, readTime, saysNo, saysYes } = require("../dist/ai-assistant/ai/assistant/language.js");
+const { KnowledgeService } = require("../dist/ai-assistant/ai/assistant/knowledge.service.js");
+const { aiEnvironment } = require("../dist/ai-assistant/ai/ai-settings.js");
+const { labelText, toText } = require("../dist/ai-assistant/ai/assistant/sources/medical-text.js");
 
 // A Tuesday.
 const TODAY = "2026-12-01";

@@ -1,9 +1,9 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { defer, lastValueFrom, of } = require("rxjs");
-const { MailService } = require("../dist/mail/mail.service.js");
-const { SmsService } = require("../dist/sms/sms.service.js");
-const { DemoWorkInterceptor, isDemoWork, runAsDemo, DEMO_NO_MESSAGES } = require("../dist/common/demo-mode.js");
+const { MailService } = require("../dist/platform/mail/mail.service.js");
+const { SmsService } = require("../dist/platform/sms/sms.service.js");
+const { DemoWorkInterceptor, isDemoWork, runAsDemo, DEMO_NO_MESSAGES } = require("../dist/platform/common/demo-mode.js");
 
 const MAILBOX = { GMAIL_CLIENT_ID: "client-id", GMAIL_CLIENT_SECRET: "client-secret", GMAIL_REFRESH_TOKEN: "refresh-token", GMAIL_SENDER: "clinic@example.test", SMTP_USE_FOR: "all" };
 const message = { to: "someone@example.test", subject: "Hello", text: "Hello.", html: "<p>Hello.</p>" };

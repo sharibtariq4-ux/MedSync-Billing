@@ -1,8 +1,8 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { FIRST_AID, FIRST_AID_RULES, firstAidBody, firstAidUrl } = require("../dist/ai/assistant/first-aid.js");
-const { assessEmergency, emergencyFirstAid, isSelfHarm, whileYouWait } = require("../dist/ai/emergency.js");
-const { KnowledgeService } = require("../dist/ai/assistant/knowledge.service.js");
+const { FIRST_AID, FIRST_AID_RULES, firstAidBody, firstAidUrl } = require("../dist/ai-assistant/ai/assistant/first-aid.js");
+const { assessEmergency, emergencyFirstAid, isSelfHarm, whileYouWait } = require("../dist/ai-assistant/ai/emergency.js");
+const { KnowledgeService } = require("../dist/ai-assistant/ai/assistant/knowledge.service.js");
 
 test("the guide has all 50 topics, each with steps", () => {
   const ids = FIRST_AID.map((topic) => topic.id);

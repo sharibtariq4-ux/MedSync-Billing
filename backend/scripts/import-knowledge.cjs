@@ -16,7 +16,7 @@
  */
 const { PrismaClient } = require("@prisma/client");
 // The same text rules as live lookups. npm run knowledge:import builds them first.
-const { bestLabel, dailyMedUrl, decode, labelBody, toText } = require("../dist/ai/assistant/sources/medical-text.js");
+const { bestLabel, dailyMedUrl, decode, labelBody, toText } = require("../dist/ai-assistant/ai/assistant/sources/medical-text.js");
 const LABS = require("./knowledge/labs.json");
 const DRUGS = require("./knowledge/drugs.json");
 const WHO = require("./knowledge/who.json");
@@ -184,7 +184,7 @@ async function who() {
  * Needs no internet. Each topic links to its part of the public /first-aid page.
  */
 async function firstaid() {
-  const { FIRST_AID, firstAidBody, firstAidUrl } = require("../dist/ai/assistant/first-aid.js");
+  const { FIRST_AID, firstAidBody, firstAidUrl } = require("../dist/ai-assistant/ai/assistant/first-aid.js");
   const rows = FIRST_AID.map((topic) => ({
     id: `GUIDE:${topic.id}`,
     kind: topic.group,

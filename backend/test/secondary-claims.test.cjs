@@ -1,10 +1,10 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { Prisma } = require("@prisma/client");
-const { build837P } = require("../dist/billing/edi-837.js");
-const { otherPayerLoops, lineAdjudication } = require("../dist/billing/edi-cob.js");
-const { cobLines } = require("../dist/billing/cob-lines.js");
-const { parse835 } = require("../dist/billing/edi-835.js");
+const { build837P } = require("../dist/revenue-cycle/billing/edi-837.js");
+const { otherPayerLoops, lineAdjudication } = require("../dist/revenue-cycle/billing/edi-cob.js");
+const { cobLines } = require("../dist/revenue-cycle/billing/cob-lines.js");
+const { parse835 } = require("../dist/revenue-cycle/billing/edi-835.js");
 
 const D = (value) => new Prisma.Decimal(value);
 const lines = [

@@ -2,7 +2,7 @@
  * Checks that each live health source answers with real data. It sends only sample medical
  * terms, never anyone's details. Run with the API built: npm run knowledge:check
  */
-const { MedicalSourcesService } = require("../dist/ai/assistant/sources/medical-sources.service.js");
+const { MedicalSourcesService } = require("../dist/ai-assistant/ai/assistant/sources/medical-sources.service.js");
 
 const settings = { OPENFDA_API_KEY: process.env.OPENFDA_API_KEY, NCBI_API_KEY: process.env.NCBI_API_KEY, NCBI_EMAIL: process.env.NCBI_EMAIL };
 // Nothing is saved, so this check never changes the cache.

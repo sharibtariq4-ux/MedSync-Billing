@@ -9,10 +9,10 @@ const { randomUUID } = require("node:crypto");
 const { PrismaClient } = require("@prisma/client");
 const { hash } = require("bcryptjs");
 const { JwtService } = require("@nestjs/jwt");
-const { permissionsForRole } = require("../../dist/auth/permissions.js");
-const { ProfilesService } = require("../../dist/auth/profiles.service.js");
-const { AuthService } = require("../../dist/auth/auth.service.js");
-const { SignInQrService } = require("../../dist/auth/sign-in-qr.service.js");
+const { permissionsForRole } = require("../../dist/access/auth/permissions.js");
+const { ProfilesService } = require("../../dist/access/auth/profiles.service.js");
+const { AuthService } = require("../../dist/access/auth/auth.service.js");
+const { SignInQrService } = require("../../dist/access/auth/sign-in-qr.service.js");
 
 if (process.env.NODE_ENV === "production") throw new Error("Never run these tests against production.");
 

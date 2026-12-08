@@ -7,10 +7,10 @@ const { test, before, after, beforeEach } = require("node:test");
 const assert = require("node:assert/strict");
 const { randomUUID } = require("node:crypto");
 const { PrismaClient } = require("@prisma/client");
-const { OnlinePaymentService } = require("../../dist/payments-online/online-payment.service.js");
-const { StripeRefusedError } = require("../../dist/payments-online/stripe.service.js");
-const { PaymentService } = require("../../dist/billing/payment.service.js");
-const { claimFinancials } = require("../../dist/billing/claim-scrubber.js");
+const { OnlinePaymentService } = require("../../dist/revenue-cycle/payments-online/online-payment.service.js");
+const { StripeRefusedError } = require("../../dist/revenue-cycle/payments-online/stripe.service.js");
+const { PaymentService } = require("../../dist/revenue-cycle/billing/payment.service.js");
+const { claimFinancials } = require("../../dist/revenue-cycle/billing/claim-scrubber.js");
 
 if (process.env.NODE_ENV === "production") throw new Error("Never run these tests against production.");
 

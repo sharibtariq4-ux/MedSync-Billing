@@ -24,8 +24,8 @@ const { randomBytes } = require("node:crypto");
 const { PrismaClient } = require("@prisma/client");
 const { hash } = require("bcryptjs");
 const { parsePhoneNumberFromString } = require("libphonenumber-js");
-const { ProfilesService } = require("../dist/auth/profiles.service.js");
-const { encryptNationalId } = require("../dist/common/national-id.js");
+const { ProfilesService } = require("../dist/access/auth/profiles.service.js");
+const { encryptNationalId } = require("../dist/platform/common/national-id.js");
 
 const ID = "ADM-0001";
 

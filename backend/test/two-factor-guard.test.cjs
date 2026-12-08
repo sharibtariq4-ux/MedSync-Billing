@@ -2,10 +2,10 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict");
 require("reflect-metadata");
 const { Reflector } = require("@nestjs/core");
-const { AccessTokenGuard } = require("../dist/auth/access-token.guard.js");
-const { AllowWithoutTwoFactor } = require("../dist/auth/allow-without-two-factor.decorator.js");
+const { AccessTokenGuard } = require("../dist/access/auth/access-token.guard.js");
+const { AllowWithoutTwoFactor } = require("../dist/access/auth/allow-without-two-factor.decorator.js");
 
-const { AllowBeforePasswordChange } = require("../dist/auth/allow-before-password-change.decorator.js");
+const { AllowBeforePasswordChange } = require("../dist/access/auth/allow-before-password-change.decorator.js");
 
 class Open {}
 AllowWithoutTwoFactor()(Open);

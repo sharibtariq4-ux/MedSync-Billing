@@ -1,6 +1,6 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { MailService } = require("../dist/mail/mail.service.js");
+const { MailService } = require("../dist/platform/mail/mail.service.js");
 
 const GMAIL = { GMAIL_CLIENT_ID: "client-id", GMAIL_CLIENT_SECRET: "client-secret", GMAIL_REFRESH_TOKEN: "refresh-token", GMAIL_SENDER: "clinic@example.test", SMTP_USE_FOR: "all" };
 const message = { to: "Biller@Example.test", subject: "Your code", text: "Your code is 123456.", html: "<p>Your code is 123456.</p>" };

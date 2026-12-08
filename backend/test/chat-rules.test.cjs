@@ -1,10 +1,10 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { canTalk, pairKey, peopleLock, visitLock } = require("../dist/chat/chat-rules.js");
-const { permissionsForRole } = require("../dist/auth/permissions.js");
-const { requirePhone } = require("../dist/common/phone.js");
-const { encryptNationalId, maskNationalId } = require("../dist/common/national-id.js");
-const { packageLimitMessage } = require("../dist/common/package-limit.filter.js");
+const { canTalk, pairKey, peopleLock, visitLock } = require("../dist/practice-operations/chat/chat-rules.js");
+const { permissionsForRole } = require("../dist/access/auth/permissions.js");
+const { requirePhone } = require("../dist/platform/common/phone.js");
+const { encryptNationalId, maskNationalId } = require("../dist/platform/common/national-id.js");
+const { packageLimitMessage } = require("../dist/platform/common/package-limit.filter.js");
 
 const ROLES = ["ADMIN", "DOCTOR", "RECEPTIONIST", "BILLING_SPECIALIST", "PATIENT"];
 

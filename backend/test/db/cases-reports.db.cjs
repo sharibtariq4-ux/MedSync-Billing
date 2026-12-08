@@ -6,12 +6,12 @@ const { test, before, after } = require("node:test");
 const assert = require("node:assert/strict");
 const { randomUUID } = require("node:crypto");
 const { PrismaClient } = require("@prisma/client");
-const { permissionsForRole } = require("../../dist/auth/permissions.js");
-const { CasesService } = require("../../dist/cases/cases.service.js");
-const { CustomReportsService } = require("../../dist/cases/custom-reports.service.js");
-const { AutomationService } = require("../../dist/automation/automation.service.js");
-const { ClaimService } = require("../../dist/billing/claim.service.js");
-const { calendarDay } = require("../../dist/common/zoned-time.js");
+const { permissionsForRole } = require("../../dist/access/auth/permissions.js");
+const { CasesService } = require("../../dist/practice-operations/cases/cases.service.js");
+const { CustomReportsService } = require("../../dist/practice-operations/cases/custom-reports.service.js");
+const { AutomationService } = require("../../dist/platform/automation/automation.service.js");
+const { ClaimService } = require("../../dist/revenue-cycle/billing/claim.service.js");
+const { calendarDay } = require("../../dist/platform/common/zoned-time.js");
 
 if (process.env.NODE_ENV === "production") throw new Error("Never run these tests against production.");
 
