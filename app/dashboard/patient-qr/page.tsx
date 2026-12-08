@@ -110,6 +110,23 @@ function PatientQrMaker() {
   }, [patients, q]);
 
   const ready = Boolean(patient) && (choice === "none" || (choice === "existing" ? visitId : providerId && slot));
+  const noTimes = choice === "new" && Boolean(providerId && available && !available.slots.length);
+  // Says what's still needed, so a grey button never looks broken.
+  const missing = ready ? "" :
+    !patient ? "Choose the patient first (step 1)."
+    : choice === "existing" ? (patientVisits.length ? "Choose the appointment." : "This patient has no upcoming appointments. Choose Book a new appointment, or No appointment.")
+    : !providers.length ? "No doctor can take bookings yet. Choose No appointment to make the QR code now."
+    : !providerId ? "Choose a doctor."
+    : noTimes ? "No free times on this day. Try another date, or choose No appointment."
+    : "Choose a time.";
+
+  /** The day after the chosen date (dates are YYYY-MM-DD in the hospital's time zone). */
+  function nextDay() {
+    const day = new Date(`${date}T12:00:00Z`);
+    day.setUTCDate(day.getUTCDate() + 1);
+    setDate(day.toISOString().slice(0, 10));
+    setSlot("");
+  }
 
   async function generate() {
     setBusy(true);
@@ -246,7 +263,12 @@ function PatientQrMaker() {
                   <TextField label={t("Date")} type="date" min={todayIn(timeZone)} value={date} onChange={(event) => { setDate(event.target.value); setSlot(""); }} />
                 </div>
                 {providerId && date && (!available ? !error && <div className="text-brand-blue"><Spinner label={t("Time")} /></div>
-                  : !available.slots.length ? <p className="text-sm text-ink-muted">{available.unavailableReason ?? t("No free times on this day.")}</p>
+                  : !available.slots.length ? (
+                    <div className="flex flex-wrap items-center gap-3">
+                      <p className="text-sm text-ink-muted">{available.unavailableReason ?? t("No free times on this day.")}</p>
+                      <Button size="sm" variant="secondary" onClick={nextDay}>{t("Try the next day")}</Button>
+                    </div>
+                  )
                     : (
                       <div role="group" aria-label={t("Time")} className="flex flex-wrap gap-2" dir="ltr">
                         {available.slots.map((row) => (
@@ -262,7 +284,12 @@ function PatientQrMaker() {
           </div>
         </Card>
         {canQr
-          ? <Button size="lg" icon={<QrCode className="size-5" aria-hidden="true" />} loading={busy} disabled={!ready} onClick={() => void generate()}>{t("Generate QR code")}</Button>
+          ? (
+            <div className="space-y-2">
+              <Button size="lg" icon={<QrCode className="size-5" aria-hidden="true" />} loading={busy} disabled={!ready} onClick={() => void generate()}>{t("Generate QR code")}</Button>
+              {missing && <p className="text-sm text-ink-muted" role="status" data-qr-missing>{t(missing)}</p>}
+            </div>
+          )
           : <div className="space-y-2"><LockedButton size="md">{t("Generate QR code")}</LockedButton><p className="text-sm text-ink-muted">{t("Patient QR codes aren't in your hospital's plan. Upgrade your plan to use them.")}</p></div>}
         <WaitingListQr patientId={patient?.id ?? null} />
       </div>
