@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight, BookOpen, CalendarCheck, Check, Compass, Eye, HeartPulse, Layers, LifeBuoy, Mail } from "lucide-react";
 import MedBotOrb from "./components/MedBotOrb";
@@ -27,6 +28,31 @@ import {
 } from "./components/landing/content";
 import PackagePrice, { RateCredit } from "./components/landing/PackagePrice";
 import { GENERAL_FAQS, GUIDES, PLANS, WHY_MEDSYNC } from "./components/landing/site";
+
+const HOME_URL = "https://medsync-billing.vercel.app/";
+const HOME_TITLE = "MedSync Billing | Medical Billing & Healthcare Management";
+const HOME_DESCRIPTION =
+  "Manage medical billing, claims, coding, appointments and patient workflows in one secure healthcare platform with AI-powered assistance for clinics and billing teams.";
+
+/** Search and link-preview details for the homepage only; other pages keep the defaults in layout.tsx. */
+export const metadata: Metadata = {
+  title: { absolute: HOME_TITLE },
+  description: HOME_DESCRIPTION,
+  alternates: { canonical: HOME_URL },
+  openGraph: {
+    type: "website",
+    url: HOME_URL,
+    siteName: "MedSync Billing",
+    title: HOME_TITLE,
+    description: HOME_DESCRIPTION,
+    locale: "en_US",
+  },
+  twitter: {
+    card: "summary",
+    title: HOME_TITLE,
+    description: HOME_DESCRIPTION,
+  },
+};
 
 function initials(name: string) {
   return name
