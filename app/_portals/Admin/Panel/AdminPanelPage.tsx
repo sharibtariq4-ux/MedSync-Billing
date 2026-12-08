@@ -1,5 +1,5 @@
 // Admin portal › Panel · route /dashboard/admin/panel
-// Page: The "Admin Panel" page.
+// Page: The "Admin Panel" page. Tabs for sign-up approvals, staff IDs, patients, doctors, receptionists, billers, appointments, chat access, chats and packages; the Super Admin also sees administrators and purchases.
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";

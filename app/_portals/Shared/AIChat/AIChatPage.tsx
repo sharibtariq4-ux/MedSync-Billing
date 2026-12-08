@@ -1,5 +1,5 @@
 // Shared by several portals › AI Chat · route /dashboard/ai-chat
-// Page: The "MedBot" page.
+// Page: The "MedBot" page. Chat with the AI assistant; it uses only what the user's role can open, and changes run only after the user confirms.
 "use client";
 
 import Link from "next/link";

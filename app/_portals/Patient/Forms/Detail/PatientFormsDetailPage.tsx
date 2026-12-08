@@ -1,5 +1,5 @@
 // Patient portal › Forms › Detail · route /dashboard/patient/forms/[id]
-// Page: The "Thank you" page.
+// Page: One form the practice sent to the patient: fill it in and send it, or see the answers already sent.
 "use client";
 
 import Link from "next/link";

@@ -1,5 +1,5 @@
 // Shared by several portals › Patients › Detail › Documents · route /dashboard/patients/[id]/documents
-// Page: The "Documents" page.
+// Page: The "Documents" page of a patient record. Upload, view and organize the patient's files.
 "use client";
 
 import Link from "next/link";
