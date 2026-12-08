@@ -5,7 +5,7 @@ import { ArrowRight, CalendarClock, Check, Plug } from "lucide-react";
 import { useAuth } from "../../../lib/auth/AuthProvider";
 import { findPlannedModule } from "../../../lib/planned-modules";
 import { workspaceForRole, workspaceHome } from "../../../lib/roles";
-import { PageHeader } from "../../components/WorkspacePage";
+import { PageHeader } from "@/app/_portals/Shared/components/WorkspacePage";
 
 /** What a not-yet-built module will do, and where to go today. */
 export default function PlannedModuleView({ slug }: { slug: string }) {

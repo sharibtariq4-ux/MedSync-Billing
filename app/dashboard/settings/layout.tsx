@@ -18,7 +18,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "../../lib/auth/AuthProvider";
 import { workspaceForRole, type WorkspaceRole } from "../../lib/roles";
-import { PageHeader } from "../components/WorkspacePage";
+import { PageHeader } from "@/app/_portals/Shared/components/WorkspacePage";
 
 /** planned: opens the module's roadmap page instead of a settings page. */
 type Tab = { label: string; href: string; icon: LucideIcon; roles?: WorkspaceRole[]; planned?: boolean };
