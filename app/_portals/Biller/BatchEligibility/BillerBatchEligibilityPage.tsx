@@ -79,7 +79,7 @@ export default function EligibilityBatchPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Revenue Cycle"
+        eyebrow="Claims & Denials"
         title="Batch eligibility (270)"
         description="Check insurance for everyone coming in, in one file. Answers come back as a 271 and update each policy's eligibility, copay and deductible."
         actions={

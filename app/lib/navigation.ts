@@ -30,7 +30,12 @@ export type NavItem = {
   badge?: "login-activity";
 };
 
-export type NavSection = { title: string; items: NavItem[] };
+export type NavSection = {
+  title: string;
+  items: NavItem[];
+  /** Part of the billing work. A solo doctor who also bills gets every billing section of the Biller menu in place of their own. */
+  billing?: boolean;
+};
 
 function navForRole(role: WorkspaceRole): NavSection[] {
   // Each portal's menu is defined in its main file: app/_portals/<Portal>/<Portal>Portal.ts.
@@ -78,9 +83,9 @@ export function navigationFor(user: CurrentUser): NavSection[] {
   const sections = navForRole(own);
   if (also) {
     // The doctor menu already has Coding. The rest of the billing menu replaces that section.
-    const billing = navForRole(also).filter((section) => section.title === "Revenue Cycle" || section.title === "Billing Tools");
-    const at = sections.findIndex((section) => section.title === "Revenue Cycle");
-    sections.splice(at, 1, ...billing);
+    const billing = navForRole(also).filter((section) => section.billing);
+    const at = sections.findIndex((section) => section.billing);
+    sections.splice(at < 0 ? sections.length : at, at < 0 ? 0 : 1, ...billing);
   }
   if (admin) sections.push(SOLO_ADMIN_SECTION);
   return [...sections, ACCOUNT_SECTION];

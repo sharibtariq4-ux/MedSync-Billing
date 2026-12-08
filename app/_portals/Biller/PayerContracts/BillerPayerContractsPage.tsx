@@ -87,7 +87,7 @@ export default function ContractsPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Billing configuration"
+        eyebrow="Insurance Payments"
         title="Payer contracts & underpayments"
         description="Enter what each payer agreed to allow per service. Claims the payer allowed less for show up below, ready to appeal, and new remittances are flagged as they're imported."
       />

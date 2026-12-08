@@ -40,7 +40,7 @@ export default function ChargesPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Revenue Cycle"
+        eyebrow="Coding & Charges"
         title="Charge Entry"
         description="Encounters whose coding is approved and that don't have a claim yet. Creating the claim prices each service from your fee schedule and checks it for problems."
       />

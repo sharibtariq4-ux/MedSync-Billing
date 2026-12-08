@@ -55,7 +55,7 @@ export default function CodingPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Revenue Cycle"
+        eyebrow="Coding & Charges"
         title={isDoctor ? "Coding Review" : "Medical Coding"}
         description={
           isDoctor

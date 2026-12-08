@@ -62,7 +62,7 @@ export default function ReceivablesPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Revenue Cycle"
+        eyebrow="Reports"
         title="Accounts Receivable"
         description={`What payers and patients still owe, from posted payments. As of ${formatDateTimeIn(data.asOf, user.organization.timezone)}.`}
       />

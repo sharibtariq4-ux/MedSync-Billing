@@ -124,7 +124,7 @@ export default function ElectronicClaimsPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Revenue Cycle"
+        eyebrow="Claims & Denials"
         title="Electronic claims (837P / 837I)"
         description="Send approved claims to your clearinghouse as an ANSI X12 837P (CMS-1500) or 837I (UB-04) file, then import the payer's 835 remittance to post payments."
         actions={

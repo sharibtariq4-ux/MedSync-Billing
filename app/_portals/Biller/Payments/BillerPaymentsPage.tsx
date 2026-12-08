@@ -5,7 +5,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { Plus } from "lucide-react";
+import { CheckCircle2, FilePlus2, Link2, Plus } from "lucide-react";
 import Alert from "@/app/components/ui/Alert";
 import Button from "@/app/components/ui/Button";
 import Card from "@/app/components/ui/Card";
@@ -33,11 +33,24 @@ import LoadOlder from "@/app/_portals/Shared/components/LoadOlder";
 import { PageHeader } from "@/app/_portals/Shared/components/WorkspacePage";
 
 type View = "RECEIVED" | "POSTED" | "REVERSED";
-const VIEWS: Array<{ key: View; label: string }> = [
-  { key: "RECEIVED", label: "To post" },
-  { key: "POSTED", label: "Posted" },
-  { key: "REVERSED", label: "Reversed" },
+const VIEWS: Array<{ key: View; label: string; hint: string }> = [
+  { key: "RECEIVED", label: "To post", hint: "Recorded but not posted yet. Apply each one to claims, then post it." },
+  { key: "POSTED", label: "Posted", hint: "Posted payments. These are what mark claims paid and lower balances." },
+  { key: "REVERSED", label: "Reversed", hint: "Posted payments that were undone, for example a bounced check." },
 ];
+
+// The three steps every payment goes through, shown above the list.
+const STEPS = [
+  { icon: FilePlus2, title: "1. Record", text: "Enter the deposit exactly as received: from a payer (EOB/ERA) or a patient." },
+  { icon: Link2, title: "2. Apply", text: "Split the amount across the claims it pays, with any adjustments." },
+  { icon: CheckCircle2, title: "3. Post", text: "Posting updates the claims and balances. Until then nothing changes." },
+];
+
+/** What a payment in the "To post" list still needs. */
+function nextFor(row: PaymentSummary): string {
+  if (row.status !== "RECEIVED") return "";
+  return Number(row.unapplied) > 0 ? "Apply to claims" : "Ready to post";
+}
 
 export default function PaymentsPage() {
   const { can } = useAuth();
@@ -59,14 +72,27 @@ export default function PaymentsPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Revenue Cycle"
+        eyebrow="Insurance Payments"
         title="Payments & Remittances"
         description="Record payer remittances (EOB/ERA) and patient payments, apply them to claims, then post. Posting is what marks claims paid."
         actions={can("payments.post") ? <Button icon={<Plus className="size-4" />} onClick={() => setRecording(true)}>Record payment</Button> : undefined}
       />
       {error && <div className="mb-6"><Alert tone="error">{error}</Alert></div>}
 
+      <ol className="mb-6 grid gap-3 sm:grid-cols-3" aria-label="How payments work">
+        {STEPS.map((step) => (
+          <li key={step.title} className="flex gap-3 rounded-2xl border border-line bg-surface p-4">
+            <step.icon className="mt-0.5 size-5 shrink-0 text-brand-blue" aria-hidden="true" />
+            <div>
+              <p className="text-sm font-semibold text-ink">{step.title}</p>
+              <p className="mt-0.5 text-xs text-ink-muted">{step.text}</p>
+            </div>
+          </li>
+        ))}
+      </ol>
+
       <Card actions={<SegmentedTabs label="Payment status" value={view} options={VIEWS} onChange={(next) => { setRows(null); setView(next); }} />}>
+        <p className="mb-4 text-sm text-ink-muted">{VIEWS.find((item) => item.key === view)?.hint}</p>
         {!rows ? (
           <div className="flex justify-center py-10 text-brand-blue"><Spinner label="Loading payments" /></div>
         ) : !rows.length ? (
@@ -91,12 +117,18 @@ export default function PaymentsPage() {
                     <td className="px-5 py-3 sm:px-6">
                       <Link href={`/dashboard/billing/payments/${row.id}`} className="font-mono font-semibold text-ink hover:text-brand-blue">{row.reference}</Link>
                     </td>
-                    <td className="px-3 py-3 text-ink">{row.source === "PATIENT" ? `Patient · ${row.payerName}` : row.payerName}</td>
+                    <td className="px-3 py-3 text-ink">
+                      <span className="block">{row.payerName}</span>
+                      <span className="text-xs text-ink-muted">{row.source === "PATIENT" ? "Patient payment" : "Insurance payment"}</span>
+                    </td>
                     <td className="px-3 py-3 text-ink-muted">{formatDate(row.paymentDate)}</td>
                     <td className="px-3 py-3 text-ink-muted">{paymentMethodLabel(row.method)}</td>
                     <td className="px-3 py-3 text-right text-ink">{formatMoney(row.amount)}</td>
                     <td className={`px-3 py-3 text-right ${Number(row.unapplied) > 0 ? "font-semibold text-amber-700 dark:text-amber-300" : "text-ink-muted"}`}>{formatMoney(row.unapplied)}</td>
-                    <td className="px-3 py-3"><StatusBadge tone={PAYMENT_STATUS[row.status].tone}>{PAYMENT_STATUS[row.status].label}</StatusBadge></td>
+                    <td className="px-3 py-3">
+                      <StatusBadge tone={PAYMENT_STATUS[row.status].tone}>{PAYMENT_STATUS[row.status].label}</StatusBadge>
+                      {nextFor(row) && <p className="mt-1 text-xs text-ink-muted">Next: {nextFor(row)}</p>}
+                    </td>
                   </tr>
                 ))}
               </tbody>

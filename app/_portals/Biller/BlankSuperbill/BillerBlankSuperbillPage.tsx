@@ -37,7 +37,7 @@ export default function BlankSuperbillPage() {
     <>
       <div className="print:hidden">
         <PageHeader
-          eyebrow="Billing configuration"
+          eyebrow="Coding & Charges"
           title="Blank superbill"
           description="A printable encounter form listing every active service in your fee schedule. Change the list by editing the fee schedule."
           actions={<Button onClick={() => window.print()} icon={<Printer className="size-4" aria-hidden="true" />}>Print</Button>}

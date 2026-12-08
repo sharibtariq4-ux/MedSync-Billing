@@ -121,7 +121,7 @@ export default function RemittancesPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Revenue Cycle"
+        eyebrow="Insurance Payments"
         title="Clearinghouse files"
         description="Import what your clearinghouse sends back: 835 remittances (payments and denials), 999 file acknowledgments, 277CA/277 claim status and 271 eligibility responses."
         actions={

@@ -77,7 +77,7 @@ export default function ClaimRulesPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Billing configuration"
+        eyebrow="Claims & Denials"
         title="Claim rules"
         description="Your own claim edits, on top of the built-in checks. They run whenever a claim is validated, so payer-specific mistakes are caught before submission."
         actions={<Button onClick={() => setEditing("new")} icon={<Plus className="size-4" aria-hidden="true" />}>New rule</Button>}

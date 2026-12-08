@@ -46,7 +46,7 @@ export default function PatientInvoicesPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Revenue Cycle"
+        eyebrow="Patient Billing"
         title="Patient Invoices"
         description="Patient balances come from posted insurance payments (their share) less what they've paid. Statements are snapshots sent to the patient."
       />
@@ -54,7 +54,7 @@ export default function PatientInvoicesPage() {
         <SegmentedTabs
           label="Patient billing views"
           value={tab}
-          options={[{ key: "balances", label: "Balances" }, { key: "statements", label: "Statements" }, { key: "credits", label: "Credits & refunds" }]}
+          options={[{ key: "balances", label: "Who owes" }, { key: "statements", label: "Statements sent" }, { key: "credits", label: "Credits & refunds" }]}
           onChange={setTab}
         />
       </div>
@@ -107,6 +107,12 @@ function BalancesTab({ onIssued }: { onIssued: () => void }) {
       ) : !owing.length ? (
         <EmptyState title="No patient balances" description="Balances appear when posted insurance payments assign patient responsibility." />
       ) : (
+        <>
+        <p className="mb-2 text-sm text-ink-muted">
+          <span className="font-semibold text-ink">{owing.length}</span> {owing.length === 1 ? "patient owes" : "patients owe"} a total of{" "}
+          <span className="font-semibold text-ink">{formatMoney(owing.reduce((total, row) => total + Number(row.balance), 0))}</span>.
+          {owing.some((row) => !row.lastStatementDate) && ` ${owing.filter((row) => !row.lastStatementDate).length} not sent a statement yet.`}
+        </p>
         <ul className="divide-y divide-line">
           {owing.map((row) => (
             <li key={row.patient.id} className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between">
@@ -126,6 +132,7 @@ function BalancesTab({ onIssued }: { onIssued: () => void }) {
             </li>
           ))}
         </ul>
+        </>
       )}
       <p className="mt-4 text-xs text-ink-muted">
         Statements appear in the patient&apos;s portal and can be printed and mailed. Email delivery needs email to be configured on the server.
@@ -179,7 +186,7 @@ function StatementRunDialog({ onClose, onDone }: { onClose: () => void; onDone: 
       open
       onClose={result ? () => { onClose(); onDone(); } : onClose}
       title="Send statements"
-      description="Issues a statement to every patient who owes at least the minimum and hasn't had one recently. Portal users are notified; print the rest from the Statements tab to mail."
+      description="Issues a statement to every patient who owes at least the minimum and hasn't had one recently. Portal users are notified; print the rest from the Statements sent tab to mail."
       footer={
         result ? (
           <Button onClick={() => { onClose(); onDone(); }}>Done</Button>
@@ -260,30 +267,55 @@ function StatementsTab() {
   }, []);
 
   return (
-    <Card>
+    <Card
+      title="Statements sent"
+      description="Each statement is a snapshot of what the patient owed on the day it was issued. Open one to print or void it. Balances always come from claims and payments, not from statements."
+    >
       {error && <Alert tone="error">{error}</Alert>}
       {!rows ? (
         <div className="flex justify-center py-10 text-brand-blue"><Spinner label="Loading statements" /></div>
       ) : !rows.length ? (
-        <EmptyState title="No statements yet" description="Issue one from the Balances tab." />
+        <EmptyState title="No statements yet" description="Issue one from the Who owes tab." />
       ) : (
-        <ul className="divide-y divide-line">
-          {rows.map((statement) => (
-            <li key={statement.id} className="flex items-center justify-between gap-3 py-3 text-sm">
-              <div>
-                <Link href={`/dashboard/billing/statements/${statement.id}`} className="font-mono font-semibold text-ink hover:text-brand-blue">{statement.statementNumber}</Link>
-                <p className="text-xs text-ink-muted">
-                  {statement.patient.firstName} {statement.patient.lastName} · issued {formatDate(statement.statementDate)} · due {formatDate(statement.dueDate)}
-                  {statement.viewedAt ? ` · viewed in portal ${formatDate(statement.viewedAt)}` : ""}
-                </p>
-              </div>
-              <div className="flex items-center gap-2">
-                {statement.status === "VOID" && <StatusBadge tone="neutral">Void</StatusBadge>}
-                <span className="font-semibold text-ink">{formatMoney(statement.amountDue)}</span>
-              </div>
-            </li>
-          ))}
-        </ul>
+        <div className="-mx-5 overflow-x-auto sm:-mx-6">
+          <table className="w-full min-w-160 text-left text-sm">
+            <thead className="border-b border-line text-xs uppercase tracking-wide text-ink-muted">
+              <tr>
+                <th scope="col" className="px-5 py-2.5 font-semibold sm:px-6">Statement</th>
+                <th scope="col" className="px-3 py-2.5 font-semibold">Patient</th>
+                <th scope="col" className="px-3 py-2.5 font-semibold">Issued</th>
+                <th scope="col" className="px-3 py-2.5 font-semibold">Due</th>
+                <th scope="col" className="px-3 py-2.5 text-right font-semibold">Amount due</th>
+                <th scope="col" className="px-3 py-2.5 font-semibold">Status</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-line">
+              {rows.map((statement) => (
+                <tr key={statement.id} className="hover:bg-surface-muted/60">
+                  <td className="px-5 py-3 sm:px-6">
+                    <Link href={`/dashboard/billing/statements/${statement.id}`} className="font-mono font-semibold text-ink hover:text-brand-blue">{statement.statementNumber}</Link>
+                  </td>
+                  <td className="px-3 py-3 text-ink">
+                    <Link href={`/dashboard/patients/${statement.patient.id}`} className="hover:text-brand-blue">{statement.patient.firstName} {statement.patient.lastName}</Link>
+                  </td>
+                  <td className="px-3 py-3 text-ink-muted">{formatDate(statement.statementDate)}</td>
+                  <td className="px-3 py-3 text-ink-muted">{formatDate(statement.dueDate)}</td>
+                  <td className={`px-3 py-3 text-right font-semibold ${statement.status === "VOID" ? "text-ink-muted line-through" : "text-ink"}`}>{formatMoney(statement.amountDue)}</td>
+                  <td className="px-3 py-3">
+                    {statement.status === "VOID" ? (
+                      <StatusBadge tone="neutral">Void</StatusBadge>
+                    ) : statement.viewedAt ? (
+                      <StatusBadge tone="success">Seen by patient</StatusBadge>
+                    ) : (
+                      <StatusBadge tone="info">Issued</StatusBadge>
+                    )}
+                    {statement.status !== "VOID" && statement.viewedAt && <p className="mt-1 text-xs text-ink-muted">Opened {formatDate(statement.viewedAt)}</p>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
       {rows && <LoadOlder rows={rows} load={(after) => listStatements(undefined, after)} onLoaded={setRows} />}
     </Card>
@@ -389,7 +421,7 @@ function RefundDialog({ credit, today, onClose, onSaved }: { credit: PatientCred
   const [error, setError] = useState("");
 
   async function save() {
-    if (!(Number(amount) > 0) || Number(amount) > Number(credit.credit)) return setError(`Refund between $0.01 and ${formatMoney(credit.credit)}.`);
+    if (!(Number(amount) > 0) || Number(amount) > Number(credit.credit)) return setError(`Refund between ${formatMoney(0.01)} and ${formatMoney(credit.credit)}.`);
     if (reason.trim().length < 5) return setError("Give a reason.");
     setPending(true);
     setError("");

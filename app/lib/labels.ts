@@ -183,6 +183,26 @@ export const CLAIM_STATUS: Record<ClaimStatus, { label: string; tone: StatusTone
   CLOSED: { label: "Closed", tone: "neutral" },
 };
 
+/**
+ * What each claim status means and what the biller does next, in plain words. The next steps match the
+ * actions the API allows in that status (see backend claim.service `can`).
+ */
+export const CLAIM_STATUS_GUIDE: Record<ClaimStatus, { meaning: string; next: string }> = {
+  DRAFT: { meaning: "Made from a coded visit. Not checked yet.", next: "Run the claim check." },
+  VALIDATION_FAILED: { meaning: "The claim check found errors.", next: "Fix the errors, then run the claim check again." },
+  READY_FOR_REVIEW: { meaning: "Passed the claim check.", next: "Review it and approve it." },
+  APPROVED: { meaning: "Approved, but not sent to the payer yet.", next: "Send it in an electronic claims file, or record a manual submission." },
+  CORRECTED: { meaning: "Reopened to fix after a rejection or denial.", next: "Run the claim check, approve it and send it again." },
+  SUBMITTED: { meaning: "Sent to the payer.", next: "Wait for the payer to confirm receipt, or record their response." },
+  ACKNOWLEDGED: { meaning: "The payer confirmed they received it.", next: "Wait for the payer's decision." },
+  IN_ADJUDICATION: { meaning: "The payer is deciding what to pay.", next: "Wait for payment, or record a denial." },
+  PARTIALLY_PAID: { meaning: "Part of the payment is posted. The payer still owes the rest.", next: "Post the rest when it arrives, or record a denial." },
+  REJECTED: { meaning: "Refused before processing, usually because of a data error.", next: "Correct and resubmit." },
+  DENIED: { meaning: "The payer processed it and refused to pay.", next: "Correct and resubmit, appeal it in Rejections & Denials, or close it." },
+  PAID: { meaning: "The payer has paid in full.", next: "Nothing more from the payer. Any patient share shows on the patient's bill." },
+  CLOSED: { meaning: "Closed with a reason.", next: "No more work." },
+};
+
 export const PAYMENT_STATUS: Record<PaymentStatus, { label: string; tone: StatusTone }> = {
   RECEIVED: { label: "Not posted", tone: "warning" },
   POSTED: { label: "Posted", tone: "success" },

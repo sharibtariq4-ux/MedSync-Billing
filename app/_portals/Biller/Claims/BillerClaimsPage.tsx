@@ -12,18 +12,19 @@ import Spinner from "@/app/components/ui/Spinner";
 import StatusBadge from "@/app/components/ui/StatusBadge";
 import { inlineFieldClass } from "@/app/components/ui/TextField";
 import { listClaims, type ClaimStatus, type ClaimSummary } from "@/app/lib/api-client";
-import { CLAIM_STATUS, formatDate, formatMoney } from "@/app/lib/labels";
+import { CLAIM_STATUS, CLAIM_STATUS_GUIDE, formatDate, formatMoney } from "@/app/lib/labels";
 import LoadOlder from "@/app/_portals/Shared/components/LoadOlder";
 import { PageHeader } from "@/app/_portals/Shared/components/WorkspacePage";
 import { ReadinessBadge } from "@/app/_portals/Biller/Claims/Readiness";
 
 type View = "work" | "with-payer" | "problems" | "paid" | "closed" | "all";
-const VIEWS: Array<{ key: View; label: string; status?: ClaimStatus[] }> = [
-  { key: "work", label: "To prepare", status: ["DRAFT", "VALIDATION_FAILED", "READY_FOR_REVIEW", "APPROVED", "CORRECTED"] },
-  { key: "with-payer", label: "With payer", status: ["SUBMITTED", "ACKNOWLEDGED", "IN_ADJUDICATION", "PARTIALLY_PAID"] },
-  { key: "problems", label: "Rejected & denied", status: ["REJECTED", "DENIED"] },
-  { key: "paid", label: "Paid", status: ["PAID"] },
-  { key: "closed", label: "Closed", status: ["CLOSED"] },
+// The claim's life in stages. Each tab shows one stage; "All" shows every claim.
+const VIEWS: Array<{ key: View; label: string; status?: ClaimStatus[]; hint?: string }> = [
+  { key: "work", label: "To prepare", status: ["DRAFT", "VALIDATION_FAILED", "READY_FOR_REVIEW", "APPROVED", "CORRECTED"], hint: "Our work: check, fix, approve and send." },
+  { key: "with-payer", label: "With payer", status: ["SUBMITTED", "ACKNOWLEDGED", "IN_ADJUDICATION", "PARTIALLY_PAID"], hint: "Sent. Waiting for the payer." },
+  { key: "problems", label: "Rejected & denied", status: ["REJECTED", "DENIED"], hint: "Refused by the payer. Correct, appeal or close." },
+  { key: "paid", label: "Paid", status: ["PAID"], hint: "Paid in full by the payer." },
+  { key: "closed", label: "Closed", status: ["CLOSED"], hint: "Finished. No more work." },
   { key: "all", label: "All" },
 ];
 
@@ -70,7 +71,7 @@ export default function ClaimsPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Revenue Cycle"
+        eyebrow="Claims & Denials"
         title="Claims"
         description="Every insurance claim, from preparation to payment. Claims are created from coded encounters in Charge Entry."
         actions={<Link href="/dashboard/billing/charges" className="text-sm font-semibold text-brand-blue hover:text-teal">Charge Entry →</Link>}
@@ -91,6 +92,9 @@ export default function ClaimsPage() {
           </div>
         }
       >
+        {VIEWS.find((item) => item.key === view)?.hint && (
+          <p className="mb-3 text-sm text-ink-muted">{VIEWS.find((item) => item.key === view)?.hint}</p>
+        )}
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <SegmentedTabs label="Assigned to" value={assignee} options={ASSIGNEES} onChange={(next) => { setRows(null); setAssignee(next); }} />
           {showReadiness && (
@@ -142,6 +146,7 @@ export default function ClaimsPage() {
                           <StatusBadge tone="danger">{row.errorCount} to fix</StatusBadge>
                         )}
                       </div>
+                      <p className="mt-1 max-w-56 text-xs text-ink-muted">Next: {CLAIM_STATUS_GUIDE[row.status].next}</p>
                     </td>
                     <td className="px-3 py-3 text-ink-muted">{row.assignedTo?.name ?? "—"}</td>
                   </tr>
@@ -159,6 +164,32 @@ export default function ClaimsPage() {
           />
         )}
       </Card>
+      <StatusGuide />
     </>
+  );
+}
+
+/** Every claim status in order of the claim's life: what it means and what to do next. */
+function StatusGuide() {
+  return (
+    <details className="medsync-card mt-6 rounded-2xl border border-line bg-surface p-5 shadow-(--medsync-shadow) sm:p-6">
+      <summary className="cursor-pointer text-sm font-semibold text-ink">What the claim statuses mean</summary>
+      <div className="mt-4 grid gap-5 md:grid-cols-2">
+        {VIEWS.filter((stage) => stage.status).map((stage) => (
+          <div key={stage.key}>
+            <p className="text-xs font-semibold uppercase tracking-wide text-ink-muted">{stage.label}</p>
+            <ul className="mt-2 space-y-2.5">
+              {stage.status!.map((status) => (
+                <li key={status} className="text-sm">
+                  <StatusBadge tone={CLAIM_STATUS[status].tone}>{CLAIM_STATUS[status].label}</StatusBadge>
+                  <p className="mt-1 text-ink">{CLAIM_STATUS_GUIDE[status].meaning}</p>
+                  <p className="text-ink-muted">Next: {CLAIM_STATUS_GUIDE[status].next}</p>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </div>
+    </details>
   );
 }

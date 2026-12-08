@@ -47,7 +47,7 @@ export default function DenialsPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Revenue Cycle"
+        eyebrow="Claims & Denials"
         title="Rejections & Denials"
         description="Denials recorded from payer responses. Assign each one, track the appeal deadline and record the outcome."
         actions={<Link href="/dashboard/billing/denials/insights" className="text-sm font-semibold text-brand-blue hover:text-teal">Denial insights →</Link>}

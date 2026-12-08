@@ -34,6 +34,7 @@ export const DOCTOR_MENU: NavSection[] = [
   },
   {
     title: "Revenue Cycle",
+    billing: true,
     items: [{ label: "Coding Review", href: "/dashboard/coding", icon: FileCode2, status: "ready" }],
   },
   { title: "Intelligence", items: [AI_CHAT] },

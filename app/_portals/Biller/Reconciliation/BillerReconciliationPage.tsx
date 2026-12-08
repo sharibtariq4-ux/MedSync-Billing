@@ -36,7 +36,7 @@ export default function ReconciliationPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Revenue Cycle"
+        eyebrow="Insurance Payments"
         title="Reconciliation"
         description="Make sure every payment is posted, fully applied and matched to a bank deposit."
       />

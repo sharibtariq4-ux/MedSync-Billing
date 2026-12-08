@@ -29,7 +29,7 @@ import {
 import { NDC_UNITS } from "@/app/lib/billing-edi-client";
 import { useAuth } from "@/app/lib/auth/AuthProvider";
 import { celebrate } from "@/app/lib/effects";
-import { APPEAL_STATUS, CLAIM_EVENT_SOURCE, CLAIM_STATUS, PAYMENT_STATUS, formatDate, formatMoney } from "@/app/lib/labels";
+import { APPEAL_STATUS, CLAIM_EVENT_SOURCE, CLAIM_STATUS, CLAIM_STATUS_GUIDE, PAYMENT_STATUS, formatDate, formatMoney } from "@/app/lib/labels";
 import { formatDateTimeIn, todayIn } from "@/app/lib/zoned-time";
 import { PageHeader } from "@/app/_portals/Shared/components/WorkspacePage";
 import ClaimAssignee from "@/app/_portals/Biller/Claims/ClaimAssignee";
@@ -402,7 +402,7 @@ function ActionsCard({ claim, timeZone, onChange }: { claim: Claim; timeZone: st
   if (!any) return null;
 
   return (
-    <Card title="Next steps">
+    <Card title="Next steps" description={`${CLAIM_STATUS_GUIDE[claim.status].meaning} ${CLAIM_STATUS_GUIDE[claim.status].next}`}>
       <div className="flex flex-col gap-2">
         {can.approve && (
           <Button fullWidth disabled={hasErrors || pending !== null} loading={pending === "approve"} onClick={() => void run("approve", () => approveClaim(claim.id).then((result) => (celebrate(), result)))}>

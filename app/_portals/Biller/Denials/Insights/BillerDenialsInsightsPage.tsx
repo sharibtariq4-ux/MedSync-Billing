@@ -114,7 +114,7 @@ export default function DenialInsightsPage() {
     <>
       <Link href="/dashboard/billing/denials" className="mb-3 inline-block text-sm font-semibold text-brand-blue hover:text-teal">← Denials</Link>
       <PageHeader
-        eyebrow="Revenue Cycle"
+        eyebrow="Reports"
         title="Denial insights"
         description="Built from payer responses and appeal outcomes recorded in MedSync. Rates count claims submitted in the period that drew at least one denial."
       />

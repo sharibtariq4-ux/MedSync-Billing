@@ -46,7 +46,7 @@ export default function Topbar({
           <Menu className="size-5" aria-hidden="true" />
         </button>
 
-        <nav aria-label="Breadcrumb" className="hidden min-w-0 xl:block">
+        <nav aria-label="Breadcrumb" className="hidden min-w-0 2xl:block">
           <ol className="flex items-center gap-1.5 text-sm">
             {crumbs.map((crumb, index) => (
               <li key={crumb} className="flex min-w-0 items-center gap-1.5">
@@ -62,7 +62,7 @@ export default function Topbar({
           </ol>
         </nav>
 
-        <div className="mx-auto w-full max-w-md min-w-0 flex-1 xl:mr-0">
+        <div className="mx-auto w-full max-w-md min-w-0 flex-1 2xl:mr-0">
           <GlobalSearch sections={sections} />
         </div>
 

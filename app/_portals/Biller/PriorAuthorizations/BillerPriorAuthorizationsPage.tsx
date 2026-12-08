@@ -72,7 +72,7 @@ export default function PriorAuthsPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Revenue Cycle"
+        eyebrow="Claims & Denials"
         title="Prior authorizations"
         description="Track authorizations from request to decision. Approved numbers are added to matching claims automatically."
         actions={<Button onClick={() => setEditing("new")} icon={<Plus className="size-4" aria-hidden="true" />}>New authorization</Button>}

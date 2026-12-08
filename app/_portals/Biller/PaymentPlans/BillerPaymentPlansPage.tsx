@@ -53,7 +53,7 @@ export default function PaymentPlansPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Patient balances"
+        eyebrow="Patient Billing"
         title="Payment plans"
         description="Instalment agreements for patient balances. Patient payments count toward the plan automatically. Set up a plan from the patient's ledger."
       />
