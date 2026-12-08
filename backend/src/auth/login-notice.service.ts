@@ -62,7 +62,7 @@ export class LoginNoticeService {
   async record(profile: Pick<User, "id" | "organizationId" | "role" | "firstName" | "lastName" | "email" | "memberCode">, client: { ipAddress?: string; userAgent?: string }) {
     const org = await this.prisma.organization.findUnique({
       where: { id: profile.organizationId },
-      select: { name: true, joinCode: true, hospitalEmail: true, accountType: true, timezone: true },
+      select: { name: true, joinCode: true, hospitalEmail: true, accountType: true, timezone: true, isPublicDemo: true },
     });
     // The Super Admin's own workspace isn't a hospital.
     if (!org || org.accountType === AccountType.PLATFORM) return null;
@@ -78,7 +78,8 @@ export class LoginNoticeService {
         userAgent: client.userAgent?.slice(0, 300),
       },
     });
-    if (this.mail.isConfigured()) {
+    // Anyone can sign in to the public demo hospital, so those sign-ins are listed but not emailed.
+    if (!org.isPublicDemo && this.mail.isConfigured()) {
       const hospitalEmail = org.hospitalEmail?.trim().toLowerCase() || null;
       setImmediate(() => void this.notify(event.id, hospitalEmail, { name: org.name, code: org.joinCode, timeZone: org.timezone }));
     }

@@ -3,6 +3,7 @@ import { ConfigService } from "@nestjs/config";
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 import { createTransport } from "nodemailer";
+import { DEMO_NO_MESSAGES, isDemoWork } from "../common/demo-mode";
 
 export type MailMessage = {
   to: string;
@@ -40,6 +41,8 @@ export class MailService {
 
   /** Whether the app's own emails (sign-up, resets, reminders, notifications) can be sent. */
   isConfigured(): boolean {
+    // The public demo hospital never sends emails (see common/demo-mode.ts).
+    if (isDemoWork()) return false;
     return this.hasResend() || (this.hasMailbox() && this.config.get<string>("SMTP_USE_FOR")?.trim().toLowerCase() === "all");
   }
 
@@ -71,6 +74,7 @@ export class MailService {
 
   /** Throws 503 when email delivery is not configured. */
   assertConfigured(): void {
+    if (isDemoWork()) throw new ServiceUnavailableException(DEMO_NO_MESSAGES);
     if (!this.isConfigured()) {
       throw new ServiceUnavailableException(
         "Email delivery is not configured on this server yet, so verification and reset emails can't be sent. Please contact the MedSync administrator.",

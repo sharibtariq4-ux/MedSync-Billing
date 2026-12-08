@@ -31,6 +31,7 @@ import { ProvisioningService } from "./provisioning.service";
 import { SuperAdminController, SuperAdminService } from "./super-admin";
 import { SignInCodeService } from "./sign-in-code.service";
 import { StarterKeysService } from "./starter-keys.service";
+import { NotInDemo } from "../common/demo-mode";
 
 class CreateStarterKeyDto {
   @IsOptional() @IsString() @MaxLength(60) label?: string;
@@ -139,6 +140,7 @@ export class MyHospitalsController {
     return this.enrollment.myHospitals(user);
   }
 
+  @NotInDemo()
   @Post("hospitals/join")
   @HttpCode(200)
   @Throttle(CREDENTIAL_LIMIT)
@@ -156,6 +158,7 @@ export class MyHospitalsController {
     return this.directory.myDetails(user);
   }
 
+  @NotInDemo()
   @Patch("me/details")
   updateDetails(@Body() dto: MyDetailsDto, @CurrentUser() user: AuthenticatedUser, @Req() request: Request) {
     return this.directory.updateMyDetails(dto, user, request.ip);

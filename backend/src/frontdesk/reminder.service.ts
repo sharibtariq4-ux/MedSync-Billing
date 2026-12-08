@@ -1,6 +1,7 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { Cron } from "@nestjs/schedule";
 import { AppointmentStatus, OrganizationStatus, Prisma } from "@prisma/client";
+import { runAsDemo } from "../common/demo-mode";
 import { zonedParts } from "../common/zoned-time";
 import { NotificationService } from "../notifications/notification.service";
 import { PrismaService } from "../prisma/prisma.service";
@@ -46,25 +47,13 @@ export class ReminderService {
         status: { in: [AppointmentStatus.SCHEDULED, AppointmentStatus.CONFIRMED, AppointmentStatus.CHECKED_IN] },
         organization: { status: OrganizationStatus.ACTIVE },
       },
-      select: { id: true, organizationId: true, patientId: true, startsAt: true, visitType: true, patient: { select: { userId: true } }, provider: { select: { fullName: true } }, organization: { select: { timezone: true } } },
+      select: { id: true, organizationId: true, patientId: true, startsAt: true, visitType: true, patient: { select: { userId: true } }, provider: { select: { fullName: true } }, organization: { select: { timezone: true, isPublicDemo: true } } },
       take: 500,
     });
     for (const visit of visits) {
       if (!(await this.once(visit.organizationId, "APPOINTMENT_STARTING", visit.id))) continue;
-      // If they're in today's queue, the queue notice says the same thing and updates their link page.
-      const day = zonedParts(now, visit.organization.timezone).date;
-      const inQueue = await this.prisma.queueEntry.findFirst({ where: { organizationId: visit.organizationId, patientId: visit.patientId, queueDate: day, status: "WAITING" }, select: { id: true, lastNotice: true } });
-      if (inQueue) {
-        if (inQueue.lastNotice !== "CALLED") await this.queue.tell(inQueue.id, "APPROACHING");
-      } else if (visit.patient.userId) {
-        const time = new Intl.DateTimeFormat("en-US", { timeZone: visit.organization.timezone, hour: "numeric", minute: "2-digit" }).format(visit.startsAt);
-        await this.notifications.notifyUser(visit.organizationId, visit.patient.userId, {
-          type: "APPOINTMENT_STARTING",
-          title: "Your appointment is about to begin. Please get ready.",
-          body: `Your ${visit.visitType === "TELEHEALTH" ? "video visit" : "visit"} with ${visit.provider.fullName} starts at ${time}.`,
-          link: "/dashboard/appointments",
-        });
-      }
+      // The public demo hospital's notices stay in the app: no emails or texts.
+      await runAsDemo(visit.organization.isPublicDemo, () => this.visitStarting(visit, now));
       sent += 1;
     }
 
@@ -73,15 +62,37 @@ export class ReminderService {
       include: {
         patient: { select: { id: true, firstName: true, lastName: true, memberCode: true, userId: true, email: true, phone: true } },
         provider: { select: { id: true, fullName: true, userId: true } },
+        organization: { select: { isPublicDemo: true } },
       },
       take: 500,
     });
-    for (const meeting of meetings) {
+    for (const { organization, ...meeting } of meetings) {
       if (!(await this.once(meeting.organizationId, "MEETING_REMINDER", meeting.id))) continue;
-      await this.meetings.remind(meeting);
+      await runAsDemo(organization.isPublicDemo, () => this.meetings.remind(meeting));
       sent += 1;
     }
     return sent;
+  }
+
+  /** "About to begin" for one visit: through the queue when they're waiting in it, otherwise a notice. */
+  private async visitStarting(
+    visit: { organizationId: string; patientId: string; startsAt: Date; visitType: string; patient: { userId: string | null }; provider: { fullName: string }; organization: { timezone: string } },
+    now: Date,
+  ) {
+    // If they're in today's queue, the queue notice says the same thing and updates their link page.
+    const day = zonedParts(now, visit.organization.timezone).date;
+    const inQueue = await this.prisma.queueEntry.findFirst({ where: { organizationId: visit.organizationId, patientId: visit.patientId, queueDate: day, status: "WAITING" }, select: { id: true, lastNotice: true } });
+    if (inQueue) {
+      if (inQueue.lastNotice !== "CALLED") await this.queue.tell(inQueue.id, "APPROACHING");
+    } else if (visit.patient.userId) {
+      const time = new Intl.DateTimeFormat("en-US", { timeZone: visit.organization.timezone, hour: "numeric", minute: "2-digit" }).format(visit.startsAt);
+      await this.notifications.notifyUser(visit.organizationId, visit.patient.userId, {
+        type: "APPOINTMENT_STARTING",
+        title: "Your appointment is about to begin. Please get ready.",
+        body: `Your ${visit.visitType === "TELEHEALTH" ? "video visit" : "visit"} with ${visit.provider.fullName} starts at ${time}.`,
+        link: "/dashboard/appointments",
+      });
+    }
   }
 
   /** False when this notice already went out. */

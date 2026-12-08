@@ -1,34 +1,38 @@
 import type { ApiRole } from "./roles";
 
 /**
- * Local demo accounts, one per portal, created by `npm run seed:demo` in backend/.
- * They exist only in a development database. The login pages offer them only when
- * NEXT_PUBLIC_DEMO_LOGIN=true at build time, so production builds never show them.
+ * The public demo hospital's shared accounts, made by `npm run seed:public-demo` in backend/:
+ * a fictional hospital where emails and texts are off and sign-in details can't be changed.
+ * The sign-in pages offer them only when NEXT_PUBLIC_DEMO_LOGIN=true at build time.
+ * There is no demo administrator.
  */
-/** hospital: the demo hospital's code (NEXT_PUBLIC_DEMO_HOSPITAL_CODE), for the "Your hospital" box. */
-export type DemoAccount = { memberCode: string; email: string; password: string; hospital?: string };
-const DEMO_HOSPITAL = process.env.NEXT_PUBLIC_DEMO_HOSPITAL_CODE || undefined;
+/** hospital: what goes in the "Your hospital" box (the demo hospital's email, or NEXT_PUBLIC_DEMO_HOSPITAL_CODE). */
+export type DemoAccount = { memberCode: string; password: string; hospital: string };
+const DEMO_HOSPITAL = process.env.NEXT_PUBLIC_DEMO_HOSPITAL_CODE || "hospital.demo@medsync.test";
 
 export const DEMO_PASSWORD = "Demo-Password-123";
 
-/** npm run seed:demo gives these accounts the same IDs every time. */
-const DEMO_ACCOUNTS: Record<ApiRole, { memberCode: string; email: string }> = {
-  ADMIN: { memberCode: "ADM-9001", email: "demo.admin@medsync.test" },
-  DOCTOR: { memberCode: "DOC-9001", email: "demo.doctor@medsync.test" },
-  BILLING_SPECIALIST: { memberCode: "BILL-9001", email: "demo.billing@medsync.test" },
-  RECEPTIONIST: { memberCode: "REC-9001", email: "demo.reception@medsync.test" },
-  PATIENT: { memberCode: "PAT-9001", email: "demo.patient@medsync.test" },
+/** npm run seed:public-demo gives these accounts the same IDs every time. */
+const DEMO_ACCOUNTS: Partial<Record<ApiRole, string>> = {
+  DOCTOR: "DOC-9900",
+  RECEPTIONIST: "REC-9900",
+  BILLING_SPECIALIST: "BILL-9900",
+  PATIENT: "PAT-9900",
 };
 
-export function demoAccountFor(role: ApiRole): DemoAccount | undefined {
-  if (process.env.NEXT_PUBLIC_DEMO_LOGIN !== "true") return undefined;
-  return { ...DEMO_ACCOUNTS[role], password: DEMO_PASSWORD, hospital: DEMO_HOSPITAL };
-}
+const DEMO_ORDER: ApiRole[] = ["DOCTOR", "RECEPTIONIST", "BILLING_SPECIALIST", "PATIENT"];
 
-const DEMO_ORDER: ApiRole[] = ["ADMIN", "DOCTOR", "BILLING_SPECIALIST", "RECEPTIONIST", "PATIENT"];
+const demoOn = () => process.env.NEXT_PUBLIC_DEMO_LOGIN === "true";
+
+/** The demo account for one portal; none for the Admin portal. */
+export function demoAccountFor(role: ApiRole): DemoAccount | undefined {
+  const memberCode = DEMO_ACCOUNTS[role];
+  if (!demoOn() || !memberCode) return undefined;
+  return { memberCode, password: DEMO_PASSWORD, hospital: DEMO_HOSPITAL };
+}
 
 /** Every demo account, for the general sign-in page; empty unless demo login is on. */
 export function allDemoAccounts(): Array<DemoAccount & { role: ApiRole }> {
-  if (process.env.NEXT_PUBLIC_DEMO_LOGIN !== "true") return [];
-  return DEMO_ORDER.map((role) => ({ role, ...DEMO_ACCOUNTS[role], password: DEMO_PASSWORD, hospital: DEMO_HOSPITAL }));
+  if (!demoOn()) return [];
+  return DEMO_ORDER.map((role) => ({ role, memberCode: DEMO_ACCOUNTS[role]!, password: DEMO_PASSWORD, hospital: DEMO_HOSPITAL }));
 }

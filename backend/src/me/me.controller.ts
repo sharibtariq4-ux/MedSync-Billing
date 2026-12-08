@@ -27,6 +27,7 @@ import { ChangePasswordDto } from "./dto/change-password.dto";
 import { UpdatePreferencesDto } from "./dto/update-preferences.dto";
 import { UpdateProfileDto } from "./dto/update-profile.dto";
 import { MeService } from "./me.service";
+import { NotInDemo } from "../common/demo-mode";
 
 /**
  * In-memory upload with hard limits and no async fileFilter: the image is
@@ -49,11 +50,13 @@ export class MeController {
     return this.me.profile(user);
   }
 
+  @NotInDemo()
   @Patch("profile")
   updateProfile(@Body() dto: UpdateProfileDto, @CurrentUser() user: AuthenticatedUser, @Req() request: Request) {
     return this.me.updateProfile(dto, user, request.ip);
   }
 
+  @NotInDemo()
   @Post("avatar")
   @HttpCode(200)
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
@@ -66,11 +69,13 @@ export class MeController {
     return this.me.setAvatar(file, user, request.ip);
   }
 
+  @NotInDemo()
   @Delete("avatar")
   removeAvatar(@CurrentUser() user: AuthenticatedUser, @Req() request: Request) {
     return this.me.removeAvatar(user, request.ip);
   }
 
+  @NotInDemo()
   @Post("password")
   @HttpCode(200)
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
@@ -83,12 +88,14 @@ export class MeController {
     return this.me.sessions(user);
   }
 
+  @NotInDemo()
   @Post("sessions/revoke-others")
   @HttpCode(200)
   revokeOthers(@CurrentUser() user: AuthenticatedUser, @Req() request: Request) {
     return this.me.revokeOtherSessions(user, request.ip);
   }
 
+  @NotInDemo()
   @Delete("sessions/:id")
   revokeSession(@Param("id") id: string, @CurrentUser() user: AuthenticatedUser, @Req() request: Request) {
     return this.me.revokeSession(id, user, request.ip);

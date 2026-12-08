@@ -2,6 +2,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { BadGatewayException, Injectable, Logger, ServiceUnavailableException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { PracticeCredentials, type TwilioKeys } from "../integrations/practice-credentials.service";
+import { DEMO_NO_MESSAGES, isDemoWork } from "../common/demo-mode";
 
 /**
  * Text messages through Twilio's REST API (https://www.twilio.com/docs/messaging/api).
@@ -21,6 +22,7 @@ export class SmsService {
   ) {}
 
   async isConfigured(organizationId: string): Promise<boolean> {
+    if (isDemoWork()) return false;
     try {
       return Boolean(await this.credentials.twilio(organizationId));
     } catch {
@@ -44,6 +46,8 @@ export class SmsService {
 
   /** Sends one text. Throws 503 when not configured and 502 when Twilio refuses it. Returns Twilio's message id. */
   async send(organizationId: string, to: string, body: string): Promise<string> {
+    // The public demo hospital never sends texts (see common/demo-mode.ts).
+    if (isDemoWork()) throw new ServiceUnavailableException(DEMO_NO_MESSAGES);
     const account = await this.credentials.twilio(organizationId);
     if (!account) throw new ServiceUnavailableException("Text messaging (Twilio) isn't set up for this practice.");
     const keys: TwilioKeys = account.keys;

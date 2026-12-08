@@ -591,6 +591,8 @@ export class AuthService {
 
   /** Counts a wrong password or code toward the sign-in pause. */
   async countFailure(user: { id: string }) {
+    // The public demo accounts' password is on the sign-in pages: a pause would only shut everyone else out.
+    if (await this.prisma.user.count({ where: { id: user.id, organization: { isPublicDemo: true } } })) return;
     const { failedLoginCount } = await this.prisma.user.update({
       where: { id: user.id },
       data: { failedLoginCount: { increment: 1 } },

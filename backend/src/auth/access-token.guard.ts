@@ -17,6 +17,7 @@ import { ACCESS_COOKIE, readCookie } from "./auth-cookies";
 import { AccessTokenPayload, AuthenticatedUser } from "./auth.types";
 import { permissionsForRole } from "./permissions";
 import { PrismaService } from "../prisma/prisma.service";
+import { DEMO_LOCKED, NOT_IN_DEMO_KEY } from "../common/demo-mode";
 
 type AuthenticatedRequest = Request & { user?: AuthenticatedUser };
 
@@ -78,7 +79,7 @@ export class AccessTokenGuard implements CanActivate {
           primaryUserId: true,
           mustChangePassword: true,
           primaryUser: { select: { totpEnabledAt: true, isSuperAdmin: true, mustChangePassword: true } },
-          organization: { select: { requireTwoFactor: true, accountType: true } },
+          organization: { select: { requireTwoFactor: true, accountType: true, isPublicDemo: true } },
         },
       });
     } catch {
@@ -106,6 +107,11 @@ export class AccessTokenGuard implements CanActivate {
         throw new ForbiddenException("Your organization requires two-step sign-in. Turn it on in Settings > Security to continue.");
       }
     }
+    // Shared demo accounts can't change how anyone signs in to them.
+    if (organization.isPublicDemo && request.method !== "GET") {
+      const locked = this.reflector.getAllAndOverride<boolean>(NOT_IN_DEMO_KEY, [context.getHandler(), context.getClass()]);
+      if (locked) throw new ForbiddenException({ code: "DEMO_LOCKED", message: DEMO_LOCKED });
+    }
     request.user = {
       ...user,
       sessionId: payload.sid,
@@ -113,6 +119,7 @@ export class AccessTokenGuard implements CanActivate {
       isSuperAdmin: Boolean(isSuperAdmin),
       accountType: organization.accountType,
       permissions: permissionsForRole(user.role, organization.accountType),
+      ...(organization.isPublicDemo ? { isDemo: true } : {}),
     };
     return true;
   }

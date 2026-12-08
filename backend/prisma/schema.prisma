@@ -144,6 +144,10 @@ model Organization {
   /// Sandbox organizations hold demo data only. MedBot reads records only from a
   /// sandbox unless the server runs with AI_BAA_IN_PLACE=true. Not editable in the app.
   isSandbox                    Boolean                 @default(false)
+  /// The public demo hospital, whose accounts and password are shown on the sign-in pages.
+  /// Its people can't change their sign-in details, and nothing it does sends emails or
+  /// texts (see common/demo-mode.ts). Set only by scripts/seed-public-demo.cjs.
+  isPublicDemo                 Boolean                 @default(false)
   /// MedBot settings: { enabled: boolean, roles: UserRole[] }. Missing keys use defaults.
   aiSettings                   Json                    @default("{}")
   createdAt                    DateTime                @default(now())

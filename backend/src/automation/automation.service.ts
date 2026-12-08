@@ -4,6 +4,7 @@ import { AppointmentStatus, ClaimStatus, EligibilityStatus, EncounterStatus, Org
 import { randomUUID } from "node:crypto";
 import { AuthenticatedUser } from "../auth/auth.types";
 import { recordAudit } from "../common/audit";
+import { runAsDemo } from "../common/demo-mode";
 import { addDays as addLocalDays, zonedDayRange, zonedParts } from "../common/zoned-time";
 import { addDays, EDITABLE_CLAIM_STATUSES } from "../billing/billing-rules";
 import { AutopayService } from "../billing/autopay.service";
@@ -132,12 +133,13 @@ export class AutomationService {
 
   /** Runs every enabled automation that is due, for every active organization. */
   async runDue(now: Date) {
-    const organizations = await this.prisma.organization.findMany({ where: { status: OrganizationStatus.ACTIVE }, select: { id: true, timezone: true } });
-    for (const organization of organizations) {
+    const organizations = await this.prisma.organization.findMany({ where: { status: OrganizationStatus.ACTIVE }, select: { id: true, timezone: true, isPublicDemo: true } });
+    for (const { isPublicDemo, ...organization } of organizations) {
       const settings = await this.prisma.automationSetting.findMany({ where: { organizationId: organization.id } });
       for (const automation of AUTOMATIONS) {
         const enabled = settings.find((row) => row.key === automation.key)?.enabled ?? automation.defaultEnabled;
-        if (enabled && (await this.isDue(automation, organization, now))) await this.execute(automation, organization, "SCHEDULED", null);
+        // The public demo hospital's runs never email or text anyone.
+        if (enabled && (await this.isDue(automation, organization, now))) await runAsDemo(isPublicDemo, () => this.execute(automation, organization, "SCHEDULED", null));
       }
     }
   }

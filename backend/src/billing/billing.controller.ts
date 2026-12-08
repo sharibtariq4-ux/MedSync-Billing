@@ -46,6 +46,7 @@ import { ReceivablesService } from "./receivables.service";
 import { PerformanceReportService } from "./performance-report.service";
 import { ReportService } from "./report.service";
 import { StatementService } from "./statement.service";
+import { NotInDemo } from "../common/demo-mode";
 
 function requireAny(user: AuthenticatedUser, permissions: Permission[], message: string) {
   if (!permissions.some((permission) => user.permissions.includes(permission))) throw new ForbiddenException(message);
@@ -396,6 +397,7 @@ class AutopayDto {
 }
 
 /** A patient's saved card and what it pays automatically. */
+@NotInDemo()
 @Controller("portal/autopay")
 @UseGuards(AccessTokenGuard, PermissionsGuard)
 @RequirePermissions(Permission.SelfPortal)

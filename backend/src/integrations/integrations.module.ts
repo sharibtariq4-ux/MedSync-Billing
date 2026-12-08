@@ -15,6 +15,7 @@ import { StripeService } from "../payments-online/stripe.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { OPT_IN_WORDS, OPT_OUT_WORDS, SmsService } from "../sms/sms.service";
 import { PracticeCredentials, SERVER_ACCOUNT } from "./practice-credentials.service";
+import { NotInDemo } from "../common/demo-mode";
 
 class CheckoutDto {
   /** Part of the balance; the whole balance when left out. */
@@ -95,6 +96,7 @@ export class IntegrationKeysController {
 }
 
 /** A patient starts paying their balance by card. */
+@NotInDemo()
 @Controller("portal/payments")
 @UseGuards(AccessTokenGuard, PermissionsGuard)
 @RequirePermissions(Permission.SelfPortal)

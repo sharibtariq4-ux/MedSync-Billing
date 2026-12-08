@@ -9,6 +9,7 @@ import { sendSession } from "./auth-cookies";
 import { AuthenticatedUser } from "./auth.types";
 import { CurrentUser } from "./current-user.decorator";
 import { QR_LIFETIMES, SignInQrService } from "./sign-in-qr.service";
+import { NotInDemo } from "../common/demo-mode";
 
 export class QrPersonQueryDto {
   @IsOptional() @IsString() @MaxLength(40) userId?: string;
@@ -29,6 +30,7 @@ export class QrTokenDto {
 }
 
 /** Making, listing and revoking sign-in QR codes: for yourself, or (administrators) your hospital's people. */
+@NotInDemo()
 @Controller("sign-in-qr")
 @UseGuards(AccessTokenGuard)
 export class SignInQrController {

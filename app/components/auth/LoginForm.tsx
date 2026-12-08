@@ -23,6 +23,7 @@ const ID_EXAMPLES: Record<ApiRole, string> = {
   ADMIN: "ADM-0001",
 };
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const DEMO_NOTE = "A made-up hospital that everyone shares. Don't enter real patient details. Emails and texts are off.";
 /** The last hospital typed on this device, so people don't type it every time. */
 const HOSPITAL_KEY = "medsync.hospital";
 /** Admin IDs, such as ADM-0001 or ADMIN-0101. Administrators also type their email. */
@@ -91,7 +92,7 @@ function LoginFormInner({
   const [notice, setNotice] = useState<Notice | null>(null);
   const [submitting, setSubmitting] = useState(false);
   /** Which demo button was pressed, so that one shows the spinner. */
-  const [demoEmail, setDemoEmail] = useState<string | null>(null);
+  const [demoCode, setDemoCode] = useState<string | null>(null);
   const sessionEnded = searchParams.get("next") !== null;
   const justReset = searchParams.get("reset") === "1";
   const [challenge, setChallenge] = useState<string | null>(null);
@@ -112,7 +113,7 @@ function LoginFormInner({
 
   function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
-    setDemoEmail(null);
+    setDemoCode(null);
     void signIn({ identifier, email: needsEmail ? email : "", password, code: method === "code" ? code : undefined });
   }
 
@@ -150,13 +151,13 @@ function LoginFormInner({
   }
 
   function signInWithDemo(account: DemoAccount) {
-    setDemoEmail(account.email);
+    setDemoCode(account.memberCode);
     setMethod("password");
     setIdentifier(account.memberCode);
-    setEmail(account.email);
+    setEmail("");
     setPassword(account.password);
     if (account.hospital) setHospital(account.hospital);
-    void signIn({ identifier: account.memberCode, email: account.email, password: account.password, hospital: account.hospital });
+    void signIn({ identifier: account.memberCode, email: "", password: account.password, hospital: account.hospital });
   }
 
   async function signIn(input: { identifier: string; email: string; password: string; code?: string; hospital?: string }) {
@@ -337,7 +338,7 @@ function LoginFormInner({
         {notice && <Alert tone={notice.tone} action={notice.action}>{notice.text}</Alert>}
 
         {(method === "password" || codeSent) && (
-          <Button type="submit" size="lg" fullWidth loading={submitting && !demoEmail} disabled={submitting} loadingLabel={t("Signing in…")}>
+          <Button type="submit" size="lg" fullWidth loading={submitting && !demoCode} disabled={submitting} loadingLabel={t("Signing in…")}>
             {t("Log in")}
           </Button>
         )}
@@ -348,33 +349,31 @@ function LoginFormInner({
 
       {demoAccount && (
         <div className="mt-5 rounded-2xl border border-dashed border-teal/50 bg-teal/5 p-4 text-sm">
-          <p className="font-semibold text-ink">Local demo account</p>
-          <p className="mt-1 text-xs leading-5 text-ink-muted">
-            For trying the app on a development database. Records you create are test data.
-          </p>
+          <p className="font-semibold text-ink">{t("Try the demo")}</p>
+          <p className="mt-1 text-xs leading-5 text-ink-muted">{t(DEMO_NOTE)}</p>
           <p className="mt-2 font-mono text-xs text-ink-muted">
-            {demoAccount.memberCode} · {demoAccount.email} · {demoAccount.password}
+            {demoAccount.memberCode} · {demoAccount.password}
           </p>
           <Button
             type="button"
             variant="secondary"
             fullWidth
             className="mt-3"
-            disabled={submitting && demoEmail !== demoAccount.email}
-            loading={submitting && demoEmail === demoAccount.email}
-            loadingLabel="Signing in…"
+            disabled={submitting && demoCode !== demoAccount.memberCode}
+            loading={submitting && demoCode === demoAccount.memberCode}
+            loadingLabel={t("Signing in…")}
             onClick={() => signInWithDemo(demoAccount)}
           >
-            Sign in with demo account
+            {t("Sign in with demo account")}
           </Button>
         </div>
       )}
 
       {demoAccounts && demoAccounts.length > 0 && (
         <div className="mt-5 rounded-2xl border border-dashed border-teal/50 bg-teal/5 p-4 text-sm">
-          <p className="font-semibold text-ink">Local demo accounts</p>
+          <p className="font-semibold text-ink">{t("Try the demo")}</p>
           <p className="mt-1 text-xs leading-5 text-ink-muted">
-            One click signs in to that role&apos;s workspace on the development database. Password for all: <span className="font-mono">{demoAccounts[0].password}</span>
+            {t(DEMO_NOTE)} {t("Password for all:")} <span className="font-mono">{demoAccounts[0].password}</span>
           </p>
           <div className="mt-3 grid gap-2 sm:grid-cols-2">
             {demoAccounts.map((account) => (
@@ -383,13 +382,13 @@ function LoginFormInner({
                 type="button"
                 variant="secondary"
                 size="sm"
-                disabled={submitting && demoEmail !== account.email}
-                loading={submitting && demoEmail === account.email}
-                loadingLabel="Signing in…"
+                disabled={submitting && demoCode !== account.memberCode}
+                loading={submitting && demoCode === account.memberCode}
+                loadingLabel={t("Signing in…")}
                 onClick={() => signInWithDemo(account)}
-                title={`${account.memberCode} · ${account.email}`}
+                title={account.memberCode}
               >
-                Demo {ROLE_LABELS[account.role]}
+                {t("Demo")} {t(ROLE_LABELS[account.role])}
               </Button>
             ))}
           </div>

@@ -37,9 +37,19 @@ If the API runs somewhere else, set `MEDSYNC_API_ORIGIN` before building the web
 
 The limits for each package are in the Admin Panel (**Packages**), stored in the `PackagePlan` table: Solo Doctor 1 doctor and no receptionists; Small Practice 5 doctors, 2 receptionists and 1 biller; Hospital 20 doctors and 5 receptionists. At a limit, the API refuses and the Admin Panel shows "Upgrade your plan" with the count, e.g. "Receptionists: 2/2". The database checks the limits and the one-administrator rule too, so they hold however people are added. Public sign-up never makes an administrator, and the role and account a person gets always come from their ID, never from what the browser sends.
 
-## Demo data (development only)
+## Demo accounts
 
-In `backend/`, `npm run seed:demo` adds one demo account for each role, and `npm run seed:sample` adds a sample practice. The sign-in pages show the demo accounts only when the website is built with `NEXT_PUBLIC_DEMO_LOGIN=true`. Never turn that on, or add demo accounts, for real use.
+In `backend/`, `npm run seed:public-demo` makes the public demo hospital, **MedSync Demo Hospital (fictional)**. It has a doctor (DOC-9900), a front desk (REC-9900), a biller (BILL-9900), a patient (PAT-9900) and made-up sample patients, visits and claims. There is no demo administrator. Run it again to reset the four accounts. Add `-- --reset-data` to replace the sample patients, with dates around today. To use it on a server, run it with that server's `DATABASE_URL`.
+
+The sign-in pages show one-click buttons for these accounts when the website is built with `NEXT_PUBLIC_DEMO_LOGIN=true`. The password is shown on the page, so the hospital is locked down (`isPublicDemo`, see `backend/src/common/demo-mode.ts`):
+
+- Demo accounts can't change their password, email, phone, two-step sign-in or sessions. They also can't make sign-in QR codes, join hospitals, save cards or pay online.
+- Nothing in the demo hospital sends an email or a text. That covers requests, automations and reminders.
+- Wrong passwords never pause these accounts, and their sign-ins aren't emailed to the Super Admin.
+
+Visitors can still add and edit records there, so it must only ever hold made-up data.
+
+For development only: `npm run seed:demo` adds demo accounts (including an administrator) to your local practice, and `npm run seed:sample` adds the sample practice there.
 
 ## Check your changes
 

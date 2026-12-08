@@ -1,6 +1,7 @@
 import { Module } from "@nestjs/common";
 import { ConfigModule } from "@nestjs/config";
-import { APP_GUARD } from "@nestjs/core";
+import { APP_GUARD, APP_INTERCEPTOR } from "@nestjs/core";
+import { DemoWorkInterceptor } from "./common/demo-mode";
 import { ThrottlerGuard, ThrottlerModule } from "@nestjs/throttler";
 import { AccountsModule } from "./accounts/accounts.module";
 import { PurchaseModule } from "./purchases/purchase.module";
@@ -81,6 +82,10 @@ import { UserModule } from "./users/user.module";
     FrontDeskModule,
   ],
   controllers: [HealthController],
-  providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
+  providers: [
+    { provide: APP_GUARD, useClass: ThrottlerGuard },
+    // Requests from the public demo hospital never send emails or texts.
+    { provide: APP_INTERCEPTOR, useClass: DemoWorkInterceptor },
+  ],
 })
 export class AppModule {}

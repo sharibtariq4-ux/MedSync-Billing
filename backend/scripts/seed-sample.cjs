@@ -11,15 +11,29 @@
  * names and electronic payer IDs are real so the billing screens look right; check
  * them against your clearinghouse's payer list before sending real claims.
  * Run `npm run seed:demo` first: visits are assigned to the demo doctor.
- * Refuses to run when NODE_ENV=production.
+ * Refuses to run when NODE_ENV=production. scripts/seed-public-demo.cjs also uses loadSample()
+ * for the public demo hospital, with the dates moved to around today.
  */
 const { PrismaClient, Prisma } = require("@prisma/client");
 
 const D = (value) => new Prisma.Decimal(value);
 const TAG = "sample-data";
+const DAY_MS = 86_400_000;
 
-/** Eastern time (EST, UTC-5) wall clock → Date. */
-const et = (date, time = "09:00") => new Date(`${date}T${time}:00-05:00`);
+/** Whole weeks (so weekdays stay the same) added to the past visits and to the coming week. */
+const shift = { past: 0, upcoming: 0 };
+
+/** Eastern time (EST, UTC-5) wall clock → Date, moved by shift.past. */
+const et = (date, time = "09:00") => new Date(new Date(`${date}T${time}:00-05:00`).getTime() + shift.past * DAY_MS);
+
+/** Moves the sample to now: every past visit before today, the coming week from tomorrow on. */
+function useCurrentDates(now = new Date()) {
+  const week = 7 * DAY_MS;
+  const lastVisitEnds = new Date("2026-11-24T10:00:00-05:00").getTime();
+  const firstUpcoming = new Date("2026-11-30T09:00:00-05:00").getTime();
+  shift.past = 7 * Math.max(0, Math.floor((now.getTime() - lastVisitEnds) / week));
+  shift.upcoming = 7 * Math.max(0, Math.ceil((now.getTime() + DAY_MS - firstUpcoming) / week));
+}
 
 const PAYERS = [
   { name: "Medicare Part B (Illinois)", type: "MEDICARE", payerCode: "06102", phone: "(877) 908-8431", timelyFilingDays: 365, claimsAddress: "National Government Services, PO Box 6475, Indianapolis, IN 46206" },
@@ -225,16 +239,28 @@ async function main() {
   if (process.env.NODE_ENV === "production") throw new Error("Sample data is for development databases only (NODE_ENV=production).");
   const slug = process.env.DEFAULT_PRACTICE_CODE;
   if (!slug) throw new Error("Set DEFAULT_PRACTICE_CODE in backend/.env to the development organization's code.");
-  const reset = process.argv.includes("--reset");
-
   const prisma = new PrismaClient();
   try {
     const org = await prisma.organization.findUnique({ where: { slug } });
     if (!org) throw new Error(`No organization with code "${slug}".`);
+    await loadSample(prisma, org, { reset: process.argv.includes("--reset") });
+  } finally {
+    await prisma.$disconnect();
+  }
+}
+
+/**
+ * Adds the sample to one organization. staff: the doctor, front desk and biller to use, by
+ * member ID (defaults: the seed:demo accounts, found by email). currentDates: see useCurrentDates.
+ */
+async function loadSample(prisma, org, { reset = false, staff, currentDates = false } = {}) {
+  if (currentDates) useCurrentDates();
+  {
     const orgId = org.id;
-    const doctorUser = await prisma.user.findFirst({ where: { organizationId: orgId, email: "demo.doctor@medsync.test" } });
-    const frontUser = await prisma.user.findFirst({ where: { organizationId: orgId, email: "demo.reception@medsync.test" } });
-    const billingUser = await prisma.user.findFirst({ where: { organizationId: orgId, email: "demo.billing@medsync.test" } });
+    const find = (code, email) => prisma.user.findFirst({ where: { organizationId: orgId, ...(code ? { memberCode: code } : { email }) } });
+    const doctorUser = await find(staff?.doctor, "demo.doctor@medsync.test");
+    const frontUser = await find(staff?.frontDesk, "demo.reception@medsync.test");
+    const billingUser = await find(staff?.biller, "demo.billing@medsync.test");
     if (!doctorUser || !frontUser || !billingUser) throw new Error("Run `npm run seed:demo` first (the sample uses the demo doctor, front desk and biller).");
     const provider = await prisma.provider.findFirst({ where: { organizationId: orgId, userId: doctorUser.id } });
     if (!provider) throw new Error("The demo doctor has no provider record; run `npm run seed:demo`.");
@@ -242,7 +268,7 @@ async function main() {
     const emails = PATIENTS.map((patient) => patient.email);
     const existing = await prisma.patient.findMany({ where: { organizationId: orgId, email: { in: emails } }, select: { id: true } });
     if (existing.length && !reset) {
-      console.log("The sample patients are already there. Use `npm run seed:sample -- --reset` to recreate them.");
+      console.log(`The sample patients are already there. Use ${currentDates ? "--reset-data" : "`npm run seed:sample -- --reset`"} to recreate them.`);
       return;
     }
     if (existing.length) await removeSample(prisma, orgId, existing.map((patient) => patient.id));
@@ -441,7 +467,7 @@ async function main() {
 
         /* The coming week. */
         for (const visit of UPCOMING) {
-          const startsAt = et(visit.date, visit.time);
+          const startsAt = new Date(et(visit.date, visit.time).getTime() + (shift.upcoming - shift.past) * DAY_MS);
           await tx.appointment.create({
             data: {
               organizationId: orgId, patientId: patients[visit.patient].id, providerId: provider.id, createdById: frontUser.id,
@@ -462,8 +488,6 @@ async function main() {
     console.log(`Sample practice added to "${org.name}":`);
     for (const patient of PATIENTS) console.log(`  ${`${patient.firstName} ${patient.lastName}`.padEnd(20)} ${patient.policy.payer}`);
     console.log(`  ${VISITS.length} past visits with vitals and signed notes, ${VISITS.filter((v) => v.claim).length} claims, ${UPCOMING.length} appointments next week.`);
-  } finally {
-    await prisma.$disconnect();
   }
 }
 
@@ -494,7 +518,11 @@ async function removeSample(prisma, orgId, patientIds) {
   console.log("Removed the previous sample.");
 }
 
-main().catch((error) => {
-  console.error(error.message ?? error);
-  process.exit(1);
-});
+module.exports = { loadSample };
+
+if (require.main === module) {
+  main().catch((error) => {
+    console.error(error.message ?? error);
+    process.exit(1);
+  });
+}

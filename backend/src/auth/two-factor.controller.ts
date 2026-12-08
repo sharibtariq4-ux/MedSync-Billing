@@ -10,10 +10,12 @@ import { Permission } from "./permissions";
 import { RequirePermissions } from "./permissions.decorator";
 import { PermissionsGuard } from "./permissions.guard";
 import { TwoFactorService } from "./two-factor.service";
+import { NotInDemo } from "../common/demo-mode";
 
 const CODE_LIMIT = { default: { limit: 10, ttl: 60_000 } };
 
 /** The signed-in user's own two-step sign-in settings. */
+@NotInDemo()
 @Controller("me/two-factor")
 @UseGuards(AccessTokenGuard)
 @AllowWithoutTwoFactor()

@@ -14,6 +14,8 @@ export type AuthenticatedUser = {
   isSuperAdmin: boolean;
   accountType: AccountType;
   permissions: Permission[];
+  /** A shared account in the public demo hospital (see common/demo-mode.ts). */
+  isDemo?: boolean;
 };
 
 export type AccessTokenPayload = {
