@@ -63,8 +63,8 @@ export default function BlankSuperbillPage() {
           <div className="sm:col-span-3">
             <p className="text-xs text-slate-500">Provider</p>
             <p className="mt-1 flex flex-wrap gap-x-5 gap-y-1">
-              {template.providers.map((provider) => (
-                <span key={provider.fullName}>☐ {provider.fullName}{provider.npi ? ` (${provider.npi})` : ""}</span>
+              {template.providers.map((provider, index) => (
+                <span key={`${provider.fullName}-${index}`}>☐ {provider.fullName}{provider.npi ? ` (${provider.npi})` : ""}</span>
               ))}
             </p>
           </div>
@@ -76,8 +76,8 @@ export default function BlankSuperbillPage() {
             <p className="text-sm">The fee schedule is empty. Add services under Billing configuration.</p>
           ) : (
             <div className="columns-1 gap-6 text-xs sm:columns-2">
-              {template.fees.map((fee) => (
-                <div key={`${fee.codeSystem}-${fee.code}`} className="flex break-inside-avoid items-baseline gap-2 border-b border-slate-200 py-1">
+              {template.fees.map((fee, index) => (
+                <div key={`${fee.codeSystem}-${fee.code}-${index}`} className="flex break-inside-avoid items-baseline gap-2 border-b border-slate-200 py-1">
                   <span>☐</span>
                   <span className="w-14 shrink-0 font-mono font-semibold">{fee.code}</span>
                   <span className="min-w-0 flex-1">{fee.description}</span>

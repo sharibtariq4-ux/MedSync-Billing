@@ -35,6 +35,7 @@ export class WaitlistService {
   ) {}
 
   async list(user: AuthenticatedUser, status?: string) {
+    this.frontDesk(user);
     const entries = await this.prisma.waitlistEntry.findMany({
       where: { organizationId: user.organizationId, ...(status ? { status } : { status: { in: ["WAITING", "OFFERED"] } }) },
       include: { patient: { select: { id: true, firstName: true, lastName: true, phone: true, email: true } } },
@@ -48,6 +49,7 @@ export class WaitlistService {
 
   /** Staff (the front desk) add a patient to the waitlist. Patients can't add themselves. */
   async create(input: WaitlistInput, user: AuthenticatedUser, ipAddress?: string) {
+    this.frontDesk(user);
     const patientId = input.patientId;
     if (!patientId) throw new BadRequestException("Choose the patient.");
     const patient = await this.prisma.patient.findFirst({ where: { id: patientId, organizationId: user.organizationId }, select: { id: true, userId: true } });
@@ -89,6 +91,7 @@ export class WaitlistService {
   }
 
   async update(id: string, input: WaitlistInput & { status?: WaitlistStatus; offeredSlot?: string | null }, user: AuthenticatedUser, ipAddress?: string) {
+    this.frontDesk(user);
     const entry = await this.prisma.waitlistEntry.findFirst({
       where: { id, organizationId: user.organizationId },
       include: { patient: { select: { userId: true } } },
@@ -176,6 +179,11 @@ export class WaitlistService {
     await this.prisma.waitlistEntry.update({ where: { id }, data: { status: "REMOVED" } });
     await recordAudit(this.prisma, user, "WAITLIST_LEFT", "WaitlistEntry", id, { ipAddress });
     return { removed: true };
+  }
+
+  /** The staff waitlist is run by the front desk only. */
+  private frontDesk(user: AuthenticatedUser) {
+    if (user.role !== UserRole.RECEPTIONIST) throw new ForbiddenException("The waitlist is managed by the front desk.");
   }
 
   private async ownPatient(user: AuthenticatedUser) {
