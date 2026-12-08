@@ -158,7 +158,7 @@ async function resetAccount(prisma, organizationId, account, passwordHash, now) 
     await tx.auditEvent.create({
       data: { organizationId, actorUserId: user.id, action: existing ? "DEMO_ACCOUNT_RESET" : "DEMO_ACCOUNT_CREATED", entityType: "User", entityId: user.id, details: { role: account.role, source: "seed-public-demo" } },
     });
-  });
+  }, { timeout: 30_000 });
 }
 
 /** Gives the demo patient an upcoming visit, so their portal has something to show. */

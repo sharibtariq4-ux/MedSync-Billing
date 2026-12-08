@@ -482,7 +482,7 @@ async function loadSample(prisma, org, { reset = false, staff, currentDates = fa
           data: { organizationId: orgId, actorUserId: doctorUser.id, action: "SAMPLE_DATA_LOADED", entityType: "Organization", entityId: orgId, details: { source: TAG, patients: PATIENTS.length, visits: VISITS.length } },
         });
       },
-      { timeout: 60_000 },
+      { timeout: 300_000, maxWait: 30_000 },
     );
 
     console.log(`Sample practice added to "${org.name}":`);
@@ -513,7 +513,7 @@ async function removeSample(prisma, orgId, patientIds) {
       await tx.insurancePolicy.deleteMany({ where: { organizationId: orgId, patientId: { in: patientIds } } });
       await tx.patient.deleteMany({ where: { organizationId: orgId, id: { in: patientIds } } });
     },
-    { timeout: 60_000 },
+    { timeout: 300_000, maxWait: 30_000 },
   );
   console.log("Removed the previous sample.");
 }
