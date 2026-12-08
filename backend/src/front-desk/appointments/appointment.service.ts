@@ -593,7 +593,7 @@ export class AppointmentService {
   /** The same online rules as booking, plus the usual notice for changing a visit. */
   private async assertPatientCanMove(existing: AppointmentRecord, startsAt: Date, user: AuthenticatedUser) {
     const now = Date.now();
-    if (existing.groupSessionId) throw new BadRequestException("To change a class, cancel it and join another one.");
+    if (existing.groupSessionId) throw new BadRequestException("To change a group session, cancel this booking and book another one.");
     if (existing.startsAt.getTime() - now < PATIENT_CANCELLATION_NOTICE_HOURS * 3_600_000) {
       throw new BadRequestException(`Online changes close ${PATIENT_CANCELLATION_NOTICE_HOURS} hours before your visit. Please call the practice.`);
     }
@@ -697,9 +697,9 @@ export class AppointmentService {
   }
 
   async createGroup(dto: CreateGroupDto, user: AuthenticatedUser, ipAddress?: string) {
-    if (this.actor(user) === "patient") throw new ForbiddenException("Classes are set up by the practice.");
+    if (this.actor(user) === "patient") throw new ForbiddenException("Group sessions are set up by the practice.");
     const provider = await this.loadProvider(dto.providerId, user);
-    if (this.actor(user) === "doctor" && provider.userId !== user.id) throw new ForbiddenException("Doctors can only schedule classes they run.");
+    if (this.actor(user) === "doctor" && provider.userId !== user.id) throw new ForbiddenException("Doctors can only schedule group sessions they lead.");
     const startsAt = new Date(dto.startsAt);
     const endsAt = new Date(dto.endsAt);
     this.assertTimes(startsAt, endsAt, { allowPast: false });
@@ -709,7 +709,7 @@ export class AppointmentService {
       const overlap = { organizationId: user.organizationId, startsAt: { lt: endsAt }, endsAt: { gt: startsAt } };
       const busy = await transaction.appointment.count({ where: { ...overlap, status: { in: ACTIVE_APPOINTMENT_STATUSES }, providerId: provider.id } });
       const otherClass = await transaction.groupSession.count({ where: { ...overlap, status: "SCHEDULED", providerId: provider.id } });
-      if (busy || otherClass) throw new ConflictException(`${provider.fullName} already has a visit or class at that time.`);
+      if (busy || otherClass) throw new ConflictException(`${provider.fullName} already has a visit or group session at that time.`);
       if (resources.roomId) {
         const roomBusy = await transaction.appointment.count({ where: { ...overlap, status: { in: ACTIVE_APPOINTMENT_STATUSES }, roomId: resources.roomId } });
         const roomClass = await transaction.groupSession.count({ where: { ...overlap, status: "SCHEDULED", roomId: resources.roomId } });
@@ -744,17 +744,17 @@ export class AppointmentService {
     if (actor === "patient") targetId = await this.portalPatientId(user, patientId);
     if (!targetId) throw new BadRequestException("Choose the patient.");
     const session = await this.prisma.groupSession.findFirst({ where: { id: sessionId, organizationId: user.organizationId } });
-    if (!session || session.status !== "SCHEDULED") throw new NotFoundException("Class not found.");
-    if (actor === "patient" && !session.openForPortal) throw new NotFoundException("Class not found.");
-    if (session.startsAt < new Date()) throw new BadRequestException("This class has already started.");
+    if (!session || session.status !== "SCHEDULED") throw new NotFoundException("Group session not found.");
+    if (actor === "patient" && !session.openForPortal) throw new NotFoundException("Group session not found.");
+    if (session.startsAt < new Date()) throw new BadRequestException("This group session has already started.");
     const patient = await this.prisma.patient.findFirst({ where: { id: targetId, organizationId: user.organizationId }, select: { id: true, status: true, userId: true } });
     if (!patient || patient.status !== PatientStatus.ACTIVE) throw new NotFoundException("Patient not found.");
 
     const created = await this.serializable(async (transaction) => {
       const taken = await transaction.appointment.count({ where: { organizationId: user.organizationId, groupSessionId: session.id, status: { not: S.CANCELLED } } });
-      if (taken >= session.capacity) throw new ConflictException("This class is full.");
+      if (taken >= session.capacity) throw new ConflictException("This group session is full.");
       const already = await transaction.appointment.count({ where: { organizationId: user.organizationId, groupSessionId: session.id, patientId: patient.id, status: { not: S.CANCELLED } } });
-      if (already) throw new ConflictException("Already booked into this class.");
+      if (already) throw new ConflictException("Already booked into this group session.");
       const clash = await transaction.appointment.count({
         where: { organizationId: user.organizationId, patientId: patient.id, status: { in: ACTIVE_APPOINTMENT_STATUSES }, startsAt: { lt: session.endsAt }, endsAt: { gt: session.startsAt } },
       });
@@ -783,10 +783,10 @@ export class AppointmentService {
   }
 
   async cancelGroup(sessionId: string, reason: string, user: AuthenticatedUser, ipAddress?: string) {
-    if (this.actor(user) === "patient") throw new ForbiddenException("Only the practice can cancel a class.");
+    if (this.actor(user) === "patient") throw new ForbiddenException("Only the practice can cancel a group session.");
     const session = await this.prisma.groupSession.findFirst({ where: { id: sessionId, organizationId: user.organizationId } });
-    if (!session) throw new NotFoundException("Class not found.");
-    if (session.status === "CANCELLED") throw new BadRequestException("This class is already cancelled.");
+    if (!session) throw new NotFoundException("Group session not found.");
+    if (session.status === "CANCELLED") throw new BadRequestException("This group session is already cancelled.");
     const attendees = await this.prisma.appointment.findMany({
       where: { organizationId: user.organizationId, groupSessionId: sessionId, status: { in: [S.SCHEDULED, S.CONFIRMED] } },
       select: { id: true },
@@ -906,7 +906,7 @@ export class AppointmentService {
       }),
     ]);
     const providerClash = providerRows.some((row) => row.endsAt.getTime() + (input.buffers?.[row.visitType] ?? 0) * 60_000 > input.startsAt.getTime());
-    if (classClash) throw new ConflictException("The provider is running a class at that time.");
+    if (classClash) throw new ConflictException("The provider is running a group session at that time.");
     if (providerClash) {
       throw new ConflictException(maxBuffer || input.bufferMinutes ? "The provider already has an appointment at that time, or the buffer kept free around it overlaps. Choose another slot." : "The provider already has an appointment at that time. Choose another slot.");
     }

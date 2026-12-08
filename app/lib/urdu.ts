@@ -583,6 +583,7 @@ export const URDU: Record<string, string> = {
   "Follow-ups": "فالو اپ",
   Waitlist: "انتظار کی فہرست",
   Classes: "کلاسز",
+  "Group Sessions": "گروپ سیشنز",
   Forms: "فارم",
   "Import Patients": "مریض امپورٹ کریں",
   "Patient Ratings": "مریضوں کی ریٹنگ",

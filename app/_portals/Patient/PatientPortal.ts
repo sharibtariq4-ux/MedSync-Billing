@@ -19,7 +19,7 @@ export const PATIENT_MENU: NavSection[] = [
       { label: "Rate Visits", href: "/dashboard/patient/reviews", icon: Star, status: "ready" },
       { label: "Documents", href: "/dashboard/patient/documents", icon: FileStack, status: "ready" },
       { label: "Waitlist", href: "/dashboard/patient/waitlist", icon: Hourglass, status: "ready" },
-      { label: "Classes", href: "/dashboard/patient/classes", icon: UsersRound, status: "ready" },
+      { label: "Group Sessions", href: "/dashboard/patient/classes", icon: UsersRound, status: "ready" },
       { label: "Messages", href: "/dashboard/messages", icon: MessageSquare, status: "ready" },
     ],
   },

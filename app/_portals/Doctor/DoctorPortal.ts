@@ -21,7 +21,7 @@ export const DOCTOR_MENU: NavSection[] = [
       { label: "Encounters & Notes", href: "/dashboard/encounters", icon: ClipboardList, status: "ready" },
       { label: "Note Templates", href: "/dashboard/note-templates", icon: NotebookPen, status: "ready" },
       { label: "Saved Phrases", href: "/dashboard/phrases", icon: TextQuote, status: "ready" },
-      { label: "Classes", href: "/dashboard/classes", icon: UsersRound, status: "ready" },
+      { label: "Group Sessions", href: "/dashboard/classes", icon: UsersRound, status: "ready" },
       { label: "Forms", href: "/dashboard/forms", icon: ClipboardCheck, status: "ready" },
       { label: "Timesheet", href: "/dashboard/timesheet", icon: Timer, status: "ready" },
       { label: "Staff Schedule", href: "/dashboard/staff-schedule", icon: CalendarCog, status: "ready" },

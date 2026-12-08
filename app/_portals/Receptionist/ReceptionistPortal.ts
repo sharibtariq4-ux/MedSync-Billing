@@ -27,7 +27,7 @@ export const RECEPTIONIST_MENU: NavSection[] = [
       { label: "Check-in Kiosks", href: "/dashboard/kiosks", icon: Tablet, status: "ready" },
       QUEUE,
       { label: "Waitlist", href: "/dashboard/waitlist", icon: Hourglass, status: "ready" },
-      { label: "Classes", href: "/dashboard/classes", icon: UsersRound, status: "ready" },
+      { label: "Group Sessions", href: "/dashboard/classes", icon: UsersRound, status: "ready" },
       { label: "Forms", href: "/dashboard/forms", icon: ClipboardCheck, status: "ready" },
       { label: "Import Patients", href: "/dashboard/patients/import", icon: Upload, status: "ready" },
       { label: "Timesheet", href: "/dashboard/timesheet", icon: Timer, status: "ready" },

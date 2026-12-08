@@ -22,7 +22,7 @@ export const ADMIN_MENU: NavSection[] = [
       { label: "Follow-ups", href: "/dashboard/follow-ups", icon: CalendarClock, status: "ready" },
       QUEUE,
       { label: "Waitlist", href: "/dashboard/waitlist", icon: Hourglass, status: "ready" },
-      { label: "Classes", href: "/dashboard/classes", icon: UsersRound, status: "ready" },
+      { label: "Group Sessions", href: "/dashboard/classes", icon: UsersRound, status: "ready" },
       { label: "Forms", href: "/dashboard/forms", icon: ClipboardCheck, status: "ready" },
       { label: "Import Patients", href: "/dashboard/patients/import", icon: Upload, status: "ready" },
       { label: "Patient Ratings", href: "/dashboard/reviews", icon: Star, status: "ready" },
