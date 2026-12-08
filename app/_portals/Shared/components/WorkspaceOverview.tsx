@@ -10,6 +10,7 @@ import StatusBadge from "@/app/components/ui/StatusBadge";
 import { useAuth } from "@/app/lib/auth/AuthProvider";
 import { navigationFor, type NavItem } from "@/app/lib/navigation";
 import { ROLE_LABELS } from "@/app/lib/roles";
+import { formatCalendarDate, zonedParts } from "@/app/lib/zoned-time";
 
 function greeting(hour: number): string {
   if (hour < 12) return "Good morning";
@@ -30,7 +31,8 @@ export default function WorkspaceOverview({
   children?: ReactNode;
 }) {
   const { user } = useAuth();
-  const now = new Date();
+  // The hospital's own day and hour, so the date matches "today's schedule" below it.
+  const now = zonedParts(new Date(), user.organization.timezone);
   const firstName = user.firstName ?? user.email.split("@")[0];
   const items = navigationFor(user).filter((section) => section.title !== "Account").flatMap((section) =>
     section.items.map((item) => ({ ...item, section: section.title })),
@@ -42,10 +44,10 @@ export default function WorkspaceOverview({
     <div className="space-y-8">
       <section className="medsync-atmosphere relative overflow-hidden rounded-3xl px-6 py-8 text-white shadow-lg shadow-navy-deep/20 sm:px-10 sm:py-10">
         <p className="text-sm text-slate-300">
-          {now.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}
+          {formatCalendarDate(now.date, { weekday: "long", month: "long", day: "numeric" })}
         </p>
         <h1 className="mt-2 text-3xl font-bold tracking-tight sm:text-4xl">
-          {greeting(now.getHours())}, {firstName}
+          {greeting(Math.floor(now.minutes / 60))}, {firstName}
         </h1>
         <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-300 sm:text-base">{intro}</p>
         {/* The theme's companion patrols the empty right side of the banner on larger screens. */}
