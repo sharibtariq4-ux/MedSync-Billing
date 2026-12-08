@@ -28,7 +28,7 @@ export default function LoginActivityPage() {
   const [role, setRole] = useState<"" | ApiRole>("");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
-  const [state, setState] = useState<{ key: string; rows: LoginActivityRow[]; unread: number } | null>(null);
+  const [state, setState] = useState<{ key: string; rows: LoginActivityRow[]; unread: number; everyHospital: boolean } | null>(null);
   const [error, setError] = useState<{ key: string; text: string; locked: boolean } | null>(null);
   const [more, setMore] = useState(false);
   const [moreBusy, setMoreBusy] = useState(false);
@@ -45,7 +45,7 @@ export default function LoginActivityPage() {
     getLoginActivity(filters)
       .then((result) => {
         if (cancelled) return;
-        setState({ key, rows: result.rows, unread: result.unread });
+        setState({ key, rows: result.rows, unread: result.unread, everyHospital: Boolean(result.everyHospital) });
         setMore(result.rows.length >= 200);
         // Opening the page marks everything read; the rows keep their "New" label until the next visit.
         void markLoginActivitySeen().then(() => window.dispatchEvent(new Event(LOGIN_SEEN_EVENT))).catch(() => undefined);
@@ -73,8 +73,15 @@ export default function LoginActivityPage() {
 
   const current = state?.key === key ? state : null;
   const failed = error?.key === key ? error : null;
+  // The Super Admin in their own workspace: every hospital's sign-ins.
+  const everyHospital = Boolean(state?.everyHospital);
   return (
-    <AdminSectionPage title={t("Login Activity")} description={t("Every sign-in to this hospital, newest first. Each one is also emailed to the hospital email.")}>
+    <AdminSectionPage
+      title={t("Login Activity")}
+      description={everyHospital
+        ? t("Every successful sign-in to every hospital, newest first. Each one is also emailed to you.")
+        : t("Every sign-in to this hospital, newest first. Each one is also emailed to the hospital email.")}
+    >
       <div className="space-y-5">
         <div className="flex flex-wrap items-end gap-3">
           <label className="text-sm font-semibold text-ink">{t("Role")}
@@ -106,6 +113,7 @@ export default function LoginActivityPage() {
               <thead className="text-xs font-semibold uppercase tracking-wider text-ink-muted">
                 <tr className="border-b border-line">
                   <th scope="col" className="px-4 py-3">{t("Who")}</th>
+                  {everyHospital && <th scope="col" className="px-4 py-3">{t("Hospital")}</th>}
                   <th scope="col" className="px-4 py-3">{t("Role")}</th>
                   <th scope="col" className="px-4 py-3">{t("Time")}</th>
                   <th scope="col" className="px-4 py-3">{t("Device")}</th>
@@ -120,11 +128,17 @@ export default function LoginActivityPage() {
                       {row.unread && <span className="ms-2"><StatusBadge tone="info">{t("New")}</StatusBadge></span>}
                       {row.memberCode && <span className="block font-mono text-xs text-brand-blue" dir="ltr">{row.memberCode}</span>}
                     </td>
+                    {everyHospital && (
+                      <td className="px-4 py-3 text-ink">
+                        <span dir="auto">{row.hospital?.name}</span>
+                        {row.hospital?.code && <span className="block font-mono text-xs text-ink-muted" dir="ltr">{row.hospital.code}</span>}
+                      </td>
+                    )}
                     <td className="px-4 py-3 text-ink">{t(ROLE_LABELS[row.role])}</td>
                     <td className="px-4 py-3 text-ink" dir="ltr">{formatDateTime(row.createdAt)}</td>
                     <td className="px-4 py-3 text-ink-muted">{row.device}{row.ipAddress && <span className="block text-xs" dir="ltr">{row.ipAddress}</span>}</td>
                     <td className="px-4 py-3">
-                      {row.emailed
+                      {(everyHospital ? row.ownerEmailed : row.emailed)
                         ? <span className="inline-flex items-center gap-1 text-xs text-emerald-700 dark:text-emerald-400"><Mail className="size-4" aria-hidden="true" /> {t("Sent")}</span>
                         : <span className="inline-flex items-center gap-1 text-xs text-ink-muted" title={t("Not sent: check the email settings.")}><MailX className="size-4" aria-hidden="true" /> {t("Not sent")}</span>}
                     </td>

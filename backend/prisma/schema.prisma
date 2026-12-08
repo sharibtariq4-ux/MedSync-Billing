@@ -160,6 +160,7 @@ model Organization {
   loginActivitySeenAt          DateTime?
   purchases                    Purchase[]
   loginEvents                  LoginEvent[]
+  signInQrs                    SignInQr[]
   /// How long a new staff ID works before it expires.
   idExpiryDays                 Int                     @default(14)
   /// Also email the hospital's administrators about each new sign-up.
@@ -415,6 +416,7 @@ model User {
   /// Last 30-second step accepted, so a code can't be replayed.
   totpLastStep       Int?
   totpRecoveryHashes String[]
+  signInQrs          SignInQr[]
 
   @@unique([id, organizationId])
   @@unique([primaryUserId, organizationId])
@@ -2801,10 +2803,36 @@ model LoginEvent {
   userAgent      String?
   /// When the email to the hospital went out. Null if it couldn't be sent.
   emailedAt      DateTime?
+  /// When the notice to the Super Admin went out. Null if it couldn't be sent.
+  ownerEmailedAt DateTime?
   createdAt      DateTime     @default(now())
   organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
   @@index([organizationId, createdAt])
+  /// The Super Admin's list of sign-ins across every hospital.
+  @@index([createdAt])
+}
+
+/// A sign-in QR code: one short-lived, single-use pass for one person in one hospital and role.
+/// Only a hash of the token is kept; the token itself is only in the QR code's link (after "#",
+/// so it never reaches server logs).
+model SignInQr {
+  id             String       @id @default(cuid())
+  organizationId String
+  /// The person's main account. Their profile in this hospital is what opens.
+  userId         String
+  role           UserRole
+  tokenHash      String       @unique
+  /// Who made it: the person themselves, a hospital administrator, or the Super Admin.
+  createdById    String
+  createdAt      DateTime     @default(now())
+  expiresAt      DateTime
+  usedAt         DateTime?
+  revokedAt      DateTime?
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, userId, createdAt])
 }
 
 /// An account's package. The package type is Organization.accountType.

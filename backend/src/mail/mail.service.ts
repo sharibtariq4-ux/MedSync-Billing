@@ -13,29 +13,39 @@ export type MailMessage = {
 };
 
 const RESEND_ENDPOINT = "https://api.resend.com/emails";
+const GOOGLE_TOKEN_ENDPOINT = "https://oauth2.googleapis.com/token";
+const GMAIL_SEND_ENDPOINT = "https://gmail.googleapis.com/gmail/v1/users/me/messages/send";
+const UNAVAILABLE = "We couldn't send the email right now. Please try again in a moment.";
+
+/** Provider messages can quote addresses: keep them out of the logs. */
+const maskEmails = (text: string) => text.replace(/[^\s"'<>@]+@[^\s"'<>@]+/g, "<email>").slice(0, 300);
 
 /**
- * Email through Resend (RESEND_API_KEY and MAIL_FROM), or through an SMTP account such as
- * Gmail with Nodemailer (SMTP_USER and SMTP_PASS).
+ * Email through Resend (RESEND_API_KEY and MAIL_FROM), or through a personal mailbox:
+ * the Gmail API over HTTPS (GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET, GMAIL_REFRESH_TOKEN), or an
+ * SMTP account such as Gmail with Nodemailer (SMTP_USER and SMTP_PASS). Hosts that block SMTP
+ * (Railway's Trial and Hobby plans) still allow the Gmail API, because it uses HTTPS.
  *
- * SMTP sends only website questions unless SMTP_USE_FOR=all. A personal mailbox usually
- * has no BAA, and other emails, such as appointment reminders, are about patients.
+ * A personal mailbox sends only website questions unless SMTP_USE_FOR=all. It usually has no
+ * BAA, and other emails, such as appointment reminders, are about patients.
  * Nothing is ever reported as sent unless the service accepted it.
  */
 @Injectable()
 export class MailService {
   private readonly logger = new Logger(MailService.name);
+  /** Short-lived Gmail access token, refreshed from GMAIL_REFRESH_TOKEN. */
+  private gmailAccess: { token: string; expiresAt: number } | null = null;
 
   constructor(private readonly config: ConfigService) {}
 
   /** Whether the app's own emails (sign-up, resets, reminders, notifications) can be sent. */
   isConfigured(): boolean {
-    return this.hasResend() || (this.hasSmtp() && this.config.get<string>("SMTP_USE_FOR")?.trim().toLowerCase() === "all");
+    return this.hasResend() || (this.hasMailbox() && this.config.get<string>("SMTP_USE_FOR")?.trim().toLowerCase() === "all");
   }
 
   /** Whether website questions can be emailed. */
   canSendContact(): boolean {
-    return this.hasSmtp() || this.hasResend();
+    return this.hasMailbox() || this.hasResend();
   }
 
   private hasResend() {
@@ -44,6 +54,19 @@ export class MailService {
 
   private hasSmtp() {
     return Boolean(this.config.get<string>("SMTP_USER")?.trim() && this.config.get<string>("SMTP_PASS")?.trim());
+  }
+
+  private hasGmailApi() {
+    return ["GMAIL_CLIENT_ID", "GMAIL_CLIENT_SECRET", "GMAIL_REFRESH_TOKEN"].every((key) => Boolean(this.config.get<string>(key)?.trim()));
+  }
+
+  /** A personal mailbox: the Gmail API when it's set up (it works where SMTP is blocked), otherwise SMTP. */
+  private hasMailbox() {
+    return this.hasGmailApi() || this.hasSmtp();
+  }
+
+  private sendFromMailbox(message: MailMessage): Promise<void> {
+    return this.hasGmailApi() ? this.sendWithGmailApi(message) : this.sendWithSmtp(message);
   }
 
   /** Throws 503 when email delivery is not configured. */
@@ -57,13 +80,88 @@ export class MailService {
 
   async send(message: MailMessage): Promise<void> {
     this.assertConfigured();
-    return this.hasResend() ? this.sendWithResend(message) : this.sendWithSmtp(message);
+    return this.hasResend() ? this.sendWithResend(message) : this.sendFromMailbox(message);
   }
 
-  /** Website questions: through SMTP when it's set up, otherwise Resend. */
+  /** Website questions: through the personal mailbox when it's set up, otherwise Resend. */
   async sendContact(message: MailMessage): Promise<void> {
     if (!this.canSendContact()) throw new ServiceUnavailableException("Email isn't set up on this server.");
-    return this.hasSmtp() ? this.sendWithSmtp(message) : this.sendWithResend(message);
+    return this.hasMailbox() ? this.sendFromMailbox(message) : this.sendWithResend(message);
+  }
+
+  private async gmailAccessToken(): Promise<string> {
+    if (this.gmailAccess && this.gmailAccess.expiresAt > Date.now() + 60_000) return this.gmailAccess.token;
+    let response: Response;
+    try {
+      response = await fetch(GOOGLE_TOKEN_ENDPOINT, {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({
+          client_id: this.config.get<string>("GMAIL_CLIENT_ID", "").trim(),
+          client_secret: this.config.get<string>("GMAIL_CLIENT_SECRET", "").trim(),
+          refresh_token: this.config.get<string>("GMAIL_REFRESH_TOKEN", "").trim(),
+          grant_type: "refresh_token",
+        }),
+        signal: AbortSignal.timeout(10_000),
+      });
+    } catch (error) {
+      this.logger.error(`Google sign-in for email unreachable (${error instanceof Error ? error.name : "unknown"}).`);
+      throw new ServiceUnavailableException(UNAVAILABLE);
+    }
+    const body = (await response.json().catch(() => ({}))) as { access_token?: string; expires_in?: number; error?: string };
+    if (!response.ok || !body.access_token) {
+      // Only Google's short error code, e.g. invalid_grant: the refresh token was revoked or has expired.
+      const hint = body.error === "invalid_grant" ? " The Gmail permission was revoked or expired: run the Gmail setup again." : "";
+      this.logger.error(`Google sign-in for email failed (${response.status} ${String(body.error ?? "unknown").slice(0, 40)}).${hint}`);
+      throw new ServiceUnavailableException(UNAVAILABLE);
+    }
+    this.gmailAccess = { token: body.access_token, expiresAt: Date.now() + (body.expires_in ?? 3600) * 1000 };
+    return body.access_token;
+  }
+
+  /** Sends through the Gmail API (HTTPS), as the Google account that gave permission. */
+  private async sendWithGmailApi(message: MailMessage): Promise<void> {
+    const sender = (this.config.get<string>("GMAIL_SENDER") || this.config.get<string>("SMTP_USER") || "").trim();
+    // Nodemailer only builds the message here; nothing is sent by it.
+    const built = await createTransport({ streamTransport: true, buffer: true, newline: "windows", disableFileAccess: true, disableUrlAccess: true }).sendMail({
+      // Gmail sends from the account that gave permission; without a sender it fills that in itself.
+      ...(sender ? { from: { name: "MedSync Billing", address: sender } } : {}),
+      to: message.to,
+      subject: message.subject,
+      text: message.text,
+      html: message.html,
+      replyTo: message.replyTo,
+    });
+    const raw = Buffer.from(built.message as Buffer).toString("base64url");
+    const post = async () =>
+      fetch(GMAIL_SEND_ENDPOINT, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${await this.gmailAccessToken()}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ raw }),
+        signal: AbortSignal.timeout(15_000),
+      });
+    let response: Response;
+    try {
+      response = await post();
+      if (response.status === 401) {
+        // The access token ran out early: get a new one once.
+        this.gmailAccess = null;
+        response = await post();
+      }
+    } catch (error) {
+      if (error instanceof ServiceUnavailableException) throw error;
+      this.logger.error(`Gmail API unreachable (${error instanceof Error ? error.name : "unknown"}).`);
+      throw new ServiceUnavailableException(UNAVAILABLE);
+    }
+    if (!response.ok) {
+      const body = (await response.json().catch(() => null)) as { error?: { status?: string; errors?: { reason?: string }[] } } | null;
+      const reason = body?.error?.errors?.[0]?.reason ?? body?.error?.status ?? "unknown";
+      // The reason code only (for example dailyLimitExceeded or invalidArgument): no addresses or content.
+      this.logger.error(`Gmail API rejected an email (${response.status} ${String(reason).slice(0, 40)}).`);
+      throw new ServiceUnavailableException(UNAVAILABLE);
+    }
+    // No addresses, names or codes in the log: only that Gmail took it, for checking a missing email.
+    this.logger.log("Email accepted by the Gmail API.");
   }
 
   private async sendWithSmtp(message: MailMessage): Promise<void> {
@@ -107,8 +205,9 @@ export class MailService {
     } catch (error) {
       // The code only (for example EAUTH for a wrong password): the full error can include addresses.
       const code = typeof error === "object" && error !== null && "code" in error ? String(error.code) : "unknown";
-      this.logger.error(`SMTP email failed (${code}).`);
-      throw new ServiceUnavailableException("We couldn't send the email right now. Please try again in a moment.");
+      // ETIMEDOUT on Railway's Trial and Hobby plans: they block SMTP. Use the Gmail API there.
+      this.logger.error(`SMTP email failed (${code}).${code === "ETIMEDOUT" ? " If the host blocks SMTP, set up the Gmail API (GMAIL_* settings) instead." : ""}`);
+      throw new ServiceUnavailableException(UNAVAILABLE);
     } finally {
       transport.close();
     }
@@ -135,14 +234,14 @@ export class MailService {
         signal: AbortSignal.timeout(10_000),
       });
     } catch (error) {
-      this.logger.error(`Email provider unreachable: ${String(error)}`);
-      throw new ServiceUnavailableException("We couldn't send the email right now. Please try again in a moment.");
+      this.logger.error(`Email provider unreachable (${error instanceof Error ? error.name : "unknown"}).`);
+      throw new ServiceUnavailableException(UNAVAILABLE);
     }
 
     if (!response.ok) {
-      // The provider's message is logged for operators, never returned to the client.
-      this.logger.error(`Resend rejected an email (${response.status}): ${await response.text().catch(() => "")}`);
-      throw new ServiceUnavailableException("We couldn't send the email right now. Please try again in a moment.");
+      // The provider's message is logged for operators (addresses masked), never returned to the client.
+      this.logger.error(`Resend rejected an email (${response.status}): ${maskEmails(await response.text().catch(() => ""))}`);
+      throw new ServiceUnavailableException(UNAVAILABLE);
     }
   }
 }

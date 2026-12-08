@@ -1,4 +1,4 @@
-import { ValidationPipe } from "@nestjs/common";
+import { ConsoleLogger, Logger, ValidationPipe } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { HttpAdapterHost, NestFactory } from "@nestjs/core";
 import { NestExpressApplication } from "@nestjs/platform-express";
@@ -6,9 +6,27 @@ import helmet from "helmet";
 import { AppModule } from "./app.module";
 import { PackageLimitFilter } from "./common/package-limit.filter";
 
+/** Startup sources that print one line per route or module (hundreds), and nothing else. */
+const STARTUP_NOISE = new Set(["RouterExplorer", "RoutesResolver", "InstanceLoader"]);
+
+/**
+ * In production the per-route and per-module startup lines are left out, so the host's log
+ * limit isn't used up at every start. Their warnings and errors, and every other message, still print.
+ */
+class ProductionLogger extends ConsoleLogger {
+  log(message: unknown, context?: string) {
+    if (context && STARTUP_NOISE.has(context)) return;
+    super.log(message, context);
+  }
+}
+
 async function bootstrap() {
+  const quietStartup = process.env.NODE_ENV === "production";
   // rawBody keeps the exact request bytes for webhook signature checks (Stripe).
-  const app = await NestFactory.create<NestExpressApplication>(AppModule, { rawBody: true });
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
+    rawBody: true,
+    ...(quietStartup ? { logger: new ProductionLogger() } : {}),
+  });
   const config = app.get(ConfigService);
 
   if (config.getOrThrow<string>("JWT_ACCESS_SECRET").length < 32) {
@@ -49,6 +67,7 @@ async function bootstrap() {
   app.enableShutdownHooks();
 
   await app.listen(config.get<number>("PORT", 4000), config.get<string>("HOST", "127.0.0.1"));
+  Logger.log(`MedSync API is ready on port ${config.get<number>("PORT", 4000)}.`, "Bootstrap");
 
   // The Next.js proxy reuses keep-alive connections. Node closes idle ones after
   // 5 seconds by default; if that happens just as the proxy reuses one, the

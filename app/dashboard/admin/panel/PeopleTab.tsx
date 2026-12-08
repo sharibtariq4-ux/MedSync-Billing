@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState, type SubmitEvent } from "react";
-import { Ban, Building2, CalendarPlus, Check, Copy, Eye, IdCard, Pencil, Power, Trash2, UserPlus, UserX } from "lucide-react";
+import { Ban, Building2, CalendarPlus, Check, Copy, Eye, IdCard, Pencil, Power, QrCode, Trash2, UserPlus, UserX } from "lucide-react";
 import Alert from "../../../components/ui/Alert";
 import Button from "../../../components/ui/Button";
 import Dialog from "../../../components/ui/Dialog";
@@ -39,6 +39,7 @@ import { portalForRole, portalRegisterPath } from "../../../lib/portals";
 import { ROLE_LABELS, type ApiRole } from "../../../lib/roles";
 import LoadOlder from "../../components/LoadOlder";
 import PersonDetailsDialog from "../../components/PersonDetailsDialog";
+import SignInQrPanel from "../../../components/auth/SignInQrPanel";
 import ShareIdButtons from "../../components/ShareIdButtons";
 import { AccessBadge, ConfirmDialog, errorText, Loading, PanelRow, usePanelData, type Confirm, type PanelContext } from "./shared";
 
@@ -87,6 +88,10 @@ export default function PeopleTab({ role, context }: { role: ApiRole; context: P
   const [assigning, setAssigning] = useState<PanelPerson | null>(null);
   const [creating, setCreating] = useState(false);
   const [viewing, setViewing] = useState<string | null>(null);
+  const [qrFor, setQrFor] = useState<PanelPerson | null>(null);
+  // Sign-in QR codes: for people of the hospital that's open, when its plan includes them.
+  // Another administrator's only for the Super Admin.
+  const qrAllowed = user.organization.accountType !== "PLATFORM" && (isSuperAdmin || !user.entitlements || user.entitlements.features.includes("QR_CODES")) && (role !== "ADMIN" || isSuperAdmin);
   const isPatient = role === "PATIENT";
   const isDoctor = role === "DOCTOR";
   // The package's limits for the open account. The Super Admin's own workspace has none.
@@ -295,6 +300,9 @@ export default function PeopleTab({ role, context }: { role: ApiRole; context: P
                   {person.userId && !isMe && (
                     <Button variant="secondary" icon={<Eye className="size-4" aria-hidden="true" />} disabled={Boolean(busy)} onClick={() => { setMessage(null); setViewing(person.userId); }}>{t("Details and sign-in help")}</Button>
                   )}
+                  {qrAllowed && person.userId && on && !isMe && person.hospital.id === user.organizationId && (
+                    <Button variant="secondary" icon={<QrCode className="size-4" aria-hidden="true" />} disabled={Boolean(busy)} onClick={() => { setMessage(null); setQrFor(person); }}>{t("Sign-in QR")}</Button>
+                  )}
                   {person.userId && !isMe && !locked && (
                     <Button variant="ghost" className="text-red-600" icon={<UserX className="size-4" aria-hidden="true" />} disabled={Boolean(busy)} onClick={() => askDelete(person)}>{t("Delete")}</Button>
                   )}
@@ -319,6 +327,11 @@ export default function PeopleTab({ role, context }: { role: ApiRole; context: P
       {viewing && (
         <PersonDetailsDialog reach="panel" personId={viewing} onClose={() => setViewing(null)}
           onChanged={(text) => { setViewing(null); setMessage({ tone: "success", text }); reload(); }} />
+      )}
+      {qrFor && (
+        <Dialog open title={`${t("Sign-in QR")}: ${qrFor.name}`} description={qrFor.memberCode} onClose={() => setQrFor(null)}>
+          <SignInQrPanel userId={qrFor.userId!} />
+        </Dialog>
       )}
       {creating && <NewIdDialog role={role} context={context} onClose={() => setCreating(false)} onCreated={reload} />}
       {editing && <EditDialog person={editing} role={role} departments={hospitals.find((row) => row.id === editing.hospital.id)?.departments ?? []} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); setMessage({ tone: "success", text: "Saved." }); reload(); }} />}

@@ -50,6 +50,10 @@ const client = { ipAddress: "127.0.0.1", userAgent: "Mozilla/5.0 (Windows NT 10.
 
 let clinic, other, clinicAdmin, doctor, biller;
 const flush = () => new Promise((resolve) => setTimeout(resolve, 300));
+/** Waits (up to 5 seconds) for background work, such as the sign-in emails, to finish. */
+async function waitFor(check) {
+  for (let i = 0; i < 50 && !(await check()); i++) await new Promise((resolve) => setTimeout(resolve, 100));
+}
 
 async function makeOrg(name, accountType = "SMALL_PRACTICE") {
   const row = await prisma.organization.create({
@@ -245,6 +249,60 @@ test("IDs can only be sent from their own hospital, and only when the plan inclu
   const solo = await makeOrg("LoginSolo", "SOLO_DOCTOR");
   const soloDoctor = await as(await makeUser(solo, "DOCTOR"));
   await assert.rejects(tools.whatsappId(soloDoctor, { code: own.code }), (error) => error.response?.code === "FEATURE_LOCKED" && /Upgrade your plan/.test(error.message));
+});
+
+test("every successful sign-in also notifies the Super Admin once, with who, where, when and status; failures don't", async () => {
+  const platform = await makeOrg("LoginPlatform", "PLATFORM");
+  const ownerRow = await makeUser(platform, "ADMIN", { isSuperAdmin: true, email: `owner-${tag}@example.test` });
+  await prisma.loginEvent.deleteMany({ where: { organizationId: clinic.id } });
+  sent.length = 0;
+
+  // A wrong password is not a sign-in: nothing is recorded or sent.
+  await assert.rejects(auth.login({ identifier: biller.email, password: "wrong password!", portal: "BILLING_SPECIALIST", hospital: clinic.joinCode }, client));
+  await flush();
+  assert.equal(await prisma.loginEvent.count({ where: { organizationId: clinic.id } }), 0);
+  assert.equal(sent.filter((message) => message.to === ownerRow.email).length, 0);
+
+  await auth.login({ identifier: biller.email, password: PASSWORD, portal: "BILLING_SPECIALIST", hospital: clinic.joinCode }, client);
+  await waitFor(async () => sent.some((message) => message.to === ownerRow.email) && sent.some((message) => message.to === clinic.hospitalEmail));
+  const [event] = await prisma.loginEvent.findMany({ where: { organizationId: clinic.id } });
+  assert.ok(event.ownerEmailedAt, "marked as sent to the Super Admin");
+  const notice = sent.filter((message) => message.to === ownerRow.email);
+  assert.equal(notice.length, 1);
+  const fresh = await prisma.user.findUniqueOrThrow({ where: { id: biller.id } });
+  for (const part of [`Name: BILLING_SPECIALIST ${tag}`, `User ID: ${fresh.memberCode}`, "Role: Biller", `Hospital: ${clinic.name} (${clinic.joinCode})`, "IP address: 127.0.0.1", "Status: Successful sign-in"]) {
+    assert.ok(notice[0].text.includes(part), `missing "${part}" in:\n${notice[0].text}`);
+  }
+  assert.ok(!/correct horse|password/i.test(notice[0].text.replace("Failed sign-ins", "")), "no password in the notice");
+  assert.equal(sent.filter((message) => message.to === clinic.hospitalEmail).length, 1, "the hospital still gets its own notice");
+
+  // Sending again for the same sign-in does nothing.
+  await notices.notify(event.id, clinic.hospitalEmail, { name: clinic.name, code: clinic.joinCode, timeZone: clinic.timezone });
+  assert.equal(sent.filter((message) => message.to === ownerRow.email).length, 1);
+
+  // The Super Admin's own workspace lists every hospital's sign-ins, with the hospital.
+  const ownerView = await tools.loginActivity(await as(ownerRow, true), {});
+  assert.equal(ownerView.everyHospital, true);
+  const row = ownerView.rows.find((candidate) => candidate.id === event.id);
+  assert.ok(row && row.hospital.code === clinic.joinCode && row.ownerEmailed === true);
+  // A hospital administrator still sees only their own hospital.
+  const adminView = await tools.loginActivity(await as(clinicAdmin), {});
+  assert.ok(!adminView.everyHospital && adminView.rows.every((candidate) => !candidate.hospital));
+
+  // A broken mail service never stops a sign-in, and the entry is still saved, marked "not sent".
+  const tried = [];
+  const brokenMail = { isConfigured: () => true, send: async (message) => { tried.push(message.to); throw new Error("mail down"); } };
+  const brokenNotices = new LoginNoticeService(prisma, brokenMail);
+  brokenNotices.logger.warn = () => undefined;
+  const brokenAuth = new AuthService(prisma, jwt, config, notifications, noMail, {}, {}, profiles, brokenNotices);
+  const session = await brokenAuth.login({ identifier: doctor.email, password: PASSWORD, portal: "DOCTOR", hospital: clinic.joinCode }, client);
+  assert.ok(session.accessToken, "signed in");
+  // The hospital's email is tried last; then its "not sent" mark is cleared.
+  await waitFor(async () => tried.includes(clinic.hospitalEmail));
+  await flush();
+  const latest = await prisma.loginEvent.findFirstOrThrow({ where: { organizationId: clinic.id, userId: doctor.id }, orderBy: { createdAt: "desc" } });
+  assert.equal(latest.ownerEmailedAt, null);
+  assert.equal(latest.emailedAt, null);
 });
 
 test("the Super Admin is made from the settings only once", async () => {

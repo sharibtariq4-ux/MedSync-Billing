@@ -501,11 +501,15 @@ export type LoginActivityRow = {
   device: string;
   ipAddress: string | null;
   emailed: boolean;
+  /** Whether the Super Admin's notice went out. */
+  ownerEmailed?: boolean;
   createdAt: string;
   unread: boolean;
+  /** Only in the Super Admin's list of every hospital. */
+  hospital?: { name: string; code: string | null };
 };
 export const getLoginActivity = (query: { role?: ApiRole; from?: string; to?: string; after?: string } = {}) =>
-  apiRequest<{ unread: number; rows: LoginActivityRow[] }>(`/login-activity${search(query)}`);
+  apiRequest<{ unread: number; everyHospital?: boolean; rows: LoginActivityRow[] }>(`/login-activity${search(query)}`);
 export const getLoginUnread = () => apiRequest<{ count: number }>("/login-activity/unread");
 export const markLoginActivitySeen = () => post<{ count: number }>("/login-activity/seen");
 

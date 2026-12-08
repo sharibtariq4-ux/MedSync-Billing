@@ -16,6 +16,7 @@ import { useSaveState } from "../../lib/hooks/useSaveState";
 import { ELIGIBILITY, formatDate, formatDateTime, LICENSE, PERMISSION_GROUPS } from "../../lib/labels";
 import { ROLE_LABELS } from "../../lib/roles";
 import { PageHeader } from "../components/WorkspacePage";
+import SignInQrPanel from "../../components/auth/SignInQrPanel";
 import AvatarUploader from "./AvatarUploader";
 import MyDetailsCard from "./MyDetailsCard";
 
@@ -121,6 +122,8 @@ function ProfileContent({ profile, onSaved }: { profile: MyProfile; onSaved: (pr
             can&apos;t be shown. Ask your administrator to link your provider record.
           </Alert>
         )}
+
+        <QrSignInCard />
       </div>
 
       <aside className="space-y-6">
@@ -490,6 +493,22 @@ function AccessCard({ permissions }: { permissions: string[] }) {
           </div>
         ))}
       </div>
+    </Card>
+  );
+}
+
+/** Your own sign-in QR code, in every portal. Not for the Super Admin, who always uses a password. */
+function QrSignInCard() {
+  const { user } = useAuth();
+  if (user.isSuperAdmin || user.organization.accountType === "PLATFORM") return null;
+  const included = !user.entitlements || user.entitlements.features.includes("QR_CODES");
+  return (
+    <Card title="Sign in with a QR code" description="Make a one-time QR code to sign in on your phone or another device without typing your password.">
+      {included ? (
+        <SignInQrPanel />
+      ) : (
+        <p className="text-sm text-ink-muted">QR codes aren&apos;t in your hospital&apos;s plan ({user.entitlements?.planName}). Ask your administrator to upgrade the plan.</p>
+      )}
     </Card>
   );
 }

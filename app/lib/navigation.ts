@@ -365,7 +365,7 @@ const SOLO_ADMIN_SECTION: NavSection = {
 export function navigationFor(user: CurrentUser): NavSection[] {
   // The Super Admin's own workspace has no patients. They open a hospital to work inside it.
   // (Sign-in opens their hospital first, with the full admin menu.)
-  if (user.organization.accountType === "PLATFORM") return [{ title: "Workspace", items: [ADMIN_PANEL, CHAT, AI_CHAT] }, ACCOUNT_SECTION];
+  if (user.organization.accountType === "PLATFORM") return [{ title: "Workspace", items: [ADMIN_PANEL, LOGIN_ACTIVITY, CHAT, AI_CHAT] }, ACCOUNT_SECTION];
   const [own, also, admin] = workspacesFor(user);
   const sections = navForRole(own);
   if (also) {

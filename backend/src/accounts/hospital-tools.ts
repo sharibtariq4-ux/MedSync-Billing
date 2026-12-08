@@ -1,7 +1,7 @@
 import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, Injectable, NotFoundException, Post, Query, Req, UseGuards } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { Throttle } from "@nestjs/throttler";
-import { Prisma, UserRole } from "@prisma/client";
+import { AccountType, Prisma, UserRole } from "@prisma/client";
 import { IsEmail, IsIn, IsISO8601, IsOptional, IsString, Matches, MaxLength } from "class-validator";
 import type { Request } from "express";
 import { AccessTokenGuard } from "../auth/access-token.guard";
@@ -61,11 +61,18 @@ export class HospitalToolsService {
     }
   }
 
+  /** The Super Admin in their own workspace sees every hospital's sign-ins; everyone else, their hospital's. */
+  private async scope(user: AuthenticatedUser) {
+    const org = await this.prisma.organization.findUniqueOrThrow({ where: { id: user.organizationId }, select: { loginActivitySeenAt: true, accountType: true } });
+    const everyHospital = user.isSuperAdmin && org.accountType === AccountType.PLATFORM;
+    return { seen: org.loginActivitySeenAt, everyHospital, where: everyHospital ? {} : { organizationId: user.organizationId } };
+  }
+
   async loginActivity(user: AuthenticatedUser, query: LoginActivityQueryDto) {
     await this.assertFeature(user, "LOGIN_ACTIVITY");
-    const org = await this.prisma.organization.findUniqueOrThrow({ where: { id: user.organizationId }, select: { loginActivitySeenAt: true } });
+    const { seen, everyHospital, where: scope } = await this.scope(user);
     const where: Prisma.LoginEventWhereInput = {
-      organizationId: user.organizationId,
+      ...scope,
       ...(query.role ? { role: query.role } : {}),
       ...(query.from || query.to ? { createdAt: { ...(query.from ? { gte: new Date(query.from) } : {}), ...(query.to ? { lte: new Date(query.to) } : {}) } } : {}),
     };
@@ -74,10 +81,11 @@ export class HospitalToolsService {
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       take: PAGE_SIZE,
       ...(query.after ? { cursor: { id: query.after }, skip: 1 } : {}),
+      include: { organization: { select: { name: true, joinCode: true } } },
     });
-    const seen = org.loginActivitySeenAt;
     return {
-      unread: await this.unreadCount(user.organizationId, seen),
+      unread: await this.unreadCount(scope, seen),
+      everyHospital,
       rows: rows.map((row) => ({
         id: row.id,
         name: row.name,
@@ -86,8 +94,10 @@ export class HospitalToolsService {
         device: describeDevice(row.userAgent),
         ipAddress: row.ipAddress,
         emailed: Boolean(row.emailedAt),
+        ownerEmailed: Boolean(row.ownerEmailedAt),
         createdAt: row.createdAt,
         unread: !seen || row.createdAt > seen,
+        ...(everyHospital ? { hospital: { name: row.organization.name, code: row.organization.joinCode } } : {}),
       })),
     };
   }
@@ -95,8 +105,8 @@ export class HospitalToolsService {
   async unread(user: AuthenticatedUser) {
     const plan = user.isSuperAdmin ? null : await entitlementsOf(this.prisma, user.organizationId);
     if (plan && !plan.features.includes("LOGIN_ACTIVITY")) return { count: 0 };
-    const org = await this.prisma.organization.findUniqueOrThrow({ where: { id: user.organizationId }, select: { loginActivitySeenAt: true } });
-    return { count: await this.unreadCount(user.organizationId, org.loginActivitySeenAt) };
+    const { seen, where } = await this.scope(user);
+    return { count: await this.unreadCount(where, seen) };
   }
 
   async markSeen(user: AuthenticatedUser) {
@@ -104,8 +114,8 @@ export class HospitalToolsService {
     return { count: 0 };
   }
 
-  private unreadCount(organizationId: string, seen: Date | null) {
-    return this.prisma.loginEvent.count({ where: { organizationId, ...(seen ? { createdAt: { gt: seen } } : {}) } });
+  private unreadCount(scope: Prisma.LoginEventWhereInput, seen: Date | null) {
+    return this.prisma.loginEvent.count({ where: { ...scope, ...(seen ? { createdAt: { gt: seen } } : {}) } });
   }
 
   /* ---------- Sending an ID ---------- */

@@ -12,6 +12,8 @@ import { VerificationService } from "./verification.service";
 import { ProfilesService } from "./profiles.service";
 import { PermissionsGuard } from "./permissions.guard";
 import { RolesGuard } from "./roles.guard";
+import { QrSignInController, SignInQrController } from "./sign-in-qr.controller";
+import { SignInQrService } from "./sign-in-qr.service";
 
 @Module({
   imports: [
@@ -25,8 +27,8 @@ import { RolesGuard } from "./roles.guard";
       }),
     }),
   ],
-  controllers: [AuthController, TwoFactorController, TwoFactorAdminController],
-  providers: [AuthService, LoginNoticeService, SuperAdminBootstrap, ProfilesService, VerificationService, TwoFactorService, AccessTokenGuard, RolesGuard, PermissionsGuard],
+  controllers: [AuthController, TwoFactorController, TwoFactorAdminController, SignInQrController, QrSignInController],
+  providers: [AuthService, LoginNoticeService, SignInQrService, SuperAdminBootstrap, ProfilesService, VerificationService, TwoFactorService, AccessTokenGuard, RolesGuard, PermissionsGuard],
   exports: [JwtModule, AuthService, LoginNoticeService, ProfilesService, VerificationService, AccessTokenGuard, RolesGuard, PermissionsGuard, TwoFactorService],
 })
 export class AuthModule {}
