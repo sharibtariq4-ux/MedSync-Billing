@@ -1,3 +1,5 @@
+// API › Platform › notifications · business logic (service) · used by: all portals
+// What it does: Creates notifications and sends them by email or text when the user's preferences allow.
 import { Injectable, Logger, NotFoundException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { UserRole, UserStatus } from "@prisma/client";

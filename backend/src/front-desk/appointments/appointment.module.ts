@@ -1,3 +1,5 @@
+// API › Front desk › appointments · module wiring · used by: Receptionist, Doctor, Patient and Admin
+// What it does: Connects the appointments module's parts.
 import { Module } from "@nestjs/common";
 import { AuthModule } from "../../access/auth/auth.module";
 import { PatientRecordsModule } from "../../clinical-care/patient-records/patient-records.module";

@@ -1,3 +1,5 @@
+// Website › shared logic (lib)
+// What it does: Display labels and date formatting shared by many pages.
 import type { StatusTone } from "../components/ui/StatusBadge";
 import type {
   AppealStatus,

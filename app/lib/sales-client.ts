@@ -1,3 +1,5 @@
+// Website › shared logic (lib)
+// What it does: Talks to the API about products, packages, memberships, gift cards and desk sales.
 import { apiRequest } from "./api-client";
 import type { Superbill } from "./billing-edi-client";
 

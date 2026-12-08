@@ -1,3 +1,5 @@
+// API › Platform › integrations · business logic (service) · used by: Admin
+// What it does: Each practice's own Stripe and Twilio keys, stored encrypted.
 import { BadRequestException, Injectable, Logger, ServiceUnavailableException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { AccountType, OrganizationStatus } from "@prisma/client";

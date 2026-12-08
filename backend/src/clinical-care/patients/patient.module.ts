@@ -1,3 +1,5 @@
+// API › Clinical care › patients · module wiring · used by: Receptionist, Doctor, Biller and Admin; Patient (own record)
+// What it does: Connects the patients module's parts.
 import { Module } from "@nestjs/common";
 import { AuthModule } from "../../access/auth/auth.module";
 import { PatientController } from "./patient.controller";

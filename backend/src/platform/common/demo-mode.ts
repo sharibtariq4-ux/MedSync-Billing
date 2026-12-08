@@ -1,3 +1,5 @@
+// API › Platform › common · helper · used by: all portals
+// What it does: Demo hospital safety: its shared accounts cannot change how they sign in, and nothing done in it sends an email or text.
 import { AsyncLocalStorage } from "node:async_hooks";
 import { CallHandler, ExecutionContext, Injectable, NestInterceptor, SetMetadata } from "@nestjs/common";
 import { Observable } from "rxjs";

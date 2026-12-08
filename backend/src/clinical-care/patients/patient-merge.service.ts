@@ -1,3 +1,5 @@
+// API › Clinical care › patients · business logic (service) · used by: Receptionist, Doctor, Biller and Admin; Patient (own record)
+// What it does: Merges a duplicate chart into the one being kept.
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
 import { Patient, PatientStatus, Prisma } from "@prisma/client";
 import { AuthenticatedUser } from "../../access/auth/auth.types";

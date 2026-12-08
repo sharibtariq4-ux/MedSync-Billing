@@ -1,3 +1,5 @@
+// API › Revenue cycle › sales · HTTP routes (controller) · used by: Receptionist, Biller and Patient
+// What it does: Point of sale, products and stock, packages, memberships, gift cards, account credit.
 import { Body, Controller, Get, HttpCode, Param, Patch, Post, Query, Req, UseGuards } from "@nestjs/common";
 import { Throttle } from "@nestjs/throttler";
 import { Type } from "class-transformer";

@@ -1,3 +1,5 @@
+// API › Revenue cycle › billing · HTTP routes (controller) · used by: Biller and Admin; Patient (bills, statements, autopay)
+// What it does: Clearinghouse responses (999/277/271), batch eligibility (270) and claim status (276) requests, patient write-offs and collections, payment plans, payer contract rates and underpayments.
 import { Body, Controller, Delete, ForbiddenException, Get, Param, Patch, Post, Put, Query, Req, UploadedFile, UseGuards, UseInterceptors } from "@nestjs/common";
 import { FileInterceptor } from "@nestjs/platform-express";
 import { Request } from "express";

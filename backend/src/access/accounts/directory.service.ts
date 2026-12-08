@@ -1,3 +1,5 @@
+// API › Access › accounts · business logic (service) · used by: Admin panel, sign-up and all portals
+// What it does: The current hospital's doctors, and the signed-in person's own details.
 import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { Prisma, UserRole, UserStatus } from "@prisma/client";

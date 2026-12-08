@@ -1,3 +1,5 @@
+// API › Access › auth · business logic (service) · used by: all portals (sign-in)
+// What it does: Sign-in QR codes for every portal.
 import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException, UnauthorizedException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { UserRole, UserStatus } from "@prisma/client";

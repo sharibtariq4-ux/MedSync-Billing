@@ -1,3 +1,5 @@
+// API › Access › accounts · business logic (service) · used by: Admin panel, sign-up and all portals
+// What it does: A hospital's starter keys: one shared key that lets people with a new ID sign in the first time.
 import { randomInt } from "node:crypto";
 import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
 import { hash } from "bcryptjs";

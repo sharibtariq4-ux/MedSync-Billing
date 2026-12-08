@@ -1,3 +1,5 @@
+// API › Front desk › providers · business logic (service) · used by: Receptionist, Doctor and Admin
+// What it does: Providers (doctors and clinicians): profiles, working hours and open slots.
 import {
   BadRequestException,
   ConflictException,

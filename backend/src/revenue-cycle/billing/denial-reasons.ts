@@ -1,3 +1,5 @@
+// API › Revenue cycle › billing · helper · used by: Biller and Admin; Patient (bills, statements, autopay)
+// What it does: Built-in denial reason codes and their categories.
 import { DenialCategory } from "@prisma/client";
 
 /**

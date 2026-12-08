@@ -1,3 +1,5 @@
+// Website › shared component (components › auth)
+// What it does: The Sign in / Sign up tabs on the portal sign-in pages.
 import Link from "next/link";
 
 /** Login / Sign up switch at the top of a portal's sign-in card. */

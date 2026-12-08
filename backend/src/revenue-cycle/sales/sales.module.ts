@@ -1,3 +1,5 @@
+// API › Revenue cycle › sales · module wiring · used by: Receptionist, Biller and Patient
+// What it does: Connects the sales module's parts.
 import { Module } from "@nestjs/common";
 import { AuthModule } from "../../access/auth/auth.module";
 import { SalesController } from "./sales.controller";

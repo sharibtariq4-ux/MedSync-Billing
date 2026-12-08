@@ -1,3 +1,5 @@
+// API › Practice operations › operations · module wiring · used by: Admin and staff (time clock, time off, rooms)
+// What it does: Connects the operations module's parts and holds its HTTP routes under /api/v1/eligibility, /api/v1.
 import { BadRequestException, Body, Controller, Get, HttpCode, Module, Param, Post, Query, Req, Res, UseGuards } from "@nestjs/common";
 import { Request, Response } from "express";
 import { AccessTokenGuard } from "../../access/auth/access-token.guard";

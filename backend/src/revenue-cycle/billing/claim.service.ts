@@ -1,3 +1,5 @@
+// API › Revenue cycle › billing · business logic (service) · used by: Biller and Admin; Patient (bills, statements, autopay)
+// What it does: Insurance claims: create from a visit, validate, approve, submit, and track status to payment.
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
 import { ClaimStatus, CodingStatus, EncounterStatus, Prisma, UserRole, UserStatus } from "@prisma/client";
 import { AuthenticatedUser } from "../../access/auth/auth.types";

@@ -1,3 +1,5 @@
+// Website › shared logic (lib)
+// What it does: Talks to the API about vital signs and patient letters.
 import { apiRequest } from "./api-client";
 
 /* Stage 7l: structured vital signs and patient letters. */

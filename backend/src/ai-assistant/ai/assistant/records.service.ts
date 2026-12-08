@@ -1,3 +1,5 @@
+// API › AI assistant › ai · business logic (service) · used by: all portals (MedBot)
+// What it does: Lookups MedBot needs that no page already had.
 import { Injectable } from "@nestjs/common";
 import { AppointmentStatus, ClaimStatus, Prisma } from "@prisma/client";
 import { AppointmentService } from "../../../front-desk/appointments/appointment.service";

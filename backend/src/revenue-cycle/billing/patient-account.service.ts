@@ -1,3 +1,5 @@
+// API › Revenue cycle › billing · business logic (service) · used by: Biller and Admin; Patient (bills, statements, autopay)
+// What it does: The patient side of the account: write-offs and adjustments, collections, and payment plans.
 import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
 import { ClaimStatus, PaymentStatus, Prisma } from "@prisma/client";
 import { AuthenticatedUser } from "../../access/auth/auth.types";

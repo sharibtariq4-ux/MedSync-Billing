@@ -1,3 +1,5 @@
+// API › Platform › common · helper · used by: all portals
+// What it does: Encrypts and decrypts stored data (profile pictures, documents and practice keys).
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 
 /**

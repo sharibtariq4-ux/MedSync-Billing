@@ -1,3 +1,5 @@
+// Website › shared component (components › auth)
+// What it does: The short explanation above the sign-up form.
 "use client";
 
 import { LanguageToggle, useT } from "../../lib/language";

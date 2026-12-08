@@ -1,3 +1,5 @@
+// API › Practice operations › practice · business logic (service) · used by: all staff portals
+// What it does: Staff rota (scheduled shifts), time-off requests and approvals, and visit figures broken down by location.
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import { AppointmentStatus, UserRole, UserStatus } from "@prisma/client";
 import { AuthenticatedUser } from "../../access/auth/auth.types";

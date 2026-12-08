@@ -1,3 +1,5 @@
+// API › Practice operations › business · business logic (service) · used by: Admin and staff (practice growth, tasks)
+// What it does: Commissions: each staff member's pay plan, and what it earns in a period.
 import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
 import { EncounterStatus, PaymentStatus, Prisma, UserRole, UserStatus } from "@prisma/client";
 import { AuthenticatedUser } from "../../access/auth/auth.types";

@@ -1,3 +1,5 @@
+// API › Revenue cycle › billing · business logic (service) · used by: Biller and Admin; Patient (bills, statements, autopay)
+// What it does: Revenue cycle figures for a period, computed from claims, posted payments, denials and refunds.
 import { BadRequestException, Injectable } from "@nestjs/common";
 import { ClaimStatus, PaymentStatus, Prisma } from "@prisma/client";
 import { AuthenticatedUser } from "../../access/auth/auth.types";

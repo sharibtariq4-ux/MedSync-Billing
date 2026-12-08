@@ -1,3 +1,4 @@
+// API › Platform › common · helper · used by: all portals
 /**
  * Wall-clock helpers for an IANA time zone, built on Intl only. Appointments are
  * stored as UTC instants; working hours are wall-clock times in the

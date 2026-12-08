@@ -1,3 +1,5 @@
+// Website › shared logic (lib)
+// What it does: Signals that drive the visual effects of some themes.
 "use client";
 
 import { useSyncExternalStore } from "react";

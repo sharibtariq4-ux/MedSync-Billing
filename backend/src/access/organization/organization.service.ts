@@ -1,3 +1,5 @@
+// API › Access › organization · business logic (service) · used by: Admin › Hospital Settings
+// What it does: Reads and updates the hospital's settings: details, time zone, claim numbering, billing identity and portal access.
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import { AuthenticatedUser } from "../auth/auth.types";

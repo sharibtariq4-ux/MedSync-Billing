@@ -1,3 +1,4 @@
+// API › Access › me · helper · used by: all portals (own profile and settings)
 /**
  * User preferences live in User.preferences (JSON). Stored values are always
  * merged over these defaults, so new preference keys never need a migration

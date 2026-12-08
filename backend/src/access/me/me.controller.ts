@@ -1,3 +1,5 @@
+// API › Access › me · HTTP routes (controller) · used by: all portals (own profile and settings)
+// What it does: The signed-in user's own account.
 import {
   Body,
   Controller,

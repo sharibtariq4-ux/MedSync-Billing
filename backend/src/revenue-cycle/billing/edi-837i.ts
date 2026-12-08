@@ -1,3 +1,5 @@
+// API › Revenue cycle › billing · helper · used by: Biller and Admin; Patient (bills, statements, autopay)
+// What it does: Checks and writes institutional electronic claims (ANSI X12 837I).
 import { lineAdjudication, otherPayerLoops } from "./edi-cob";
 import type { ClaimFormView } from "./claim-form";
 import { check837, clean, digits, FILING_INDICATOR, hm, icd, money, pad, SEQUENCE_CODE, splitPerson, ymd, type Envelope, claimPhone } from "./edi-837";

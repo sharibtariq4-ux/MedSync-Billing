@@ -1,3 +1,4 @@
+// API › Platform › automation · helper · used by: Admin › Automations
 /**
  * MedSync's built-in automations. They are fixed rules an administrator can turn
  * on or off, never arbitrary scripts. They re-check records, remind people (in the app,

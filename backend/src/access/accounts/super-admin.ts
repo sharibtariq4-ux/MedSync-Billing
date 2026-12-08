@@ -1,3 +1,5 @@
+// API › Access › accounts · helper · used by: Admin panel, sign-up and all portals
+// What it does: The Super Admin's tools: make a hospital with its administrator, change plan limits and list purchases (routes, service and request shapes in one file).
 import { Body, Controller, ForbiddenException, Get, HttpCode, Injectable, NotFoundException, Param, Post, Put, Query, Req, UseGuards } from "@nestjs/common";
 import { AccountType, Prisma, UserRole } from "@prisma/client";
 import { Transform } from "class-transformer";

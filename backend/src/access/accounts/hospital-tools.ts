@@ -1,3 +1,5 @@
+// API › Access › accounts · helper · used by: Admin panel, sign-up and all portals
+// What it does: Hospital tools for administrators: login activity, and sharing staff IDs by email or WhatsApp (routes, service and request shapes in one file).
 import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, Injectable, NotFoundException, Post, Query, Req, UseGuards } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { Throttle } from "@nestjs/throttler";

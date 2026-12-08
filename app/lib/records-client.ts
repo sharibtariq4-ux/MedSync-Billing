@@ -1,3 +1,5 @@
+// Website › shared logic (lib)
+// What it does: Talks to the API about patient documents, forms, photos and the waitlist.
 import { apiDownload, apiRequest } from "./api-client";
 
 /* Stage 7c: patient documents, intake/consent forms and the waitlist. */

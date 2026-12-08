@@ -1,3 +1,5 @@
+// API › Revenue cycle › billing · module wiring · used by: Biller and Admin; Patient (bills, statements, autopay)
+// What it does: Connects the billing module's parts.
 import { Module } from "@nestjs/common";
 import { AuthModule } from "../../access/auth/auth.module";
 import { AutopayService } from "./autopay.service";

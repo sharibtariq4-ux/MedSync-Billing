@@ -1,3 +1,5 @@
+// API › Access › auth · access check (guard) · used by: all portals (sign-in)
+// What it does: Blocks a request unless the user's role is one of the route's allowed roles.
 import { CanActivate, ExecutionContext, ForbiddenException, Injectable } from "@nestjs/common";
 import { Reflector } from "@nestjs/core";
 import { UserRole } from "@prisma/client";

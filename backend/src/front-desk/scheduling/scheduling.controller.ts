@@ -1,3 +1,5 @@
+// API › Front desk › scheduling · HTTP routes (controller) · used by: Receptionist, Doctor and Admin
+// What it does: Scheduling rules, kiosks and calendar links (signed-in).
 import { Body, Controller, Delete, Get, Header, Headers, HttpCode, NotFoundException, Param, Patch, Post, Req, UseGuards } from "@nestjs/common";
 import { Throttle } from "@nestjs/throttler";
 import { IsArray, IsInt, IsNumber, IsObject, IsOptional, IsString, Matches, Max, MaxLength, Min, MinLength } from "class-validator";

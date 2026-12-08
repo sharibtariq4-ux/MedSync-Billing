@@ -1,3 +1,5 @@
+// Website › shared logic (lib › auth)
+// What it does: Keeps the signed-in user and their permissions available to every page (useAuth).
 "use client";
 
 import {

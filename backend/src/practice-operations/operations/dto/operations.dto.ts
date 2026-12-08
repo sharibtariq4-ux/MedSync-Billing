@@ -1,3 +1,5 @@
+// API › Practice operations › operations · request shapes (DTO) · used by: Admin and staff (time clock, time off, rooms)
+// What it does: The checked shapes of request bodies for the operations routes; bad input is rejected before it reaches a service.
 import { EligibilityStatus } from "@prisma/client";
 import { IsIn, IsInt, IsNumber, IsOptional, IsString, Max, MaxLength, Min } from "class-validator";
 

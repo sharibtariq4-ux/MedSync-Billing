@@ -1,3 +1,5 @@
+// API › Clinical care › clinical · module wiring · used by: Doctor and Patient (health record)
+// What it does: Connects the clinical module's parts.
 import { Module } from "@nestjs/common";
 import { AuthModule } from "../../access/auth/auth.module";
 import { ClinicalController } from "./clinical.controller";

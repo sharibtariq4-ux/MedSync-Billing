@@ -1,3 +1,5 @@
+// API › Platform › integrations · module wiring · used by: Admin
+// What it does: Connects the integrations module's parts and holds its HTTP routes under /api/v1/online-payments, /api/v1/integrations/keys, /api/v1/portal/payments, /api/v1/webhooks.
 import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, Global, Headers, HttpCode, Module, Param, Post, Query, Req, Res, UnauthorizedException, UseGuards, type RawBodyRequest } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { IsNumber, IsOptional, IsString, Matches, Max, MaxLength, Min } from "class-validator";

@@ -1,3 +1,5 @@
+// API › Practice operations › chat · helper · used by: all portals (team chat)
+// What it does: Who may chat with whom (by role and by visit), and chat opening hours.
 import { AppointmentStatus, UserRole, UserStatus } from "@prisma/client";
 
 const { ADMIN, DOCTOR, RECEPTIONIST, BILLING_SPECIALIST, PATIENT } = UserRole;

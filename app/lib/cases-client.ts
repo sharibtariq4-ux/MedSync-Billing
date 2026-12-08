@@ -1,3 +1,5 @@
+// Website › shared logic (lib)
+// What it does: Talks to the API about cases, case workflows and custom reports.
 import { apiRequest } from "./api-client";
 
 const id = encodeURIComponent;

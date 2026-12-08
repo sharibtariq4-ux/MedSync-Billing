@@ -1,3 +1,5 @@
+// API › Access › accounts · business logic (service) · used by: Admin panel, sign-up and all portals
+// What it does: 6-digit codes by email or text: to sign in without a password, or to choose a new one.
 import { createHmac, randomInt, timingSafeEqual } from "node:crypto";
 import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException, ServiceUnavailableException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";

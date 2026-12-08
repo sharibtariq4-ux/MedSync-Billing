@@ -1,3 +1,5 @@
+// API › Practice operations › practice · business logic (service) · used by: all staff portals
+// What it does: Staff timesheets (clock in/out, breaks, manager edits) and importing patients from another system's CSV export.
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import { UserRole } from "@prisma/client";
 import { AuthenticatedUser } from "../../access/auth/auth.types";

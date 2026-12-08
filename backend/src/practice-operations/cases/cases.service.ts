@@ -1,3 +1,5 @@
+// API › Practice operations › cases · business logic (service) · used by: Doctor, Receptionist, Biller and Admin
+// What it does: Cases worked for patients, with steps copied from the practice's own workflows.
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import { CareCase, Prisma, UserRole, UserStatus } from "@prisma/client";
 import { AuthenticatedUser } from "../../access/auth/auth.types";

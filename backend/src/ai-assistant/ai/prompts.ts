@@ -1,3 +1,5 @@
+// API › AI assistant › ai · helper · used by: all portals (MedBot)
+// What it does: The instructions given to the AI model: a fixed part and a part built from the user's context.
 import { UserRole } from "@prisma/client";
 
 /**

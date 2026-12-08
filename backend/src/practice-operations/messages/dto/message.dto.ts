@@ -1,3 +1,5 @@
+// API › Practice operations › messages · request shapes (DTO) · used by: Patient and staff (secure messages)
+// What it does: The checked shapes of request bodies for the messages routes; bad input is rejected before it reaches a service.
 import { MessageCategory, ThreadStatus } from "@prisma/client";
 import { IsIn, IsOptional, IsString, MaxLength, MinLength } from "class-validator";
 

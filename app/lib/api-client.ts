@@ -1,3 +1,5 @@
+// Website › shared logic (lib)
+// What it does: The main connection to the API: signs requests, handles errors, and holds most data types and calls.
 import type { AnyAccountType } from "./accounts-client";
 import type { ApiRole } from "./roles";
 

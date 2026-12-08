@@ -1,3 +1,5 @@
+// API › Clinical care › clinical · HTTP routes (controller) · used by: Doctor and Patient (health record)
+// What it does: Structured health record, lab orders, record downloads and disclosures.
 import { Body, Controller, Get, HttpCode, Param, Patch, Post, Req, Res, UseGuards } from "@nestjs/common";
 import { Type } from "class-transformer";
 import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsIn, IsOptional, IsString, Matches, MaxLength, MinLength, ValidateNested } from "class-validator";

@@ -1,3 +1,5 @@
+// API › Practice operations › cases · HTTP routes (controller) · used by: Doctor, Receptionist, Biller and Admin
+// What it does: Cases and their workflows.
 import { Body, Controller, Delete, Get, HttpCode, Module, Param, Patch, Post, Put, Query, Req, UseGuards } from "@nestjs/common";
 import { Transform, Type } from "class-transformer";
 import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsIn, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min, ValidateNested } from "class-validator";

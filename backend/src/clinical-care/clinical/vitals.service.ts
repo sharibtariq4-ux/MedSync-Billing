@@ -1,3 +1,5 @@
+// API › Clinical care › clinical · business logic (service) · used by: Doctor and Patient (health record)
+// What it does: Structured vital signs: one set per visit, shown on the encounter and as a trend on the patient's record.
 import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
 import { EncounterStatus, Prisma } from "@prisma/client";
 import { AuthenticatedUser } from "../../access/auth/auth.types";

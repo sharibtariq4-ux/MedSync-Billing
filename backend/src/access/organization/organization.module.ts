@@ -1,3 +1,5 @@
+// API › Access › organization · module wiring · used by: Admin › Hospital Settings
+// What it does: Connects the organization module's parts and holds its HTTP routes under /api/v1/package-prices.
 import { Controller, Get, Module } from "@nestjs/common";
 import { AuthModule } from "../auth/auth.module";
 import { OrganizationController } from "./organization.controller";

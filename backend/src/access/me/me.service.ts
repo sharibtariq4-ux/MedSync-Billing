@@ -1,3 +1,5 @@
+// API › Access › me · business logic (service) · used by: all portals (own profile and settings)
+// What it does: The signed-in user's own profile, preferences, sessions and password.
 import {
   BadRequestException,
   ForbiddenException,

@@ -1,3 +1,5 @@
+// API › Platform › contact · request shapes (DTO) · used by: public website (contact form)
+// What it does: The checked shapes of request bodies for the contact routes; bad input is rejected before it reaches a service.
 import { IsEmail, IsOptional, IsString, MaxLength, MinLength } from "class-validator";
 
 export class CreateContactMessageDto {

@@ -1,3 +1,5 @@
+// API › Revenue cycle › billing · helper · used by: Biller and Admin; Patient (bills, statements, autopay)
+// What it does: Line-by-line results from earlier payers, used on secondary claims.
 import { Prisma } from "@prisma/client";
 import type { CobDetails, CobLine } from "./claim-form";
 import type { Adjustment, RemitService } from "./edi-835";

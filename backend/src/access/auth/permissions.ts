@@ -1,3 +1,5 @@
+// API › Access › auth · helper · used by: all portals (sign-in)
+// What it does: The list of permissions and which role has which: the main role-based access table for the API.
 import { AccountType, UserRole } from "@prisma/client";
 
 /**

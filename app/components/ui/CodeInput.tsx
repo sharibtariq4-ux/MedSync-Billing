@@ -1,3 +1,5 @@
+// Website › shared component (components › ui)
+// What it does: A box for typing a 6-digit code.
 "use client";
 
 import { useRef, type ClipboardEvent, type KeyboardEvent } from "react";

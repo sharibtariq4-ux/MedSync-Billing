@@ -1,3 +1,5 @@
+// API › Revenue cycle › billing · business logic (service) · used by: Biller and Admin; Patient (bills, statements, autopay)
+// What it does: Supporting documents for a claim, on private local disk under UPLOAD_DIR and served only through authenticated routes.
 import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { ClaimStatus } from "@prisma/client";

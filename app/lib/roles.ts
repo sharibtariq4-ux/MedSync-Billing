@@ -1,3 +1,5 @@
+// Website › shared logic (lib)
+// What it does: The user roles, their labels and each role's home page.
 export type ApiRole =
   | "ADMIN"
   | "DOCTOR"

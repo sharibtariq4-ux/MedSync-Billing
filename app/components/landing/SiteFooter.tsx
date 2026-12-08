@@ -1,3 +1,5 @@
+// Website › shared component (public website)
+// What it does: The footer of the public website.
 import Link from "next/link";
 import BrandLockup from "./BrandLockup";
 import SocialIcon from "./SocialIcon";

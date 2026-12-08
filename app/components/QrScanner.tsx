@@ -1,3 +1,5 @@
+// Website › shared component (components)
+// What it does: Reads a QR code from the camera or from a photo (used for sign-up and joining a hospital).
 "use client";
 
 import { useEffect, useId, useRef, useState, type ChangeEvent } from "react";

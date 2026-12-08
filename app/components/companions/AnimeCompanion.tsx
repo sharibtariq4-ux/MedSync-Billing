@@ -1,3 +1,5 @@
+// Website › shared component (components › companions)
+// What it does: The character drawn for one of the visual themes.
 /**
  * Mira, MedSync's original chibi-style mascot (a nurse-engineer with a data visor).
  * Pure SVG animated by CSS (styles/companions.css): she floats, blinks, her hair

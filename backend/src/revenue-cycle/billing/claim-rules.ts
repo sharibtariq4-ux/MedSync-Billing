@@ -1,3 +1,5 @@
+// API › Revenue cycle › billing · helper · used by: Biller and Admin; Patient (bills, statements, autopay)
+// What it does: Runs the practice's own claim rules on a claim.
 import type { ClaimIssue } from "./claim-scrubber";
 
 /** Rule types an organization can define. `value` means something different for each. */

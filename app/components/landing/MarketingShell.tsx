@@ -1,3 +1,5 @@
+// Website › shared component (public website)
+// What it does: The frame (menu and footer) around every public website page.
 import type { ReactNode } from "react";
 import ThemeSync from "../ThemeSync";
 import LandingNav from "./LandingNav";

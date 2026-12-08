@@ -1,3 +1,5 @@
+// API › Revenue cycle › payments-online · business logic (service) · used by: Patient (pay online) and Biller
+// What it does: Talks to Stripe for card payments, saved cards and refunds.
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { BadGatewayException, Injectable, Logger } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";

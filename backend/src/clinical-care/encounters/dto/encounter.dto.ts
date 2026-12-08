@@ -1,3 +1,5 @@
+// API › Clinical care › encounters · request shapes (DTO) · used by: Doctor and Biller
+// What it does: The checked shapes of request bodies for the encounters routes; bad input is rejected before it reaches a service.
 import { CodingStatus, EncounterStatus, FollowUpStatus } from "@prisma/client";
 import { Transform, Type } from "class-transformer";
 import {

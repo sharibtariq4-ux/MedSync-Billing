@@ -1,3 +1,5 @@
+// API › Access › auth · business logic (service) · used by: all portals (sign-in)
+// What it does: One person has one sign-in and a separate profile (User row) in each hospital.
 import { ForbiddenException, Injectable } from "@nestjs/common";
 import { AccountType, OrganizationStatus, Prisma, User, UserRole, UserStatus } from "@prisma/client";
 import { PrismaService } from "../../platform/prisma/prisma.service";

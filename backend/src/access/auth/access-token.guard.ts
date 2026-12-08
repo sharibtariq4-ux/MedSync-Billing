@@ -1,3 +1,5 @@
+// API › Access › auth · access check (guard) · used by: all portals (sign-in)
+// What it does: Checks the sign-in token (cookie or header) on protected routes, loads the signed-in user, and enforces two-step sign-in, first-password and demo-hospital rules.
 import {
   CanActivate,
   ExecutionContext,

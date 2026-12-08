@@ -1,3 +1,5 @@
+// API › Access › auth · business logic (service) · used by: all portals (sign-in)
+// What it does: Two-step sign-in with an authenticator app (TOTP).
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { UserRole, UserStatus } from "@prisma/client";

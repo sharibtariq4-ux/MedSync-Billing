@@ -1,3 +1,5 @@
+// API › Clinical care › patients · business logic (service) · used by: Receptionist, Doctor, Biller and Admin; Patient (own record)
+// What it does: Patient export for staff, and the medical chart billers and doctors use to code visits and prepare claims.
 import { ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import { UserRole } from "@prisma/client";
 import { AuthenticatedUser } from "../../access/auth/auth.types";

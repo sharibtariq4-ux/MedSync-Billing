@@ -1,3 +1,5 @@
+// API › Revenue cycle › billing · business logic (service) · used by: Biller and Admin; Patient (bills, statements, autopay)
+// What it does: Prior authorizations: requested, tracked to a decision, and matched to claims by patient, date and service.
 import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
 import { ClaimStatus } from "@prisma/client";
 import { AuthenticatedUser } from "../../access/auth/auth.types";

@@ -1,3 +1,5 @@
+// Website › shared component (public website)
+// What it does: Social media icons for the footer.
 import type { SocialChannel } from "./content";
 
 /** Simple line glyphs for the contact channels (lucide-react ships no brand icons). */

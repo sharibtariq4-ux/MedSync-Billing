@@ -1,3 +1,5 @@
+// API › Access › accounts · business logic (service) · used by: Admin panel, sign-up and all portals
+// What it does: The approval queue, sign-up details, and helping people sign in.
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, Optional, ServiceUnavailableException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { Prisma, User, UserRole, UserStatus } from "@prisma/client";

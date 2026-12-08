@@ -1,3 +1,5 @@
+// Website › shared component (components › auth)
+// What it does: The sign-up form (with an ID, a QR code or as a new patient), and re-sending a sign-up that needs changes.
 "use client";
 
 import { useId, useState, useSyncExternalStore, type ReactNode, type SubmitEvent } from "react";

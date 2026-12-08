@@ -1,3 +1,5 @@
+// API › Front desk › providers · HTTP routes (controller) · used by: Receptionist, Doctor and Admin
+// What it does: HTTP routes under /api/v1/providers. Each route checks sign-in and permissions, then calls the service.
 import { Body, Controller, Get, Param, Patch, Post, Put, Query, Req, UseGuards } from "@nestjs/common";
 import { Request } from "express";
 import { AccessTokenGuard } from "../../access/auth/access-token.guard";

@@ -1,3 +1,5 @@
+// API › Revenue cycle › billing · HTTP routes (controller) · used by: Biller and Admin; Patient (bills, statements, autopay)
+// What it does: Payers and fee schedule: billing maintains them; administrators may too.
 import { Body, Controller, Delete, ForbiddenException, Get, HttpCode, Param, Patch, Post, Put, Query, Req, UseGuards } from "@nestjs/common";
 import { Request } from "express";
 import { AccessTokenGuard } from "../../access/auth/access-token.guard";

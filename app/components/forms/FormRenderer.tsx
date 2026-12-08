@@ -1,3 +1,5 @@
+// Website › shared component (components › forms)
+// What it does: Fills in an intake, consent or questionnaire form, and shows completed answers.
 "use client";
 
 import { useId, useState, type SubmitEvent } from "react";

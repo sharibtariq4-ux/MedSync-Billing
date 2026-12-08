@@ -1,3 +1,5 @@
+// API › AI assistant › ai · business logic (service) · used by: all portals (MedBot)
+// What it does: MedBot conversations: stores messages and streams the assistant's answers.
 import { ForbiddenException, HttpException, HttpStatus, Injectable, Logger, NotFoundException } from "@nestjs/common";
 import { AiMessageRole, Prisma, UserRole } from "@prisma/client";
 import Anthropic from "@anthropic-ai/sdk";

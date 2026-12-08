@@ -1,3 +1,5 @@
+// API › Clinical care › patient-records · business logic (service) · used by: Receptionist, Doctor and Patient
+// What it does: Patients waiting for an earlier or specific appointment.
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import { UserRole } from "@prisma/client";
 import { AuthenticatedUser } from "../../access/auth/auth.types";

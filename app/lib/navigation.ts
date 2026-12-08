@@ -1,3 +1,5 @@
+// Website › shared logic (lib)
+// What it does: Builds each portal's left menu from the portal menu files and decides which pages a role may open.
 import { Building2, Hospital, ScrollText, Settings, UserRound, type LucideIcon } from "lucide-react";
 import { ADMIN_MENU } from "@/app/_portals/Admin/AdminPortal";
 import { BILLER_MENU } from "@/app/_portals/Biller/BillerPortal";

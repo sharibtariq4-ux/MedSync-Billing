@@ -1,3 +1,5 @@
+// API › Clinical care › encounters · business logic (service) · used by: Doctor and Biller
+// What it does: Encounters (visits): create, write and sign the note, add codes, and hand signed visits to billing.
 import {
   BadRequestException,
   ConflictException,

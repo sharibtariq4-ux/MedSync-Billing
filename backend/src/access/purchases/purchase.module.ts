@@ -1,3 +1,5 @@
+// API › Access › purchases · module wiring · used by: public pricing page and Admin panel
+// What it does: Connects the purchases module's parts and holds its HTTP routes under /api/v1/purchases.
 import { Body, Controller, ForbiddenException, HttpCode, Inject, Injectable, Module, Post, Req } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { Throttle } from "@nestjs/throttler";

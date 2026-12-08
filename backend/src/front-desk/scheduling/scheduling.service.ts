@@ -1,3 +1,5 @@
+// API › Front desk › scheduling · business logic (service) · used by: Receptionist, Doctor and Admin
+// What it does: Booking rules per visit type, add-on treatments, online booking window and idle sign-out; self check-in kiosks; private calendar feeds.
 import { PATIENT_CANCELLATION_NOTICE_HOURS } from "../appointments/appointment.service";
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException, UnauthorizedException } from "@nestjs/common";
 import { AppointmentStatus, Prisma, UserRole } from "@prisma/client";

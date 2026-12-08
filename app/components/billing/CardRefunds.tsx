@@ -1,3 +1,5 @@
+// Website › shared component (components › billing)
+// What it does: Refunds of card payments made online.
 "use client";
 
 import { useEffect, useState } from "react";

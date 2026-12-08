@@ -1,3 +1,5 @@
+// API › Platform › search · HTTP routes (controller) · used by: staff portals (top bar search)
+// What it does: HTTP routes under /api/v1/search. Each route checks sign-in and permissions, then calls the service.
 import { Controller, Get, Query, Req, UseGuards } from "@nestjs/common";
 import { Throttle } from "@nestjs/throttler";
 import { Request } from "express";

@@ -1,3 +1,5 @@
+// Website › shared component (components › ui)
+// What it does: The standard button in all its styles and sizes.
 import type { ButtonHTMLAttributes, ReactNode } from "react";
 import Spinner from "./Spinner";
 

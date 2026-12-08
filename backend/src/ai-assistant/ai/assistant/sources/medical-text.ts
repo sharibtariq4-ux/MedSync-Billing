@@ -1,3 +1,4 @@
+// API › AI assistant › ai · helper · used by: all portals (MedBot)
 /**
  * Turns official health pages and drug labels into safe plain text. Used for saved articles
  * (scripts/import-knowledge.cjs) and live lookups, so both follow the same rules.

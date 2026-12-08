@@ -1,3 +1,5 @@
+// Website › shared component (components › ui)
+// What it does: The standard card with a title, description and actions.
 import type { HTMLAttributes, ReactNode } from "react";
 
 export default function Card({

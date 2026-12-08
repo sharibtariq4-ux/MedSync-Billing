@@ -1,3 +1,5 @@
+// API › AI assistant › ai · helper · used by: all portals (MedBot)
+// What it does: Reads dates, times and periods from plain language and tolerates small typos.
 import { addDays } from "../../../platform/common/zoned-time";
 
 /**

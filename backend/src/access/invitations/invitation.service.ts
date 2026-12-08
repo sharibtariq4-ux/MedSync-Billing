@@ -1,3 +1,5 @@
+// API › Access › invitations · business logic (service) · used by: Admin and Receptionist
+// What it does: Invitations: create a one-time link for staff or a patient, check it and accept it.
 import {
   BadRequestException,
   ConflictException,

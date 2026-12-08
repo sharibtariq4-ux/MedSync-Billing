@@ -1,3 +1,5 @@
+// API › Access › auth · helper · used by: all portals (sign-in)
+// What it does: Opaque, URL-safe random token for refresh sessions and invitations.
 import { createHash, randomBytes } from "node:crypto";
 
 /** Opaque, URL-safe random token for refresh sessions and invitations. */

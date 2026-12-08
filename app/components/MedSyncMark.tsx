@@ -1,3 +1,5 @@
+// Website › shared component (components)
+// What it does: The MedSync logo mark.
 export default function MedSyncMark({ compact = false }: { compact?: boolean }) {
   return (
     <span

@@ -1,3 +1,4 @@
+// API › Clinical care › clinical · helper · used by: Doctor and Patient (health record)
 /**
  * Simple safety prompts when a medication or allergy is added: the same name, or a
  * well-known related group (for example amoxicillin with a penicillin allergy).

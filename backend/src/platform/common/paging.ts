@@ -1,3 +1,5 @@
+// API › Platform › common · helper · used by: all portals
+// What it does: Page-by-page lists (cursor paging) for long tables.
 import { BadRequestException } from "@nestjs/common";
 import { IsOptional, IsString, MaxLength } from "class-validator";
 

@@ -1,3 +1,5 @@
+// Website › shared component (components › companions)
+// What it does: Shows the active theme's decorative character, or nothing when the theme has none.
 "use client";
 
 import { useEffect, useState } from "react";

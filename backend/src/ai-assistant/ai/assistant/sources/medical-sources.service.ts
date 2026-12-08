@@ -1,3 +1,5 @@
+// API › AI assistant › ai · business logic (service) · used by: all portals (MedBot)
+// What it does: Looks up trusted public health sources for MedBot's health answers.
 import { Injectable, Logger } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { Prisma } from "@prisma/client";

@@ -1,3 +1,4 @@
+// API › root module. Joins every area (platform, access, front desk, clinical care, revenue cycle, practice operations, AI assistant), and adds the rate limiter and demo-hospital safety to every request.
 import { Module } from "@nestjs/common";
 import { ConfigModule } from "@nestjs/config";
 import { APP_GUARD, APP_INTERCEPTOR } from "@nestjs/core";

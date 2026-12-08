@@ -1,3 +1,5 @@
+// API › Platform › common · helper · used by: all portals
+// What it does: Rupees and dollars: which currency a hospital uses and how amounts are written.
 import { Prisma } from "@prisma/client";
 
 export const CURRENCIES = ["USD", "PKR"] as const;

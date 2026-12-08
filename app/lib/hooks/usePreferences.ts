@@ -1,3 +1,5 @@
+// Website › shared logic (lib › hooks)
+// What it does: Loads and saves the user's own preferences.
 "use client";
 
 import { useCallback } from "react";

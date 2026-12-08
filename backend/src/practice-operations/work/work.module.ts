@@ -1,3 +1,5 @@
+// API › Practice operations › work · module wiring · used by: all staff portals (My Work)
+// What it does: Connects the work module's parts and holds its HTTP routes under /api/v1/work.
 import { Controller, ForbiddenException, Get, Injectable, Module, UseGuards } from "@nestjs/common";
 import { AppointmentStatus, ClaimStatus, CodingStatus, EligibilityStatus, EncounterStatus, PaymentStatus, UserRole } from "@prisma/client";
 import { AccessTokenGuard } from "../../access/auth/access-token.guard";

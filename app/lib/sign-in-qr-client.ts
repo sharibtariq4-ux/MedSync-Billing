@@ -1,3 +1,5 @@
+// Website › shared logic (lib)
+// What it does: Talks to the API about sign-in QR codes.
 import { apiRequest, type SessionUser } from "./api-client";
 import type { ApiRole } from "./roles";
 

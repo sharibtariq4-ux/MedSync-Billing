@@ -1,3 +1,5 @@
+// API › AI assistant › ai · business logic (service) · used by: all portals (MedBot)
+// What it does: Changes MedBot prepares (such as booking), which run only after the user confirms them.
 import { BadRequestException, ConflictException, ForbiddenException, HttpException, Injectable, Logger, NotFoundException } from "@nestjs/common";
 import { AiAction, AiMessageRole, AppointmentStatus, Prisma, UserRole } from "@prisma/client";
 import { plainToInstance } from "class-transformer";

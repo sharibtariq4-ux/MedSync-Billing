@@ -1,3 +1,5 @@
+// API › Revenue cycle › billing · business logic (service) · used by: Biller and Admin; Patient (bills, statements, autopay)
+// What it does: Denial intelligence: categories for every denial, the organization's reason-code mapping, the denial analysis, and the patterns that warn on new claims.
 import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
 import { DenialCategory, Prisma } from "@prisma/client";
 import { AuthenticatedUser } from "../../access/auth/auth.types";

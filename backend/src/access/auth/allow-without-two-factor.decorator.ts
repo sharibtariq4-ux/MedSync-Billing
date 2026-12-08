@@ -1,3 +1,5 @@
+// API › Access › auth · decorator · used by: all portals (sign-in)
+// What it does: Marks a route that staff may call before they have turned on two-step sign-in.
 import { SetMetadata } from "@nestjs/common";
 
 export const ALLOW_WITHOUT_TWO_FACTOR_KEY = "medsync:allow-without-two-factor";

@@ -1,3 +1,5 @@
+// API › Front desk › frontdesk · business logic (service) · used by: Receptionist (waiting queue, waitlist, reminders)
+// What it does: An important update from a doctor or the front desk, shown in the patient's notifications.
 import { ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import { UserRole } from "@prisma/client";
 import { AuthenticatedUser } from "../../access/auth/auth.types";

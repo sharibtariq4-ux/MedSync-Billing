@@ -1,3 +1,5 @@
+// API › Platform › contact · business logic (service) · used by: public website (contact form)
+// What it does: Questions from the public website.
 import { Injectable, Logger } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { Cron } from "@nestjs/schedule";

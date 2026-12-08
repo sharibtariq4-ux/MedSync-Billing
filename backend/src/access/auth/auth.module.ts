@@ -1,3 +1,5 @@
+// API › Access › auth · module wiring · used by: all portals (sign-in)
+// What it does: Connects the auth module's parts.
 import { Module } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { JwtModule } from "@nestjs/jwt";

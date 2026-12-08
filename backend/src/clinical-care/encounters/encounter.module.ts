@@ -1,3 +1,5 @@
+// API › Clinical care › encounters · module wiring · used by: Doctor and Biller
+// What it does: Connects the encounters module's parts.
 import { Module } from "@nestjs/common";
 import { AuthModule } from "../../access/auth/auth.module";
 import { CodeSetService } from "./code-set.service";

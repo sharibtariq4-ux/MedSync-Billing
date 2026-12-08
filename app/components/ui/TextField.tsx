@@ -1,3 +1,5 @@
+// Website › shared component (components › ui)
+// What it does: The standard text field with label, hint and error.
 "use client";
 
 import { useId, useState, type InputHTMLAttributes, type ReactNode } from "react";

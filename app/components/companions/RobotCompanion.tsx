@@ -1,3 +1,5 @@
+// Website › shared component (components › companions)
+// What it does: The robot character drawn for one of the visual themes.
 /**
  * Unit-7, MedSync's original robot companion. Pure SVG animated by CSS
  * (styles/companions.css): it hovers, scans with its eye and walks a short patrol,

@@ -1,3 +1,5 @@
+// API › Clinical care › clinical · helper · used by: Doctor and Patient (health record)
+// What it does: The patient's record as a FHIR R4 collection, the standard format for sharing health records.
 import { createHash } from "node:crypto";
 import type { ClinicalItem, Encounter, EncounterAmendment, EncounterDiagnosis, LabOrder, Patient, VitalSigns } from "@prisma/client";
 import type { LabResult } from "./health-record.service";

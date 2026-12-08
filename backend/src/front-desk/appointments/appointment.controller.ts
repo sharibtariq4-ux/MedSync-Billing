@@ -1,3 +1,5 @@
+// API › Front desk › appointments · HTTP routes (controller) · used by: Receptionist, Doctor, Patient and Admin
+// What it does: Staff with appointments.* act organization-wide; doctors are scoped to their own provider record and patients to their own chart (enforced in the service).
 import { Body, Controller, ForbiddenException, Get, HttpCode, Param, Patch, Post, Query, Req, UseGuards } from "@nestjs/common";
 import { Request } from "express";
 import { AccessTokenGuard } from "../../access/auth/access-token.guard";

@@ -1,3 +1,5 @@
+// API › Platform › audit · HTTP routes (controller) · used by: all portals (Admin reads it in Audit Logs)
+// What it does: HTTP routes under /api/v1/audit-events. Each route checks sign-in and permissions, then calls the service.
 import { Controller, Get, Injectable, Module, Query, UseGuards } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import { Transform } from "class-transformer";

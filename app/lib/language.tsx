@@ -1,3 +1,5 @@
+// Website › shared logic (lib)
+// What it does: English and Urdu text, and the language switch.
 "use client";
 
 import { useCallback, useSyncExternalStore, type ReactNode } from "react";

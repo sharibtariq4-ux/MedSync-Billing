@@ -1,3 +1,5 @@
+// Website › shared component (public website)
+// What it does: The top menu of the public website.
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";

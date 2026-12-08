@@ -1,3 +1,5 @@
+// API › Practice operations › messages · module wiring · used by: Patient and staff (secure messages)
+// What it does: Connects the messages module's parts and holds its HTTP routes under /api/v1/messages.
 import { Body, Controller, Get, Module, Param, Patch, Post, Query, Req, Res, UploadedFile, UseGuards, UseInterceptors } from "@nestjs/common";
 import { FileInterceptor } from "@nestjs/platform-express";
 import { memoryStorage } from "multer";

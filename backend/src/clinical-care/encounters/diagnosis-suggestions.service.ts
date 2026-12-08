@@ -1,3 +1,5 @@
+// API › Clinical care › encounters · business logic (service) · used by: Doctor and Biller
+// What it does: ICD-10 codes worth considering for a visit, taken only from what is already recorded for the patient: their documented problem list and codes on earlier visits, each checked against the official CMS code set.
 import { Injectable, NotFoundException } from "@nestjs/common";
 import { AuthenticatedUser } from "../../access/auth/auth.types";
 import { PrismaService } from "../../platform/prisma/prisma.service";

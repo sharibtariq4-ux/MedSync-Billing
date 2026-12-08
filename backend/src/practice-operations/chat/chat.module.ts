@@ -1,3 +1,5 @@
+// API › Practice operations › chat · module wiring · used by: all portals (team chat)
+// What it does: Connects the chat module's parts and holds its HTTP routes under /api/v1/chats.
 import { Body, Controller, Get, HttpCode, Module, Param, Post, Query, Req, UseGuards } from "@nestjs/common";
 import { Throttle } from "@nestjs/throttler";
 import { IsOptional, IsString, Matches, MaxLength } from "class-validator";

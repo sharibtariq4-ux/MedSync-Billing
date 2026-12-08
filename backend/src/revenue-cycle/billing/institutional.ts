@@ -1,3 +1,5 @@
+// API › Revenue cycle › billing · helper · used by: Biller and Admin; Patient (bills, statements, autopay)
+// What it does: Codes and checks for institutional (UB-04) claims.
 import { BadRequestException } from "@nestjs/common";
 import { isIcd10cmFormat, normalizeCode } from "../../clinical-care/encounters/code-format";
 import { isValidNpi } from "./billing-rules";

@@ -1,3 +1,5 @@
+// API › Clinical care › encounters · HTTP routes (controller) · used by: Doctor and Biller
+// What it does: Doctors document their own encounters; billing reads signed ones and works the coding queue.
 import { Body, Controller, ForbiddenException, Get, HttpCode, Param, Patch, Post, Put, Query, Req, UseGuards } from "@nestjs/common";
 import { Request } from "express";
 import { AccessTokenGuard } from "../../access/auth/access-token.guard";

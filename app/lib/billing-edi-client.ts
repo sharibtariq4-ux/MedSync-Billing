@@ -1,3 +1,5 @@
+// Website › shared logic (lib)
+// What it does: Talks to the API about electronic claims, remittances, prior authorizations, contracts and other billing tools.
 import { apiDownload, apiRequest, type Claim, type ClaimAttachment, type ClaimType, type InstitutionalDetails, type InstitutionalInput, type PayerSequence } from "./api-client";
 
 /* Stage 7a: electronic claims (837P), remittances (835), claim forms, prior

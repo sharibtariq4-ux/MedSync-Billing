@@ -1,3 +1,5 @@
+// API › Front desk › appointments · business logic (service) · used by: Receptionist, Doctor, Patient and Admin
+// What it does: Appointments: book, reschedule, check in, cancel and mark no-show, with clash and working-hours checks.
 import {
   BadRequestException,
   ConflictException,

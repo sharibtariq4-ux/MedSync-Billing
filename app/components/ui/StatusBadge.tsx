@@ -1,3 +1,5 @@
+// Website › shared component (components › ui)
+// What it does: A small coloured status label (paid, denied, overdue and so on).
 import type { ReactNode } from "react";
 
 export type StatusTone = "neutral" | "info" | "success" | "warning" | "danger" | "pending";

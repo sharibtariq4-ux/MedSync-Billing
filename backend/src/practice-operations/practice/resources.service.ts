@@ -1,3 +1,5 @@
+// API › Practice operations › practice · business logic (service) · used by: all staff portals
+// What it does: Practice set-up: locations, bookable rooms and shared equipment, and reusable visit-note templates.
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import { AuthenticatedUser } from "../../access/auth/auth.types";

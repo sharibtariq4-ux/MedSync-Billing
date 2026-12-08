@@ -1,3 +1,5 @@
+// API › Clinical care › encounters · business logic (service) · used by: Doctor and Biller
+// What it does: Return visits a clinician asks for.
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import { AppointmentStatus, FollowUpStatus, PatientStatus, Prisma, UserRole } from "@prisma/client";
 import { AuthenticatedUser } from "../../access/auth/auth.types";

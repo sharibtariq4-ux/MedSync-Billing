@@ -1,3 +1,5 @@
+// API › Practice operations › business · business logic (service) · used by: Admin and staff (practice growth, tasks)
+// What it does: Practice growth: where new patients come from (referral sources) and whether patients come back (retention, and a recall list of lapsed patients).
 import { BadRequestException, Injectable } from "@nestjs/common";
 import { AppointmentStatus, PatientStatus, PaymentStatus, Prisma } from "@prisma/client";
 import { AuthenticatedUser } from "../../access/auth/auth.types";

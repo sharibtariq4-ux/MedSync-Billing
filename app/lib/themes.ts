@@ -1,3 +1,5 @@
+// Website › shared logic (lib)
+// What it does: The list of visual themes, motion settings and accent colours.
 import type { Accent, Motion, Skin } from "./api-client";
 
 /**

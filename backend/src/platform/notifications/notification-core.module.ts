@@ -1,3 +1,5 @@
+// API › Platform › notifications · module wiring · used by: all portals
+// What it does: Connects the notifications module's parts.
 import { Global, Module } from "@nestjs/common";
 import { NotificationService } from "./notification.service";
 

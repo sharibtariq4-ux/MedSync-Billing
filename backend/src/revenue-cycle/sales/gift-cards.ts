@@ -1,3 +1,5 @@
+// API › Revenue cycle › sales · helper · used by: Receptionist, Biller and Patient
+// What it does: Gift card codes, using and restoring gift card balances, and desk payment methods.
 import { BadRequestException, NotFoundException } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import { randomInt } from "node:crypto";

@@ -1,3 +1,5 @@
+// Website › shared component (public website)
+// What it does: The floating question button on every public page.
 "use client";
 
 import Link from "next/link";

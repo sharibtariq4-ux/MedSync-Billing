@@ -1,3 +1,5 @@
+// Website › shared component (components)
+// What it does: A short error line under a form.
 "use client";
 
 import Link from "next/link";

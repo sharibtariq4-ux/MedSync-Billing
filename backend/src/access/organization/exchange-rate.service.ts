@@ -1,3 +1,5 @@
+// API › Access › organization · business logic (service) · used by: Admin › Hospital Settings
+// What it does: How many rupees a dollar is worth, so amounts can also be shown in the other currency.
 import { BadGatewayException, BadRequestException, Injectable, Logger, OnApplicationBootstrap } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { Cron } from "@nestjs/schedule";

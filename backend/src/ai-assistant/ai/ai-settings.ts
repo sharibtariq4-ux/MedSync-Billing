@@ -1,3 +1,5 @@
+// API › AI assistant › ai · helper · used by: all portals (MedBot)
+// What it does: MedBot settings: who may use it, and why it may be unavailable.
 import { UserRole } from "@prisma/client";
 
 /** Organization-level MedBot settings, stored in Organization.aiSettings. */

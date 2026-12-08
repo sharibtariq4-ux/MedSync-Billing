@@ -1,3 +1,5 @@
+// Website › shared component (components › clinical)
+// What it does: Lists and edits allergies, medications, problems and immunizations on the health record.
 "use client";
 
 import { useState, type ReactNode } from "react";

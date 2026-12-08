@@ -1,3 +1,5 @@
+// Website › shared component (public website)
+// What it does: The public website's menus, footer columns and currency setting.
 import {
   BarChart3,
   BookOpen,

@@ -1,3 +1,5 @@
+// API › Access › users · business logic (service) · used by: Admin › User Management
+// What it does: Staff accounts in a hospital: list, change role, turn access on or off.
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import { Prisma, UserRole, UserStatus } from "@prisma/client";
 import { AuthenticatedUser } from "../auth/auth.types";

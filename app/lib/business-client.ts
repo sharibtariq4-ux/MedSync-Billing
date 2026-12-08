@@ -1,3 +1,5 @@
+// Website › shared logic (lib)
+// What it does: Talks to the API about staff tasks, commissions, referral sources and retention.
 import { apiRequest } from "./api-client";
 
 /* Stage 7i: staff tasks, commissions, referral sources and retention. */

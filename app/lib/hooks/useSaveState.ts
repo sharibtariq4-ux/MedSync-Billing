@@ -1,3 +1,5 @@
+// Website › shared logic (lib › hooks)
+// What it does: Tracks saving, saved and error states for a form.
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";

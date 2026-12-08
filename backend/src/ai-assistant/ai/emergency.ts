@@ -1,3 +1,4 @@
+// API › AI assistant › ai · helper · used by: all portals (MedBot)
 /**
  * Wording that may describe a medical or mental-health emergency, in English, Roman Urdu
  * and Urdu. Checked on the server before anything else, so the guidance never waits for

@@ -1,3 +1,5 @@
+// API › Revenue cycle › billing · request shapes (DTO) · used by: Biller and Admin; Patient (bills, statements, autopay)
+// What it does: The checked shapes of request bodies for the billing routes; bad input is rejected before it reaches a service.
 import { Transform, Type } from "class-transformer";
 import {
   ArrayMaxSize,

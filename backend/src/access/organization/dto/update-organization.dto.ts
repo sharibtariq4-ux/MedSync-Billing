@@ -1,3 +1,5 @@
+// API › Access › organization · request shapes (DTO) · used by: Admin › Hospital Settings
+// What it does: The checked shapes of request bodies for the organization routes; bad input is rejected before it reaches a service.
 import { CURRENCIES } from "../../../platform/common/currency";
 import { IsBoolean, IsEmail, IsIn, IsInt, IsNumber, IsOptional, IsString, IsUrl, Matches, Max, MaxLength, Min, MinLength, ValidateIf } from "class-validator";
 

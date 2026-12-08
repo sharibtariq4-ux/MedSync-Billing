@@ -1,3 +1,5 @@
+// API › Practice operations › dashboard · module wiring · used by: all portals (home dashboards)
+// What it does: Connects the dashboard module's parts and holds its HTTP routes under /api/v1/dashboard.
 import { Controller, Get, Injectable, Module, UseGuards } from "@nestjs/common";
 import { AppointmentStatus, Prisma, UserRole, UserStatus } from "@prisma/client";
 import { AccessTokenGuard } from "../../access/auth/access-token.guard";

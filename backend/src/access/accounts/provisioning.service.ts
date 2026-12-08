@@ -1,3 +1,5 @@
+// API › Access › accounts · business logic (service) · used by: Admin panel, sign-up and all portals
+// What it does: Makes a hospital (or clinic, or single-doctor practice) with its package and its first administrator, who signs in with a temporary password and chooses their own.
 import { ConflictException, Injectable, Logger } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { AccountType, Prisma, UserRole, UserStatus } from "@prisma/client";

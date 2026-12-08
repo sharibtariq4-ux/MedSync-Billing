@@ -1,3 +1,5 @@
+// Website › shared component (components › ui)
+// What it does: A row of tabs that switches between views on one page.
 "use client";
 
 import type { ReactNode } from "react";

@@ -1,3 +1,5 @@
+// API › Access › auth · decorator · used by: all portals (sign-in)
+// What it does: Marks the permissions a route needs (@RequirePermissions).
 import { SetMetadata } from "@nestjs/common";
 import { Permission } from "./permissions";
 

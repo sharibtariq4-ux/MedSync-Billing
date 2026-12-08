@@ -1,3 +1,5 @@
+// API › Revenue cycle › billing · helper · used by: Biller and Admin; Patient (bills, statements, autopay)
+// What it does: Writes professional electronic claims (ANSI X12 837P).
 import { lineAdjudication, otherPayerLoops } from "./edi-cob";
 import type { ClaimFormView } from "./claim-form";
 

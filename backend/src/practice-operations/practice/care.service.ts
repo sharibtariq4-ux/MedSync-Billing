@@ -1,3 +1,5 @@
+// API › Practice operations › practice · business logic (service) · used by: all staff portals
+// What it does: Treatment plans (goals, how often, how many visits, progress) and patient ratings of completed visits.
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import { AppointmentStatus, Prisma, UserRole } from "@prisma/client";
 import { randomUUID } from "node:crypto";

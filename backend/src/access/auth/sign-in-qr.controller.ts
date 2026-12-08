@@ -1,3 +1,5 @@
+// API › Access › auth · HTTP routes (controller) · used by: all portals (sign-in)
+// What it does: Making, listing and revoking sign-in QR codes: for yourself, or (administrators) your hospital's people.
 import { Body, Controller, Get, HttpCode, Post, Query, Req, Res, UseGuards } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { Throttle } from "@nestjs/throttler";

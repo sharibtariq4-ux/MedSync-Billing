@@ -1,3 +1,5 @@
+// API › Platform › common · helper · used by: all portals
+// What it does: A hospital's plan and trial: whether it is active and what to say when it has ended.
 import { AccountType, UserRole } from "@prisma/client";
 import type { AuthenticatedUser } from "../../access/auth/auth.types";
 import type { PrismaService } from "../prisma/prisma.service";

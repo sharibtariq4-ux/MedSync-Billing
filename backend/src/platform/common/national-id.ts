@@ -1,3 +1,5 @@
+// API › Platform › common · helper · used by: all portals
+// What it does: CNIC and other ID card numbers are only ever stored encrypted.
 import { ServiceUnavailableException } from "@nestjs/common";
 import { dataKey, decryptBuffer, encryptBuffer } from "./encryption";
 

@@ -1,3 +1,5 @@
+// Website › shared component (components › clinical)
+// What it does: Lab orders and their results on the health record.
 "use client";
 
 import { useState } from "react";

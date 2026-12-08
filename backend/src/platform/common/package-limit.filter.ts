@@ -1,3 +1,5 @@
+// API › Platform › common · error filter · used by: all portals
+// What it does: Package limits are database rules, so every way of adding people gives the same clear message.
 import { ArgumentsHost, Catch, ForbiddenException } from "@nestjs/common";
 import { BaseExceptionFilter } from "@nestjs/core";
 import { Prisma } from "@prisma/client";

@@ -1,3 +1,5 @@
+// API › Access › accounts · module wiring · used by: Admin panel, sign-up and all portals
+// What it does: Connects the accounts module's parts and holds its HTTP routes under /api/v1/auth, /api/v1, /api/v1/panel, /api/v1/patient-access, /api/v1/starter-keys.
 import { Body, Controller, Delete, Get, HttpCode, Module, Param, ParseEnumPipe, Patch, Post, Put, Query, Req, Res, UseGuards } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { Throttle } from "@nestjs/throttler";

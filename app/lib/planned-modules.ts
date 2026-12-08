@@ -1,3 +1,5 @@
+// Website › shared logic (lib)
+// What it does: Modules shown in the menu before they are built, each with an honest "planned" page.
 import type { WorkspaceRole } from "./roles";
 
 /**

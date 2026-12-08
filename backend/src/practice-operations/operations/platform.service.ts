@@ -1,3 +1,5 @@
+// API › Practice operations › operations · business logic (service) · used by: Admin and staff (time clock, time off, rooms)
+// What it does: What the platform is connected to, and how it's running.
 import { BadRequestException, Injectable } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { AuthenticatedUser } from "../../access/auth/auth.types";

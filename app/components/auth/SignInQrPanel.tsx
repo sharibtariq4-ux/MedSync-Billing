@@ -1,3 +1,5 @@
+// Website › shared component (components › auth)
+// What it does: Signing in by scanning a sign-in QR code.
 "use client";
 
 import { useCallback, useEffect, useState } from "react";

@@ -1,3 +1,5 @@
+// API › Revenue cycle › billing · business logic (service) · used by: Biller and Admin; Patient (bills, statements, autopay)
+// What it does: Billing tools: custom claim rules, the patient ledger, superbills and visit receipts.
 import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
 import { ClaimStatus, Prisma } from "@prisma/client";
 import { AuthenticatedUser } from "../../access/auth/auth.types";

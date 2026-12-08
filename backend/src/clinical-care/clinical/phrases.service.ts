@@ -1,3 +1,5 @@
+// API › Clinical care › clinical · business logic (service) · used by: Doctor and Patient (health record)
+// What it does: Saved phrases (text snippets) for notes.
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import { AuthenticatedUser } from "../../access/auth/auth.types";
 import { recordAudit } from "../../platform/common/audit";

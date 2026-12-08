@@ -1,3 +1,5 @@
+// API › Platform › search · request shapes (DTO) · used by: staff portals (top bar search)
+// What it does: The checked shapes of request bodies for the search routes; bad input is rejected before it reaches a service.
 import { Transform } from "class-transformer";
 import { IsString, MaxLength, MinLength } from "class-validator";
 

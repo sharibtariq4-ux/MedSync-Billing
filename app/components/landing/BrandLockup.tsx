@@ -1,3 +1,5 @@
+// Website › shared component (public website)
+// What it does: The MedSync logo with its name, used on the public website.
 import MedSyncMark from "../MedSyncMark";
 
 /** Logo and wordmark for the navy surfaces of the public site. */

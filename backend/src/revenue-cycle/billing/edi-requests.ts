@@ -1,3 +1,5 @@
+// API › Revenue cycle › billing · helper · used by: Biller and Admin; Patient (bills, statements, autopay)
+// What it does: Writes eligibility (270) and claim status (276) request files.
 import { clean, type Envelope } from "./edi-837";
 
 /**

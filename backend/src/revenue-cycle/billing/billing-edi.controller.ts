@@ -1,3 +1,5 @@
+// API › Revenue cycle › billing · HTTP routes (controller) · used by: Biller and Admin; Patient (bills, statements, autopay)
+// What it does: Electronic claims (837P), remittance import (835), claim forms (CMS-1500), secondary claims, prior authorizations, attachments, custom claim rules, patient ledger and superbills.
 import {
   Body,
   Controller,

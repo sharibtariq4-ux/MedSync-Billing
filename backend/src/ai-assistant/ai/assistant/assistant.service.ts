@@ -1,3 +1,5 @@
+// API › AI assistant › ai · business logic (service) · used by: all portals (MedBot)
+// What it does: MedBot's built-in assistant.
 import { HttpException, Injectable, Logger } from "@nestjs/common";
 import { AppointmentStatus, ClaimStatus, Prisma, UserRole } from "@prisma/client";
 import { PATIENT_CANCELLATION_NOTICE_HOURS, AppointmentService } from "../../../front-desk/appointments/appointment.service";

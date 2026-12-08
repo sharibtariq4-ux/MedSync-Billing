@@ -1,3 +1,5 @@
+// API › Clinical care › patients · HTTP routes (controller) · used by: Receptionist, Doctor, Biller and Admin; Patient (own record)
+// What it does: HTTP routes under /api/v1/patients. Each route checks sign-in and permissions, then calls the service.
 import { Body, Controller, Get, Param, Patch, Post, Query, Req, UseGuards } from "@nestjs/common";
 import { Throttle } from "@nestjs/throttler";
 import { UserRole } from "@prisma/client";

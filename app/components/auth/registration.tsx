@@ -1,3 +1,5 @@
+// Website › shared component (components › auth)
+// What it does: Shared sign-up pieces: email and password rules, the terms checkbox and error messages.
 "use client";
 
 import { useT } from "../../lib/language";

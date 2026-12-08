@@ -1,3 +1,5 @@
+// API › Revenue cycle › billing · business logic (service) · used by: Biller and Admin; Patient (bills, statements, autopay)
+// What it does: Electronic claim batches: build the 837 file, record what was sent, and the clearinghouse settings.
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
 import { ClaimStatus, Prisma } from "@prisma/client";
 import { AuthenticatedUser } from "../../access/auth/auth.types";

@@ -1,3 +1,5 @@
+// API › Clinical care › patient-records · helper · used by: Receptionist, Doctor and Patient
+// What it does: The checked shapes of request bodies for documents, forms and the waitlist.
 import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsISO8601, IsObject, IsOptional, IsString, Matches, MaxLength, MinLength } from "class-validator";
 import { FORM_KINDS } from "./forms.service";
 import { WAITLIST_STATUSES } from "./waitlist.service";

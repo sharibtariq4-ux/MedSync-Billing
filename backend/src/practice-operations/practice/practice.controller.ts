@@ -1,3 +1,5 @@
+// API › Practice operations › practice · HTTP routes (controller) · used by: all staff portals
+// What it does: Locations, rooms and equipment, note templates, treatment plans, reviews, timesheets, patient import.
 import { Body, Controller, Delete, ForbiddenException, Get, HttpCode, Param, Patch, Post, Query, Req, UseGuards } from "@nestjs/common";
 import { Type } from "class-transformer";
 import {

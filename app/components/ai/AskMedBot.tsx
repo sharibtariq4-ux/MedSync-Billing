@@ -1,3 +1,5 @@
+// Website › shared component (components › ai)
+// What it does: A button that opens AI Chat with a question about the current record, ready to review and send.
 import Link from "next/link";
 import { Sparkles } from "lucide-react";
 

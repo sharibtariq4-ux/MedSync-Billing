@@ -1,3 +1,5 @@
+// Website › shared logic (lib)
+// What it does: Applies light or dark mode, density and motion, and remembers them on the device.
 import type { Accent, Density, Motion, Skin, Theme } from "./api-client";
 
 /**

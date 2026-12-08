@@ -1,3 +1,5 @@
+// API › Access › auth · access check (guard) · used by: all portals (sign-in)
+// What it does: Blocks a request unless the user's role has every permission the route needs.
 import { CanActivate, ExecutionContext, ForbiddenException, Injectable } from "@nestjs/common";
 import { Reflector } from "@nestjs/core";
 import { PERMISSIONS_KEY } from "./permissions.decorator";

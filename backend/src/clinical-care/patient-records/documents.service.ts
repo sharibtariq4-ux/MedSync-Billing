@@ -1,3 +1,5 @@
+// API › Clinical care › patient-records · business logic (service) · used by: Receptionist, Doctor and Patient
+// What it does: Files on the patient's record.
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { UserRole } from "@prisma/client";

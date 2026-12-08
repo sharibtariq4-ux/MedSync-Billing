@@ -1,3 +1,5 @@
+// API › Revenue cycle › billing · business logic (service) · used by: Biller and Admin; Patient (bills, statements, autopay)
+// What it does: Payments are recorded as RECEIVED, allocated to claims, then POSTED.
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
 import { PaymentStatus, Prisma } from "@prisma/client";
 import { AuthenticatedUser } from "../../access/auth/auth.types";

@@ -1,3 +1,5 @@
+// Website › shared component (public website)
+// What it does: The demo request form on the public website.
 "use client";
 
 import { useId, useState, type SubmitEvent } from "react";

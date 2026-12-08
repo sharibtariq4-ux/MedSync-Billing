@@ -1,3 +1,5 @@
+// API › Front desk › providers · helper · used by: Receptionist, Doctor and Admin
+// What it does: Weekly working hours, date overrides and availability tags, and reading them safely.
 import { BadRequestException } from "@nestjs/common";
 import { DATE_PATTERN, TIME_PATTERN, toMinutes, WEEKDAYS, type Weekday } from "../../platform/common/zoned-time";
 import { VISIT_TYPE_KEYS } from "../appointments/visit-types";

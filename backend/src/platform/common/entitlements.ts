@@ -1,3 +1,5 @@
+// API › Platform › common · helper · used by: all portals
+// What it does: Which features and portals each plan includes.
 import { AccountType, PackagePlan, Prisma, Subscription, UserRole } from "@prisma/client";
 
 /** Extra features a package can include. The Super Admin turns them on or off per package. */

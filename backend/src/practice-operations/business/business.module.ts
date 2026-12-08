@@ -1,3 +1,5 @@
+// API › Practice operations › business · module wiring · used by: Admin and staff (practice growth, tasks)
+// What it does: Connects the business module's parts.
 import { Module } from "@nestjs/common";
 import { AuthModule } from "../../access/auth/auth.module";
 import { BusinessController } from "./business.controller";

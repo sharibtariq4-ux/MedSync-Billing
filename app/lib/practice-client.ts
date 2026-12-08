@@ -1,3 +1,5 @@
+// Website › shared logic (lib)
+// What it does: Talks to the API about locations, rooms, equipment, templates, timesheets and staff schedules.
 import { apiRequest } from "./api-client";
 
 /* Stage 7d: locations & rooms, scores, treatment plans, note templates,

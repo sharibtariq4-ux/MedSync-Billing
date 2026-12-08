@@ -1,3 +1,5 @@
+// Website › shared component (components › ui)
+// What it does: A phone number field with country code and checking.
 "use client";
 
 import { useId, useState, useSyncExternalStore } from "react";

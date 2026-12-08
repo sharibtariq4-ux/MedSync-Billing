@@ -1,3 +1,5 @@
+// Website › shared component (components › clinical)
+// What it does: A printable patient letter.
 "use client";
 
 import { Printer } from "lucide-react";

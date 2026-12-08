@@ -1,3 +1,5 @@
+// API › Platform › contact · HTTP routes (controller) · used by: public website (contact form)
+// What it does: Questions, contact messages and demo requests from the public website.
 import { Body, Controller, Post, Req } from "@nestjs/common";
 import { Throttle } from "@nestjs/throttler";
 import { Request } from "express";

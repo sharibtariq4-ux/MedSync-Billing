@@ -1,3 +1,5 @@
+// API › Clinical care › patient-records · HTTP routes (controller) · used by: Receptionist, Doctor and Patient
+// What it does: Staff: patient documents, forms and the waitlist.
 import {
   Body,
   Controller,

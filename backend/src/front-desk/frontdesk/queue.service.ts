@@ -1,3 +1,5 @@
+// API › Front desk › frontdesk · business logic (service) · used by: Receptionist (waiting queue, waitlist, reminders)
+// What it does: The waiting-room queue for today.
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { AppointmentStatus, OrganizationStatus, PatientStatus, Prisma, UserRole } from "@prisma/client";

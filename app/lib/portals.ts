@@ -1,3 +1,5 @@
+// Website › shared logic (lib)
+// What it does: The five portals: their names and sign-in and sign-up addresses.
 import {
   CalendarCheck,
   HeartPulse,

@@ -1,3 +1,5 @@
+// API › Access › organization · HTTP routes (controller) · used by: Admin › Hospital Settings
+// What it does: HTTP routes under /api/v1/organization. Each route checks sign-in and permissions, then calls the service.
 import { Body, Controller, Get, HttpCode, Patch, Post, Put, Req, UseGuards } from "@nestjs/common";
 import { Throttle } from "@nestjs/throttler";
 import { Request } from "express";

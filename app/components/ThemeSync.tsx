@@ -1,3 +1,5 @@
+// Website › shared component (components)
+// What it does: Applies the user's theme, light or dark mode and motion setting to the page.
 "use client";
 
 import { useEffect } from "react";

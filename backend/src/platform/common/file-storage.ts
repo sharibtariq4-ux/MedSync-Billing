@@ -1,3 +1,5 @@
+// API › Platform › common · helper · used by: all portals
+// What it does: Private file storage for uploads: checks the real file type and keeps safe file names.
 import { BadRequestException, NotFoundException, ServiceUnavailableException } from "@nestjs/common";
 import { randomUUID } from "node:crypto";
 import { promises as fs } from "node:fs";

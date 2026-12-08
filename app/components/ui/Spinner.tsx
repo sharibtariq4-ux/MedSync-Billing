@@ -1,3 +1,5 @@
+// Website › shared component (components › ui)
+// What it does: The loading spinner.
 export default function Spinner({ size = "md", label }: { size?: "sm" | "md"; label?: string }) {
   return (
     <span

@@ -1,3 +1,5 @@
+// API › Access › auth · helper · used by: all portals (sign-in)
+// What it does: Types for the signed-in user and the access token.
 import { AccountType, UserRole } from "@prisma/client";
 import { Permission } from "./permissions";
 

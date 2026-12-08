@@ -1,3 +1,5 @@
+// Website › shared component (components › effects)
+// What it does: The thin loading bar at the top of the page while moving between pages.
 "use client";
 
 import { usePathname } from "next/navigation";

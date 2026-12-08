@@ -1,3 +1,5 @@
+// API › Revenue cycle › billing · business logic (service) · used by: Biller and Admin; Patient (bills, statements, autopay)
+// What it does: Autopay for payment plans and membership dues.
 import { BadRequestException, Injectable, Logger, NotFoundException } from "@nestjs/common";
 import { PatientStatus, Prisma, SavedCard, UserRole } from "@prisma/client";
 import { AuthenticatedUser } from "../../access/auth/auth.types";

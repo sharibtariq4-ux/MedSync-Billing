@@ -1,3 +1,5 @@
+// API › Access › auth · helper · used by: all portals (sign-in)
+// What it does: Authenticator app codes (TOTP): secrets, codes and checking them.
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 
 /**

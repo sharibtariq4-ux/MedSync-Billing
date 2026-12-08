@@ -1,3 +1,5 @@
+// API › Access › users · request shapes (DTO) · used by: Admin › User Management
+// What it does: The checked shapes of request bodies for the users routes; bad input is rejected before it reaches a service.
 import { UserRole, UserStatus } from "@prisma/client";
 import { Transform } from "class-transformer";
 import { IsIn, IsOptional } from "class-validator";

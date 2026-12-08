@@ -1,3 +1,5 @@
+// API › Platform › search · business logic (service) · used by: staff portals (top bar search)
+// What it does: Global header search.
 import { Injectable } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import { AuthenticatedUser } from "../../access/auth/auth.types";

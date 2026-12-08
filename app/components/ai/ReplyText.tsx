@@ -1,3 +1,5 @@
+// Website › shared component (components › ai)
+// What it does: Shows MedBot's reply text with simple formatting.
 import { Fragment, type ReactNode } from "react";
 
 /** **bold** and `code` inside one line. Everything else stays plain text. */

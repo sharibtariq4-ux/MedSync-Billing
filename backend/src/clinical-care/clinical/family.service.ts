@@ -1,3 +1,5 @@
+// API › Clinical care › clinical · business logic (service) · used by: Doctor and Patient (health record)
+// What it does: Family profiles: a guardian (a patient, usually a parent) linked to family members.
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
 import { PatientStatus } from "@prisma/client";
 import { AuthenticatedUser } from "../../access/auth/auth.types";

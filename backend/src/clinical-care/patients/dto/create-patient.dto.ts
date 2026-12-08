@@ -1,3 +1,5 @@
+// API › Clinical care › patients · request shapes (DTO) · used by: Receptionist, Doctor, Biller and Admin; Patient (own record)
+// What it does: The checked shapes of request bodies for the patients routes; bad input is rejected before it reaches a service.
 import { PatientStatus } from "@prisma/client";
 import { IsBoolean, IsDateString, IsEmail, IsEnum, IsInt, IsOptional, IsString, Max, MaxLength, Min, MinLength } from "class-validator";
 

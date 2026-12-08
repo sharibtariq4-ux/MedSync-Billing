@@ -1,3 +1,5 @@
+// API › Clinical care › clinical · HTTP routes (controller) · used by: Doctor and Patient (health record)
+// What it does: Saved phrases, family profiles, vitals and patient letters.
 import { Body, Controller, Delete, Get, Param, Patch, Post, Put, Req, UseGuards } from "@nestjs/common";
 import { Type } from "class-transformer";
 import { IsBoolean, IsNumber, IsOptional, IsString, MaxLength, ValidateNested } from "class-validator";

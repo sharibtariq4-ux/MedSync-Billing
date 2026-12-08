@@ -1,3 +1,5 @@
+// API › Access › auth · business logic (service) · used by: all portals (sign-in)
+// What it does: One-time email codes and password reset links.
 import { BadRequestException, GoneException, HttpException, HttpStatus, Injectable } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { createHmac, randomInt, timingSafeEqual } from "node:crypto";

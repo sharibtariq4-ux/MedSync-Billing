@@ -1,3 +1,5 @@
+// Website › shared component (components › ui)
+// What it does: A person's picture or initials.
 "use client";
 
 import { useState } from "react";

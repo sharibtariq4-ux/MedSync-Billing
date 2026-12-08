@@ -1,3 +1,5 @@
+// API › Front desk › frontdesk · module wiring · used by: Receptionist (waiting queue, waitlist, reminders)
+// What it does: Connects the frontdesk module's parts and holds its HTTP routes under /api/v1, /api/v1/queue/public.
 import { Body, Controller, Get, Headers, HttpCode, Module, Param, Patch, Post, Query, Req, UseGuards } from "@nestjs/common";
 import { Throttle } from "@nestjs/throttler";
 import { IsIn, IsOptional, IsString, Matches, MaxLength, MinLength } from "class-validator";

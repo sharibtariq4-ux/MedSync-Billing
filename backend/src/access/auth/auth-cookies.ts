@@ -1,3 +1,5 @@
+// API › Access › auth · helper · used by: all portals (sign-in)
+// What it does: The sign-in cookies (access, refresh and session hint): their names, reading and writing them.
 export const ACCESS_COOKIE = "medsync_access";
 export const REFRESH_COOKIE = "medsync_refresh";
 /**

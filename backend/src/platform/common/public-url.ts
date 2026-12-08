@@ -1,3 +1,5 @@
+// API › Platform › common · helper · used by: all portals
+// What it does: The website address a patient's phone opens (links in QR codes and waiting-list links).
 import { createHash, randomBytes } from "node:crypto";
 import type { ConfigService } from "@nestjs/config";
 

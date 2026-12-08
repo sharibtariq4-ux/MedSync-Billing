@@ -1,3 +1,5 @@
+// Website › shared component (components › ui)
+// What it does: The message shown when a list has nothing in it.
 import type { ReactNode } from "react";
 import Companion from "../companions/Companion";
 

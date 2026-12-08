@@ -1,3 +1,5 @@
+// API › Revenue cycle › payments-online · business logic (service) · used by: Patient (pay online) and Biller
+// What it does: Patients pay online by card: what they owe after insurance, or a desk sale, dues or fee.
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException, ServiceUnavailableException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { OnlinePayment, OnlineReturn, Prisma, UserRole } from "@prisma/client";

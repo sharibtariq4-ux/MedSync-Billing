@@ -1,3 +1,5 @@
+// API › Access › invitations · HTTP routes (controller) · used by: Admin and Receptionist
+// What it does: Access requires patients.invite (admins and receptionists).
 import { Body, Controller, Delete, Get, Param, Post, Req, UseGuards } from "@nestjs/common";
 import { Request } from "express";
 import { AccessTokenGuard } from "../auth/access-token.guard";

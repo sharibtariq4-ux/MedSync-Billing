@@ -1,3 +1,5 @@
+// Website › shared component (components › billing)
+// What it does: A printable receipt for a desk sale.
 "use client";
 
 import { formatDateTime, formatMoney, paymentMethodLabel } from "../../lib/labels";

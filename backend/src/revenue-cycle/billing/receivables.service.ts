@@ -1,3 +1,5 @@
+// API › Revenue cycle › billing · business logic (service) · used by: Biller and Admin; Patient (bills, statements, autopay)
+// What it does: Accounts receivable: unpaid insurance and patient balances grouped by age.
 import { Injectable } from "@nestjs/common";
 import { ClaimStatus } from "@prisma/client";
 import { AuthenticatedUser } from "../../access/auth/auth.types";

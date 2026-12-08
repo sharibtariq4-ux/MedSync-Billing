@@ -1,3 +1,5 @@
+// API › Access › me · helper · used by: all portals (own profile and settings)
+// What it does: Stores and serves profile pictures.
 import { BadRequestException, Injectable, Logger } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { randomBytes } from "node:crypto";

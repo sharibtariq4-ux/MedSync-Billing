@@ -1,3 +1,5 @@
+// API › Front desk › appointments · request shapes (DTO) · used by: Receptionist, Doctor, Patient and Admin
+// What it does: The checked shapes of request bodies for the appointments routes; bad input is rejected before it reaches a service.
 import { AppointmentStatus } from "@prisma/client";
 import { Transform } from "class-transformer";
 import {

@@ -1,3 +1,4 @@
+// API › Revenue cycle › billing · helper · used by: Biller and Admin; Patient (bills, statements, autopay)
 /**
  * Parses an ANSI X12 5010 835 (health care claim payment/advice) file: the electronic
  * remittance advice (ERA) payers and clearinghouses such as Office Ally send back.

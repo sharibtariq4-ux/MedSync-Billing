@@ -1,3 +1,5 @@
+// API › Access › invitations · request shapes (DTO) · used by: Admin and Receptionist
+// What it does: The checked shapes of request bodies for the invitations routes; bad input is rejected before it reaches a service.
 import { UserRole } from "@prisma/client";
 import { IsEmail, IsEnum, IsOptional, IsString, MaxLength, MinLength } from "class-validator";
 

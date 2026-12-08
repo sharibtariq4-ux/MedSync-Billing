@@ -1,3 +1,5 @@
+// API › Access › auth · helper · used by: all portals (sign-in)
+// What it does: Helpers for the first sign-in with a hospital's starter key, before the person has an email or password of their own.
 import { User } from "@prisma/client";
 
 /**

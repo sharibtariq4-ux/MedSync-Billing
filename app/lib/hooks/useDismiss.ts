@@ -1,3 +1,5 @@
+// Website › shared logic (lib › hooks)
+// What it does: Closes a menu when the user clicks outside it or presses Escape.
 "use client";
 
 import { useEffect, type RefObject } from "react";

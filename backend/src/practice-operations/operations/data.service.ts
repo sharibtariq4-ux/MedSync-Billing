@@ -1,3 +1,5 @@
+// API › Practice operations › operations · business logic (service) · used by: Admin and staff (time clock, time off, rooms)
+// What it does: Organization data exports and data-quality review.
 import { ForbiddenException, Injectable } from "@nestjs/common";
 import { PatientStatus } from "@prisma/client";
 import { AuthenticatedUser } from "../../access/auth/auth.types";

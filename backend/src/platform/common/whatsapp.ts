@@ -1,3 +1,4 @@
+// API › Platform › common · helper · used by: all portals
 /**
  * The one place MedSync sends WhatsApp messages.
  *

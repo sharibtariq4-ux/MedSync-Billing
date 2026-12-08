@@ -1,3 +1,4 @@
+// API › start-up. Starts the MedSync API: security headers, CORS, input checking, the /api/v1 prefix and the port.
 import { ConsoleLogger, Logger, ValidationPipe } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { HttpAdapterHost, NestFactory } from "@nestjs/core";

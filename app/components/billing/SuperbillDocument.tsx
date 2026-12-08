@@ -1,3 +1,5 @@
+// Website › shared component (components › billing)
+// What it does: The printable superbill document.
 "use client";
 
 import Link from "next/link";

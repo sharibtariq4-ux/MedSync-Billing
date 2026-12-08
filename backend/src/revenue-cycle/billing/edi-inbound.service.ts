@@ -1,3 +1,5 @@
+// API › Revenue cycle › billing · business logic (service) · used by: Biller and Admin; Patient (bills, statements, autopay)
+// What it does: Clearinghouse round trip beyond claims and remittances: reads 999, 277/277CA and 271 files, and writes 270 eligibility and 276 claim status request files.
 import { BadRequestException, Injectable } from "@nestjs/common";
 import { ClaimStatus, EligibilityStatus, Prisma } from "@prisma/client";
 import { AuthenticatedUser } from "../../access/auth/auth.types";

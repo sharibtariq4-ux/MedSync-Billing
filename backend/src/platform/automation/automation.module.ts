@@ -1,3 +1,5 @@
+// API › Platform › automation · module wiring · used by: Admin › Automations
+// What it does: Connects the automation module's parts and holds its HTTP routes under /api/v1/automations.
 import { PracticeModule } from "../../practice-operations/practice/practice.module";
 import { SalesModule } from "../../revenue-cycle/sales/sales.module";
 import { Body, Controller, Get, HttpCode, Module, Param, Patch, Post, Query, Req, UseGuards } from "@nestjs/common";

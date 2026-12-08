@@ -1,3 +1,5 @@
+// API › Access › users · module wiring · used by: Admin › User Management
+// What it does: Connects the users module's parts.
 import { Module } from "@nestjs/common";
 import { AuthModule } from "../auth/auth.module";
 import { UserController } from "./user.controller";

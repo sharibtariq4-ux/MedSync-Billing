@@ -1,3 +1,5 @@
+// API › Practice operations › messages · business logic (service) · used by: Patient and staff (secure messages)
+// What it does: Secure messages between patients and the care team: threads, replies and read status.
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import { MessageCategory, Prisma, ThreadStatus, UserRole } from "@prisma/client";
 import { AuthenticatedUser } from "../../access/auth/auth.types";

@@ -1,3 +1,5 @@
+// API › Access › me · request shapes (DTO) · used by: all portals (own profile and settings)
+// What it does: The checked shapes of request bodies for the me routes; bad input is rejected before it reaches a service.
 import { Type } from "class-transformer";
 import { IsOptional, IsString, Matches, MaxLength, MinLength, ValidateNested } from "class-validator";
 

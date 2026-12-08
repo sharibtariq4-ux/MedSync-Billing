@@ -1,3 +1,5 @@
+// API › Access › auth · HTTP routes (controller) · used by: all portals (sign-in)
+// What it does: HTTP routes under /api/v1/auth. Each route checks sign-in and permissions, then calls the service.
 import { Body, Controller, Get, HttpCode, Param, Post, Req, Res, UseGuards } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { Throttle } from "@nestjs/throttler";

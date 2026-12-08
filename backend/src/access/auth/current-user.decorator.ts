@@ -1,3 +1,5 @@
+// API › Access › auth · decorator · used by: all portals (sign-in)
+// What it does: Gives a route the signed-in user (@CurrentUser).
 import { createParamDecorator, ExecutionContext } from "@nestjs/common";
 import { AuthenticatedUser } from "./auth.types";
 

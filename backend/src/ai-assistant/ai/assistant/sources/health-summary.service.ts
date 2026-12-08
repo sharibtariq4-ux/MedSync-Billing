@@ -1,3 +1,5 @@
+// API › AI assistant › ai · business logic (service) · used by: all portals (MedBot)
+// What it does: Optional plain-language summaries by Claude (AI_HEALTH_SUMMARY=claude).
 import { Injectable, Logger } from "@nestjs/common";
 import Anthropic from "@anthropic-ai/sdk";
 import { aiEnvironment } from "../../ai-settings";

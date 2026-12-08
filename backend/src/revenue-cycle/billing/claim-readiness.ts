@@ -1,3 +1,5 @@
+// API › Revenue cycle › billing · helper · used by: Biller and Admin; Patient (bills, statements, autopay)
+// What it does: The claim readiness score: a checklist score before submission, not a prediction of payment.
 import { Injectable } from "@nestjs/common";
 import { ClaimStatus, EligibilityStatus, Prisma } from "@prisma/client";
 import { PrismaService } from "../../platform/prisma/prisma.service";

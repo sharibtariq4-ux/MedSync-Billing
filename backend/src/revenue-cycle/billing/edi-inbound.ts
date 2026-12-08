@@ -1,3 +1,4 @@
+// API › Revenue cycle › billing · helper · used by: Biller and Admin; Patient (bills, statements, autopay)
 /**
  * Parsers for clearinghouse response files other than the 835:
  *   999   implementation acknowledgment (was our 837/270/276 file accepted?)

@@ -1,3 +1,5 @@
+// API › Practice operations › operations · business logic (service) · used by: Admin and staff (time clock, time off, rooms)
+// What it does: Insurance verification recorded by staff from the payer's portal or phone line.
 import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
 import { AppointmentStatus, EligibilityStatus, PatientStatus, Prisma } from "@prisma/client";
 import { AuthenticatedUser } from "../../access/auth/auth.types";

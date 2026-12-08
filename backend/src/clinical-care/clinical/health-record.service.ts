@@ -1,3 +1,5 @@
+// API › Clinical care › clinical · business logic (service) · used by: Doctor and Patient (health record)
+// What it does: The structured health record: allergies, medications, problems and immunizations, lab orders with results, and downloads of the whole record.
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import { ClinicalItem, EncounterStatus, LabOrder, Prisma, UserRole } from "@prisma/client";
 import { AuthenticatedUser } from "../../access/auth/auth.types";

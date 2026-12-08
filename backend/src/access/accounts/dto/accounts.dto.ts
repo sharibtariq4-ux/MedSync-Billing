@@ -1,3 +1,5 @@
+// API › Access › accounts · request shapes (DTO) · used by: Admin panel, sign-up and all portals
+// What it does: The checked shapes of request bodies for the accounts routes; bad input is rejected before it reaches a service.
 import { AccountType, UserRole } from "@prisma/client";
 import { FEATURES } from "../../../platform/common/entitlements";
 import { Transform, Type } from "class-transformer";

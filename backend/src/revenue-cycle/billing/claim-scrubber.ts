@@ -1,3 +1,5 @@
+// API › Revenue cycle › billing · helper · used by: Biller and Admin; Patient (bills, statements, autopay)
+// What it does: The built-in claim check (scrubber): finds missing or wrong data before a claim is sent.
 import { CodingStatus, Prisma } from "@prisma/client";
 import { isCptFormat, isHcpcsFormat, isModifierFormat, MAX_DIAGNOSES, MAX_MODIFIERS, MAX_POINTERS } from "../../clinical-care/encounters/code-format";
 import { addDays, isoDate, isValidNpi, isValidTaxId, isValidTaxonomy, money, NDC_UNITS, sum, ZERO } from "./billing-rules";

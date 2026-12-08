@@ -1,3 +1,5 @@
+// API › Platform › sms · business logic (service) · used by: all portals (outgoing text messages)
+// What it does: Text messages through Twilio's REST API (https://www.twilio.com/docs/messaging/api).
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { BadGatewayException, Injectable, Logger, ServiceUnavailableException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";

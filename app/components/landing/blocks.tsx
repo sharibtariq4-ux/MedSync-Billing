@@ -1,3 +1,5 @@
+// Website › shared component (public website)
+// What it does: Building blocks of the public pages: hero, section headings, feature cards and links.
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { ArrowRight, ChevronDown } from "lucide-react";

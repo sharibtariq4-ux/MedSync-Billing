@@ -1,3 +1,5 @@
+// Website › shared component (components)
+// What it does: Shows a new administrator's sign-in details once, right after a hospital is made.
 "use client";
 
 import { useState } from "react";

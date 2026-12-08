@@ -1,3 +1,5 @@
+// Website › shared component (components › billing)
+// What it does: Loads a visit receipt and shows it ready to print.
 "use client";
 
 import { useEffect, useState } from "react";

@@ -1,3 +1,5 @@
+// API › Platform › mail · business logic (service) · used by: all portals (outgoing email)
+// What it does: Email through Resend (RESEND_API_KEY and MAIL_FROM), or through a personal mailbox: the Gmail API over HTTPS (GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET, GMAIL_REFRESH_TOKEN), or an SMTP account such as Gmail with Nodemailer (SMTP_USER and SMTP_P
 import { Injectable, Logger, ServiceUnavailableException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { lookup } from "node:dns/promises";

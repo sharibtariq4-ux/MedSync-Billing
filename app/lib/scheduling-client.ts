@@ -1,3 +1,5 @@
+// Website › shared logic (lib)
+// What it does: Talks to the API about booking rules, kiosks and calendar links.
 import { apiRequest } from "./api-client";
 import type { VisitType } from "./api-client";
 

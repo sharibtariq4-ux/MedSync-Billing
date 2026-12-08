@@ -1,3 +1,5 @@
+// Website › shared logic (lib)
+// What it does: Talks to the API about the waiting-room queue, reminders and patient updates.
 import { apiRequest } from "./api-client";
 
 /* Stage 16: today's waiting-room queue, updates to patients,

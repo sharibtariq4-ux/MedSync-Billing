@@ -1,3 +1,5 @@
+// Website › shared component (components › ui)
+// What it does: The standard pop-up dialog.
 "use client";
 
 import { useEffect, useId, useRef, useSyncExternalStore, type ReactNode } from "react";

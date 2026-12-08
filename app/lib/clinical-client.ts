@@ -1,3 +1,5 @@
+// Website › shared logic (lib)
+// What it does: Talks to the API about saved phrases and family profiles.
 import { apiRequest } from "./api-client";
 
 /* Stage 7h: saved note phrases and family profiles. */

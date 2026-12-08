@@ -1,3 +1,5 @@
+// Website › shared logic (lib)
+// What it does: Extra page languages using the browser's built-in translator.
 "use client";
 
 import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";

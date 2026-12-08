@@ -1,3 +1,5 @@
+// API › Practice operations › business · business logic (service) · used by: Admin and staff (practice growth, tasks)
+// What it does: Staff tasks: a to-do one team member gives another (or themselves), optionally about a patient.
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import { Prisma, UserRole, UserStatus } from "@prisma/client";
 import { AuthenticatedUser } from "../../access/auth/auth.types";

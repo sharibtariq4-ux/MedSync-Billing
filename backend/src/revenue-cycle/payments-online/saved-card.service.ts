@@ -1,3 +1,5 @@
+// API › Revenue cycle › payments-online · business logic (service) · used by: Patient (pay online) and Biller
+// What it does: Cards patients save for autopay.
 import { ForbiddenException, HttpException, Injectable, Logger, NotFoundException, ServiceUnavailableException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { OnlinePayment, Prisma, SavedCard, UserRole } from "@prisma/client";

@@ -1,3 +1,5 @@
+// Website › shared logic (lib)
+// What it does: The public demo hospital's shared sign-in accounts, shown on sign-in pages only when demo login is turned on.
 import type { ApiRole } from "./roles";
 
 /**

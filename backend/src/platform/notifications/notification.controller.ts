@@ -1,3 +1,5 @@
+// API › Platform › notifications · HTTP routes (controller) · used by: all portals
+// What it does: Every signed-in user can read and dismiss only their own notifications.
 import { Controller, Get, HttpCode, Param, Patch, Post, Query, UseGuards } from "@nestjs/common";
 import { AccessTokenGuard } from "../../access/auth/access-token.guard";
 import { AuthenticatedUser } from "../../access/auth/auth.types";

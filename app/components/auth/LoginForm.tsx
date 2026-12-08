@@ -1,3 +1,5 @@
+// Website › shared component (components › auth)
+// What it does: The sign-in form, including the two-step sign-in code step.
 "use client";
 
 import { Suspense, useState, useSyncExternalStore, type ReactNode, type SubmitEvent } from "react";

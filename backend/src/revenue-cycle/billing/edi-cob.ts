@@ -1,3 +1,5 @@
+// API › Revenue cycle › billing · helper · used by: Biller and Admin; Patient (bills, statements, autopay)
+// What it does: The other-payer parts of an electronic claim (coordination of benefits).
 import type { ClaimFormView, CobDetails } from "./claim-form";
 import { clean, FILING_INDICATOR, money, SEQUENCE_CODE, splitPerson } from "./edi-837";
 

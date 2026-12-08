@@ -1,3 +1,5 @@
+// Website › shared logic (lib)
+// What it does: Talks to the API about the structured health record and lab orders, and warns about unsafe combinations.
 import { apiDownload, ApiError, apiRequest } from "./api-client";
 
 const id = encodeURIComponent;

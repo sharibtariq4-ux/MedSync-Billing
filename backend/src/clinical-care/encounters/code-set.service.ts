@@ -1,3 +1,5 @@
+// API › Clinical care › encounters · business logic (service) · used by: Doctor and Biller
+// What it does: Read-only access to the CMS code sets loaded by scripts/import-code-sets.cjs.
 import { Injectable } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import { PrismaService } from "../../platform/prisma/prisma.service";

@@ -1,3 +1,5 @@
+// API › Practice operations › chat · business logic (service) · used by: all portals (team chat)
+// What it does: Chats between two people inside one hospital.
 import { ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import { Prisma, UserRole, UserStatus } from "@prisma/client";
 import { AuthenticatedUser } from "../../access/auth/auth.types";

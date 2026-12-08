@@ -1,3 +1,5 @@
+// API › Platform › common · helper · used by: all portals
+// What it does: Records a security-relevant action.
 import { Prisma } from "@prisma/client";
 import { AuthenticatedUser } from "../../access/auth/auth.types";
 

@@ -1,3 +1,5 @@
+// Website › shared component (components › ui)
+// What it does: An on/off switch.
 "use client";
 
 import { useId } from "react";

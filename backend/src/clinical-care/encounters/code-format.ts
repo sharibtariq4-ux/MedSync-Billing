@@ -1,3 +1,4 @@
+// API › Clinical care › encounters · helper · used by: Doctor and Biller
 /**
  * Code formats. ICD-10-CM and HCPCS are also checked against the loaded CMS code
  * sets; CPT is AMA-licensed, so it is only checked for shape and its description

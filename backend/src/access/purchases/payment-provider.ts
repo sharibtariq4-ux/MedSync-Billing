@@ -1,3 +1,5 @@
+// API › Access › purchases · helper · used by: public pricing page and Admin panel
+// What it does: The interface for charging a plan purchase, and the test provider that never moves real money.
 import { Injectable } from "@nestjs/common";
 import { randomUUID } from "node:crypto";
 

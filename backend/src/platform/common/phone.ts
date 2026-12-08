@@ -1,3 +1,5 @@
+// API › Platform › common · helper · used by: all portals
+// What it does: Checks a number that includes its country code (+923001234567) and returns it in E.164 form.
 import { BadRequestException } from "@nestjs/common";
 import { parsePhoneNumberFromString } from "libphonenumber-js";
 

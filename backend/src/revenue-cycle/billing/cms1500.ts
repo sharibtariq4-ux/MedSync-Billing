@@ -1,3 +1,5 @@
+// API › Revenue cycle › billing · helper · used by: Biller and Admin; Patient (bills, statements, autopay)
+// What it does: The CMS-1500 paper claim form: cleans the boxes and lists any that are missing.
 import { BadRequestException } from "@nestjs/common";
 
 /**

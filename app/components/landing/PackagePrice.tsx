@@ -1,3 +1,5 @@
+// Website › shared component (public website)
+// What it does: Shows a plan's price in rupees or dollars on the pricing page.
 "use client";
 
 import { useEffect, useState } from "react";

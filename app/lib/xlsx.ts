@@ -1,3 +1,4 @@
+// Website › shared logic (lib)
 /*
  * A small Excel (.xlsx) writer and reader for patient export and import, with no extra package.
  * Writing: one sheet, text and numbers, stored (uncompressed) in the zip, which every Excel opens.

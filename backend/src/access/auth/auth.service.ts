@@ -1,3 +1,5 @@
+// API › Access › auth · business logic (service) · used by: all portals (sign-in)
+// What it does: Sign-in, sign-out and session refresh: checks passwords, issues tokens and rotates refresh sessions.
 import {
   BadRequestException,
   ConflictException,

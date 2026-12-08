@@ -1,3 +1,5 @@
+// API › Access › auth · HTTP routes (controller) · used by: all portals (sign-in)
+// What it does: The signed-in user's own two-step sign-in settings.
 import { Body, Controller, Get, HttpCode, Param, Post, Req, UseGuards } from "@nestjs/common";
 import { Throttle } from "@nestjs/throttler";
 import { Request } from "express";

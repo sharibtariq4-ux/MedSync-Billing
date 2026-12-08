@@ -1,3 +1,5 @@
+// API › Practice operations › cases · business logic (service) · used by: Doctor, Receptionist, Biller and Admin
+// What it does: Custom reports for administrators and billing.
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import { Prisma, UserRole, UserStatus } from "@prisma/client";
 import { AuthenticatedUser } from "../../access/auth/auth.types";

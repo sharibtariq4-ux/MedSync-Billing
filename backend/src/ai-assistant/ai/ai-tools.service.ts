@@ -1,3 +1,5 @@
+// API › AI assistant › ai · business logic (service) · used by: all portals (MedBot)
+// What it does: The look-ups MedBot may run, each limited to what the user's role can open.
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import { AppointmentStatus, ClaimStatus, Prisma, UserRole, UserStatus } from "@prisma/client";
 import type Anthropic from "@anthropic-ai/sdk";

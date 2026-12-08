@@ -1,3 +1,5 @@
+// API › Platform › automation · business logic (service) · used by: Admin › Automations
+// What it does: Runs the built-in automations.
 import { ConflictException, Injectable, Logger, NotFoundException } from "@nestjs/common";
 import { Cron } from "@nestjs/schedule";
 import { AppointmentStatus, ClaimStatus, EligibilityStatus, EncounterStatus, OrganizationStatus, Prisma, UserRole, UserStatus } from "@prisma/client";

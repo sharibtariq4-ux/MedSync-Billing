@@ -1,3 +1,5 @@
+// API › Revenue cycle › billing · helper · used by: Biller and Admin; Patient (bills, statements, autopay)
+// What it does: Money arithmetic and the billing rules shared by claims, payments and statements.
 import { ClaimStatus, Prisma } from "@prisma/client";
 import { isValidNpi as isValidNpiDigits } from "../../front-desk/providers/provider.service";
 

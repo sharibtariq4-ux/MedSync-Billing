@@ -1,3 +1,5 @@
+// API › Access › users · HTTP routes (controller) · used by: Admin › User Management
+// What it does: HTTP routes under /api/v1/users. Each route checks sign-in and permissions, then calls the service.
 import { Body, Controller, Get, Param, Patch, Query, Req, UseGuards } from "@nestjs/common";
 import { Request } from "express";
 import { AccessTokenGuard } from "../auth/access-token.guard";

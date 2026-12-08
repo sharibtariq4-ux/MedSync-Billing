@@ -1,3 +1,5 @@
+// API › AI assistant › ai · module wiring · used by: all portals (MedBot)
+// What it does: Connects the ai module's parts and holds its HTTP routes under /api/v1/ai, /api/v1/first-aid.
 import { Body, Controller, Delete, Get, HttpCode, Module, Param, Post, Put, Req, Res, UseGuards } from "@nestjs/common";
 import { Throttle } from "@nestjs/throttler";
 import { UserRole } from "@prisma/client";

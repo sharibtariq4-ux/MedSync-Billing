@@ -1,3 +1,5 @@
+// Website › shared component (components › effects)
+// What it does: Small visual effects for some themes after a button press or a confirmed success.
 "use client";
 
 import { useEffect } from "react";

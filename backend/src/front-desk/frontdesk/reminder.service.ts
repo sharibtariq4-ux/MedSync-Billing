@@ -1,3 +1,5 @@
+// API › Front desk › frontdesk · business logic (service) · used by: Receptionist (waiting queue, waitlist, reminders)
+// What it does: Every minute: "Your appointment is about to begin" for visits starting in the next 15 minutes.
 import { Injectable, Logger } from "@nestjs/common";
 import { Cron } from "@nestjs/schedule";
 import { AppointmentStatus, OrganizationStatus, Prisma } from "@prisma/client";

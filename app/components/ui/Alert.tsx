@@ -1,3 +1,5 @@
+// Website › shared component (components › ui)
+// What it does: A coloured message box (info, success, warning or error).
 import type { ReactNode } from "react";
 
 type Tone = "info" | "success" | "warning" | "error";

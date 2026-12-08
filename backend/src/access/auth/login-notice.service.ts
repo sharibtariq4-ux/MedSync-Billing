@@ -1,3 +1,5 @@
+// API › Access › auth · business logic (service) · used by: all portals (sign-in)
+// What it does: One successful sign-in = one Login activity entry, one email to the hospital's email, and one notice to the Super Admin (the owner of MedSync).
 import { Injectable, Logger } from "@nestjs/common";
 import { AccountType, User } from "@prisma/client";
 import { MailService } from "../../platform/mail/mail.service";

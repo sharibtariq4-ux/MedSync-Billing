@@ -1,3 +1,5 @@
+// API › Front desk › providers · request shapes (DTO) · used by: Receptionist, Doctor and Admin
+// What it does: The checked shapes of request bodies for the providers routes; bad input is rejected before it reaches a service.
 import { LicenseVerificationStatus } from "@prisma/client";
 import { Type } from "class-transformer";
 import {

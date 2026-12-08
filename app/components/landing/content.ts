@@ -1,3 +1,5 @@
+// Website › shared component (public website)
+// What it does: The text of the public website: feature groups, roles and AI features.
 import {
   CalendarCheck,
   FileCode2,

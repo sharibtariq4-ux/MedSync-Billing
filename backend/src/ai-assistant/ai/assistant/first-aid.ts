@@ -1,3 +1,4 @@
+// API › AI assistant › ai · helper · used by: all portals (MedBot)
 /**
  * MedSync's first-aid and minor-illness guide for MedBot: 25 first-aid topics (FA-001 to FA-025)
  * and 25 common minor illnesses (MI-001 to MI-025), from the practice's own chatbot data files

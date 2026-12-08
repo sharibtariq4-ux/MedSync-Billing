@@ -1,3 +1,5 @@
+// Website › shared component (components)
+// What it does: The two-column frame of the sign-in and sign-up pages.
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import type { ReactNode } from "react";

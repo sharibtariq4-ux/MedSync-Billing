@@ -1,3 +1,5 @@
+// API › Front desk › appointments · helper · used by: Receptionist, Doctor, Patient and Admin
+// What it does: Visit types and their booking rules, plus add-on treatments.
 import { BadRequestException } from "@nestjs/common";
 import { randomUUID } from "node:crypto";
 

@@ -1,3 +1,5 @@
+// Website › shared logic (lib)
+// What it does: Makes and downloads CSV files from tables.
 export type CsvRow = Array<string | number | null | undefined>;
 
 /** One quoted cell; text that looks like a spreadsheet formula is neutralized. */

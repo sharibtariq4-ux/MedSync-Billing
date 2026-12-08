@@ -1,3 +1,5 @@
+// API › Access › accounts · business logic (service) · used by: Admin panel, sign-up and all portals
+// What it does: Sign-up with an ID an administrator created, joining another hospital, and approvals.
 import { randomBytes, randomInt } from "node:crypto";
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException, OnModuleInit, Optional } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";

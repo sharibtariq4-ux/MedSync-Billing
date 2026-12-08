@@ -1,3 +1,5 @@
+// API › Revenue cycle › billing · business logic (service) · used by: Biller and Admin; Patient (bills, statements, autopay)
+// What it does: What patients owe after insurance: statements (snapshots that were sent), refunds of credits, and the patient portal's view of the patient's own bills and visits.
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import { ClaimStatus, EncounterStatus, Prisma, RefundStatus, StatementStatus, UserRole } from "@prisma/client";
 import { AuthenticatedUser } from "../../access/auth/auth.types";

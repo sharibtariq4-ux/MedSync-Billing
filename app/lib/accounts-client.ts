@@ -1,3 +1,5 @@
+// Website › shared logic (lib)
+// What it does: Talks to the API about hospitals, sign-up with IDs, the Admin Panel, team chat and access requests.
 import { apiRequest, type Feature, type SessionUser, type Weekday, type WeeklySchedule } from "./api-client";
 import type { ApiRole } from "./roles";
 

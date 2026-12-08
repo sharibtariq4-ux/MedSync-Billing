@@ -1,3 +1,5 @@
+// API › Revenue cycle › sales · business logic (service) · used by: Receptionist, Biller and Patient
+// What it does: Point of sale: products and stock, packages and memberships, gift cards, account credits and desk sales.
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import { AppointmentStatus, Prisma, UserRole } from "@prisma/client";
 import { AuthenticatedUser } from "../../access/auth/auth.types";

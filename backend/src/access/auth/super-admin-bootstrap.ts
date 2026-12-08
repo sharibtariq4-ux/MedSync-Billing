@@ -1,3 +1,5 @@
+// API › Access › auth · helper · used by: all portals (sign-in)
+// What it does: On first start, makes the Super Admin (the owner of MedSync) from the environment settings.
 import { Injectable, Logger, OnApplicationBootstrap } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { AccountType, UserRole, UserStatus } from "@prisma/client";
