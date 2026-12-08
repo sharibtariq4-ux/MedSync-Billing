@@ -1,3 +1,5 @@
+// Shared by several portals › Patients › Detail › Wallet · route /dashboard/patients/[id]/wallet
+// Page: A patient's packages and account: packages, membership, account credit, gift cards and desk sales.
 "use client";
 
 import Link from "next/link";

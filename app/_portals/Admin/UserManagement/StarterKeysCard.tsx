@@ -1,3 +1,5 @@
+// Admin portal › User Management
+// Part of this tab: One shared key that lets people with a new ID sign in the first time.
 "use client";
 
 import { useEffect, useState, type SubmitEvent } from "react";

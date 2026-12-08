@@ -1,3 +1,5 @@
+// Receptionist portal › Patient QR Code · route /dashboard/patient-qr
+// Page: The "Generate Patient QR Code" page. The patient scans it to join this hospital with the right doctor and appointment.
 "use client";
 
 import { useSearchParams } from "next/navigation";

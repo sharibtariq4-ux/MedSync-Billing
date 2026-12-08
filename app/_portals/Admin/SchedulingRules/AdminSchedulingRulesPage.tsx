@@ -1,3 +1,5 @@
+// Admin portal › Scheduling Rules · route /dashboard/admin/scheduling
+// Page: Booking rules per visit type, add-on treatments, online booking window and idle sign-out.
 "use client";
 
 import { useEffect, useState } from "react";

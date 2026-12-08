@@ -1,3 +1,5 @@
+// Shared by several portals › shared parts › dashboards
+// Part of this tab: Admin home: who is waiting, who is active, the newest sign-ups and the everyday buttons.
 "use client";
 
 import Link from "next/link";

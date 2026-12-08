@@ -1,3 +1,5 @@
+// Doctor portal › Encounters › Detail · route /dashboard/encounters/[id]
+// Page: One encounter (visit): patient summary, clinical note, codes and signing.
 "use client";
 
 import Link from "next/link";

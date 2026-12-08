@@ -1,3 +1,5 @@
+// Doctor portal › Encounters
+// Part of this tab: Encounter list shared by the doctor's encounters page and the billing coding queue.
 "use client";
 
 import Link from "next/link";

@@ -1,3 +1,5 @@
+// Shared by several portals › Staff Schedule · route /dashboard/staff-schedule
+// Page: Staff rota by week, time-off requests, and (for managers) shift planning and approvals.
 "use client";
 
 import { useEffect, useState } from "react";

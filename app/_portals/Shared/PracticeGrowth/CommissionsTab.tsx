@@ -1,3 +1,5 @@
+// Shared by several portals › Practice Growth
+// Part of this tab: Pay plans and the commission payout report.
 "use client";
 
 import { useEffect, useState } from "react";

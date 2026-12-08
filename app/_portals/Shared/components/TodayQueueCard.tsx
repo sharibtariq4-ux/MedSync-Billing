@@ -1,3 +1,5 @@
+// Shared by several portals › shared parts
+// Part of this tab: The patient's place in today's waiting room, if they're in it.
 "use client";
 
 import { useEffect, useState } from "react";

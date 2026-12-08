@@ -1,3 +1,5 @@
+// Shared by several portals › Messages
+// Part of this tab: Message categories: their labels and which staff roles handle each one.
 import type { MessageCategory } from "@/app/lib/api-client";
 import type { ApiRole } from "@/app/lib/roles";
 

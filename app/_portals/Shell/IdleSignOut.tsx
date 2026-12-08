@@ -1,3 +1,5 @@
+// Dashboard frame (all portals)
+// What it does: Signs the user out after the organization's inactivity limit, with a one-minute warning.
 "use client";
 
 import { useEffect, useRef, useState } from "react";

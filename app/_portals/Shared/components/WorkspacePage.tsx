@@ -1,3 +1,5 @@
+// Shared by several portals › shared parts
+// Part of this tab: The standard page header (title, description, actions) and page frame used across all portals.
 "use client";
 
 import type { ReactNode } from "react";

@@ -1,3 +1,5 @@
+// Biller portal › Statements › Detail · route /dashboard/billing/statements/[id]
+// Page: One patient statement as staff see it, with print and void.
 "use client";
 
 import Link from "next/link";

@@ -1,3 +1,5 @@
+// Shared by several portals › shared parts › dashboards
+// Part of this tab: Building blocks for every portal dashboard: summary loading, stat tiles, "View all" links and today's schedule.
 "use client";
 
 import Link from "next/link";

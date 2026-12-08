@@ -1,3 +1,5 @@
+// Shared by several portals › Patients › Detail › Letters · route /dashboard/patients/[id]/letters
+// Page: Letters written for this patient: work notes, referrals, medical necessity, and more.
 "use client";
 
 import Link from "next/link";

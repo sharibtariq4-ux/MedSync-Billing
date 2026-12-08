@@ -1,3 +1,5 @@
+// Shared by several portals › Appointments
+// Part of this tab: The "My appointments" page.
 "use client";
 
 import Link from "next/link";

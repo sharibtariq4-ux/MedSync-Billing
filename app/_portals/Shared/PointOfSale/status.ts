@@ -1,3 +1,5 @@
+// Shared by several portals › Point Of Sale
+// Part of this tab: Labels and colors for desk sale statuses.
 import type { StatusTone } from "@/app/components/ui/StatusBadge";
 import type { SaleSummary } from "@/app/lib/sales-client";
 

@@ -1,3 +1,5 @@
+// Biller portal › Claim Rules · route /dashboard/billing/claim-rules
+// Page: Custom claim edits: the practice's own rules (by payer and service code), checked with the built-in scrubber every time a claim is validated.
 "use client";
 
 import { useCallback, useEffect, useState } from "react";

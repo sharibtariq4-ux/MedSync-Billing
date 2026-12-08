@@ -1,3 +1,5 @@
+// Shared by several portals › Doctors · route /dashboard/doctors
+// Page: Every doctor in the hospital that's open now.
 "use client";
 
 import Link from "next/link";

@@ -1,3 +1,5 @@
+// Patient portal › Care Plan · route /dashboard/patient/care-plan
+// Page: The treatment plans the practice shared: goals and progress.
 "use client";
 
 import { useEffect, useState } from "react";

@@ -1,3 +1,5 @@
+// Doctor portal › Encounters
+// Part of this tab: Codes worth considering, from the patient's problem list and earlier visits.
 "use client";
 
 import { useState } from "react";

@@ -1,3 +1,5 @@
+// Biller portal › Reports · route /dashboard/billing/reports
+// Page: The "Billing Reports" page. Revenue, payer performance and receivables for a period, calculated from your claims and posted payments.
 "use client";
 
 import { PageHeader } from "@/app/_portals/Shared/components/WorkspacePage";

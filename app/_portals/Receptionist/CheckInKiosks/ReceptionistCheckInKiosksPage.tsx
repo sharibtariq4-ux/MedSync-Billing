@@ -1,3 +1,5 @@
+// Receptionist portal › Check In Kiosks · route /dashboard/kiosks
+// Page: Set up waiting-room tablets where patients check themselves in.
 "use client";
 
 import { useEffect, useState } from "react";

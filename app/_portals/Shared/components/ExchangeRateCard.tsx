@@ -1,3 +1,5 @@
+// Shared by several portals › shared parts
+// Part of this tab: The rupee and dollar rate used to show both currencies.
 "use client";
 
 import { useState, type SubmitEvent } from "react";

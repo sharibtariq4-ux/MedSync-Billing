@@ -1,3 +1,5 @@
+// Patient portal › Statements And Payments › Statements › Detail · route /dashboard/patient/billing/statements/[id]
+// Page: One statement as the patient sees it, ready to print.
 "use client";
 
 import Link from "next/link";

@@ -1,3 +1,5 @@
+// Dashboard frame (all portals)
+// What it does: The profile menu in the top bar: the user's name, settings links and sign out.
 "use client";
 
 import { useCallback, useRef, useState, type ReactNode } from "react";

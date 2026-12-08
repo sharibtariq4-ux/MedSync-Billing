@@ -1,3 +1,5 @@
+// Dashboard frame (all portals)
+// What it does: The notifications bell in the top bar: unread count, list and mark as read.
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";

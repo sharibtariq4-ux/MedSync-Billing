@@ -1,3 +1,5 @@
+// Shared by several portals › Practice Growth · route /dashboard/growth
+// Page: Where patients come from, whether they come back, and what staff earned.
 "use client";
 
 import { useState } from "react";

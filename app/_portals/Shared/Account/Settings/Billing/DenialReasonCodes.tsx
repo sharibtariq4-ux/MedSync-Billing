@@ -1,3 +1,5 @@
+// Shared by several portals › Account › Settings › Billing
+// Part of this tab: How denial reason codes map to categories.
 "use client";
 
 import { useEffect, useState } from "react";

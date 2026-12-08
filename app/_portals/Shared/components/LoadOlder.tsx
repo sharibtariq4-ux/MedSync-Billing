@@ -1,3 +1,5 @@
+// Shared by several portals › shared parts
+// Part of this tab: Loads the next page of a history list.
 "use client";
 
 import { useEffect, useRef, useState } from "react";

@@ -1,3 +1,5 @@
+// Shared by several portals › Appointments
+// Part of this tab: Book (or reschedule) an appointment from real availability.
 "use client";
 
 import { useEffect, useMemo, useState } from "react";

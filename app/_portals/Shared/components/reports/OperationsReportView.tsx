@@ -1,3 +1,5 @@
+// Shared by several portals › shared parts › reports
+// Part of this tab: No-shows, cancellations and waiting times, for the practice or a clinician's own schedule.
 "use client";
 
 import { useEffect, useState } from "react";

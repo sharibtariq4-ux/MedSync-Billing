@@ -1,3 +1,5 @@
+// Shared by several portals › Patients › Detail
+// Part of this tab: Family members linked to this patient.
 "use client";
 
 import Link from "next/link";

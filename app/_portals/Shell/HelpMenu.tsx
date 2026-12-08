@@ -1,3 +1,5 @@
+// Dashboard frame (all portals)
+// What it does: The help menu in the top bar.
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";

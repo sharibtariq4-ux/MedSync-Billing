@@ -1,3 +1,5 @@
+// Shared by several portals › Location Report · route /dashboard/location-report
+// Page: Visits, no-shows, patients seen and charges broken down by clinic location.
 "use client";
 
 import { useEffect, useState } from "react";

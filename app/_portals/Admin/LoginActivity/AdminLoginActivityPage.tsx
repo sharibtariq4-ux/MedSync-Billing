@@ -1,3 +1,5 @@
+// Admin portal › Login Activity · route /dashboard/admin/login-activity
+// Page: Every successful sign-in to this hospital, newest first.
 "use client";
 
 import { useEffect, useState } from "react";

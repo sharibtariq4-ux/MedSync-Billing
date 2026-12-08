@@ -1,3 +1,5 @@
+// Biller portal › Denials · route /dashboard/billing/denials
+// Page: Denials recorded from payer responses, with their appeal workflow.
 "use client";
 
 import Link from "next/link";

@@ -1,3 +1,5 @@
+// Admin portal › Audit Logs · route /dashboard/admin/audit-logs
+// Page: The "Audit Logs" page. A read-only record of sign-ins, patient lookups and changes in the organization.
 "use client";
 
 import { useEffect, useState } from "react";

@@ -1,3 +1,5 @@
+// Shared by several portals › Cases › Detail · route /dashboard/cases/[id]
+// Page: One case: its steps, notes and history, details and closing.
 "use client";
 
 import Link from "next/link";

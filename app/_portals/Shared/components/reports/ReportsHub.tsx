@@ -1,3 +1,5 @@
+// Shared by several portals › shared parts › reports
+// Part of this tab: Every report the signed-in person may run, one tab each.
 "use client";
 
 import { useState } from "react";

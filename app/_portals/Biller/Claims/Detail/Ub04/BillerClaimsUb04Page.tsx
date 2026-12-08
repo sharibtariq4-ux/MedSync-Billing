@@ -1,3 +1,5 @@
+// Biller portal › Claims › Detail › Ub04 · route /dashboard/billing/claims/[id]/ub04
+// Page: The printable UB-04 (institutional) claim form for one claim.
 "use client";
 
 import Link from "next/link";

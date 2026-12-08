@@ -1,3 +1,5 @@
+// Shared by several portals › Cases · route /dashboard/cases
+// Page: The "Cases" page. Multi-step work for a patient such as care management, appeals and grievances.
 "use client";
 
 import Link from "next/link";

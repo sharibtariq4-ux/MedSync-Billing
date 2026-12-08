@@ -1,3 +1,5 @@
+// Doctor portal › Dashboard
+// Part of this tab: The Doctor dashboard: next patient, waiting room, provider profile and notes waiting to be signed.
 "use client";
 
 import Link from "next/link";

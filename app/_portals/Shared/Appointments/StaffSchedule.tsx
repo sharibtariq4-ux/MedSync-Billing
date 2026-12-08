@@ -1,3 +1,5 @@
+// Shared by several portals › Appointments
+// Part of this tab: The staff calendar: day and week schedule, booking and drag-to-reschedule.
 "use client";
 
 import Link from "next/link";

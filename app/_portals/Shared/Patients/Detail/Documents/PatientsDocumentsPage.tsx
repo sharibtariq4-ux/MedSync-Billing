@@ -1,3 +1,5 @@
+// Shared by several portals › Patients › Detail › Documents · route /dashboard/patients/[id]/documents
+// Page: The "Documents" page.
 "use client";
 
 import Link from "next/link";

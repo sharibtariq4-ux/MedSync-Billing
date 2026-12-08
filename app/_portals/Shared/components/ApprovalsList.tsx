@@ -1,3 +1,5 @@
+// Shared by several portals › shared parts
+// Part of this tab: Sign-ups waiting for an answer.
 "use client";
 
 import { useEffect, useMemo, useState } from "react";

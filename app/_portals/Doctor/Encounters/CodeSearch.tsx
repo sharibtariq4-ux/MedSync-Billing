@@ -1,3 +1,5 @@
+// Doctor portal › Encounters
+// Part of this tab: Type-ahead search over the loaded CMS code sets (ICD-10-CM or HCPCS), by code or by words in the description.
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";

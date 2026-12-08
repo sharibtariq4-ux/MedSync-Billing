@@ -1,3 +1,5 @@
+// Shared by several portals › shared parts
+// Part of this tab: Revenue cycle report from the organization's records, with the definition behind each figure.
 "use client";
 
 import { useEffect, useState } from "react";

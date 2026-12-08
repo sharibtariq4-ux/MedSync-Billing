@@ -1,3 +1,5 @@
+// Doctor portal › Letters › Detail · route /dashboard/letters/[id]
+// Page: Staff print view of a patient letter.
 "use client";
 
 import Link from "next/link";

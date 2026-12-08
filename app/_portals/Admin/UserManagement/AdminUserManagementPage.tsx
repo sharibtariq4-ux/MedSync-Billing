@@ -1,3 +1,5 @@
+// Admin portal › User Management · route /dashboard/admin/users
+// Page: The "User Management" page. Invite staff, assign roles, approve access requests and control access.
 "use client";
 
 import { useEffect, useMemo, useState } from "react";

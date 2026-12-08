@@ -1,3 +1,5 @@
+// Biller portal › Electronic Claims · route /dashboard/billing/edi
+// Page: Electronic claims: approved claims are written into an ANSI X12 837P file that is uploaded to the clearinghouse (for example Office Ally's Service Center or SFTP).
 "use client";
 
 import Link from "next/link";

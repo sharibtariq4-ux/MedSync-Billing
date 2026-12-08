@@ -1,3 +1,5 @@
+// Shared by several portals › Patients · route /dashboard/patients
+// Page: The patient list. It loads the patients screen in the browser only.
 
 "use client";
 

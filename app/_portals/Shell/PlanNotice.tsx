@@ -1,3 +1,5 @@
+// Dashboard frame (all portals)
+// What it does: How long the free trial lasts, and what stops when a trial or plan ends.
 "use client";
 
 import { Clock } from "lucide-react";

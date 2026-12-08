@@ -1,3 +1,5 @@
+// Admin portal › Locations And Rooms · route /dashboard/admin/locations
+// Page: Locations, bookable rooms and shared equipment.
 "use client";
 
 import { useEffect, useState } from "react";

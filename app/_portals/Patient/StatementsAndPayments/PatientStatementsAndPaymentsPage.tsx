@@ -1,3 +1,5 @@
+// Patient portal › Statements And Payments · route /dashboard/patient/billing
+// Page: The patient's own bills: what they owe after insurance, statements, and payments.
 "use client";
 
 import Link from "next/link";

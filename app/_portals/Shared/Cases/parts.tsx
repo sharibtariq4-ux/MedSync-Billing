@@ -1,3 +1,5 @@
+// Shared by several portals › Cases
+// Part of this tab: Case status and priority labels, the new case dialog and the case workflows dialog.
 "use client";
 
 import { useEffect, useMemo, useState } from "react";

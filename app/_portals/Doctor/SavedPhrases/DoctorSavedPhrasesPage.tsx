@@ -1,3 +1,5 @@
+// Doctor portal › Saved Phrases · route /dashboard/phrases
+// Page: Saved phrases: type ;shortcut in a visit note to insert the text.
 "use client";
 
 import { useEffect, useState } from "react";

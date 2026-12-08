@@ -1,3 +1,5 @@
+// Shared by several portals › Point Of Sale
+// Part of this tab: Ring up a sale: products, packages, memberships, gift cards and other items, paid one or more ways.
 "use client";
 
 import Link from "next/link";

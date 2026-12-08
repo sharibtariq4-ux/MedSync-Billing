@@ -1,3 +1,5 @@
+// Shared by several portals › Products And Packages · route /dashboard/catalog
+// Page: What the practice sells at the desk, stock levels, gift cards and accepted payment methods.
 "use client";
 
 import Link from "next/link";

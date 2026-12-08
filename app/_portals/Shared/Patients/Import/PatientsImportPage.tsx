@@ -1,3 +1,5 @@
+// Shared by several portals › Patients › Import · route /dashboard/patients/import
+// Page: Bring patients over from another system: upload its CSV export, check the preview, then import.
 "use client";
 
 import Link from "next/link";

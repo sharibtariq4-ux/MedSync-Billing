@@ -1,3 +1,5 @@
+// Shared by several portals › Forms · route /dashboard/forms
+// Page: Intake, consent and questionnaire forms: build them, choose when they go out, track what's outstanding.
 "use client";
 
 import Link from "next/link";

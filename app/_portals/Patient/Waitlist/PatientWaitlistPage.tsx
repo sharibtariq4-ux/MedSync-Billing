@@ -1,3 +1,5 @@
+// Patient portal › Waitlist · route /dashboard/patient/waitlist
+// Page: Patient portal: shows the patient's waitlist entries and their status.
 "use client";
 
 import { useEffect, useState } from "react";

@@ -1,3 +1,5 @@
+// Shared by several portals › Patients
+// Part of this tab: The "Patients" page. Patient demographics, insurance, and authorized medical information.
 
 "use client";
 

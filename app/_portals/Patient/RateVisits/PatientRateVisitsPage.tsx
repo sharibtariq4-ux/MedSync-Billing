@@ -1,3 +1,5 @@
+// Patient portal › Rate Visits · route /dashboard/patient/reviews
+// Page: Patients rate completed visits: 1–5 stars and an optional comment.
 "use client";
 
 import { useEffect, useState } from "react";

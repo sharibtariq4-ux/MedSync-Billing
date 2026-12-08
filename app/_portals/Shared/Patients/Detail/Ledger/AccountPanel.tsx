@@ -1,3 +1,5 @@
+// Shared by several portals › Patients › Detail › Ledger
+// Part of this tab: Patient side of the account: balance, payment plan, write-offs and collections.
 "use client";
 
 import { useEffect, useState } from "react";

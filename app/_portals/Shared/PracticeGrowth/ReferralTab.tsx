@@ -1,3 +1,5 @@
+// Shared by several portals › Practice Growth
+// Part of this tab: New patients in the period by how they heard about the practice.
 "use client";
 
 import { useEffect, useState } from "react";

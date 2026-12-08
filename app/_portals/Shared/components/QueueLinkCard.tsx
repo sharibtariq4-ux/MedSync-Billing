@@ -1,3 +1,5 @@
+// Shared by several portals › shared parts
+// Part of this tab: The waiting-list link and QR code, with the patient ID and instructions, ready to hand over.
 "use client";
 
 import { useState } from "react";

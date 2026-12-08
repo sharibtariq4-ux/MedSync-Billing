@@ -1,3 +1,5 @@
+// Admin portal › Integrations · route /dashboard/admin/integrations
+// Page: Outside services MedSync depends on, as the server actually sees them.
 "use client";
 
 import { useEffect, useState } from "react";

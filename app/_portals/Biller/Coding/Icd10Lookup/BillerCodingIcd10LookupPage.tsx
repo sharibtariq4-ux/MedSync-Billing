@@ -1,3 +1,5 @@
+// Biller portal › Coding › Icd10 Lookup · route /dashboard/coding/icd10
+// Page: Look up ICD-10-CM diagnosis codes (and HCPCS Level II) in the official code files loaded into MedSync, then add a code to a visit.
 "use client";
 
 import Link from "next/link";

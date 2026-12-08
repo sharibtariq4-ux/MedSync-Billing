@@ -1,3 +1,5 @@
+// Doctor portal › Encounters › Detail › Superbill · route /dashboard/encounters/[id]/superbill
+// Page: The printable superbill for one encounter.
 "use client";
 
 import { useParams } from "next/navigation";

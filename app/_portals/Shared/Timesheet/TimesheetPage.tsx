@@ -1,3 +1,5 @@
+// Shared by several portals › Timesheet · route /dashboard/timesheet
+// Page: Clock in and out; recent shifts and hours.
 "use client";
 
 import { useEffect, useState } from "react";

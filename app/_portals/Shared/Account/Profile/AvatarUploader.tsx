@@ -1,3 +1,5 @@
+// Shared by several portals › Account › Profile
+// Part of this tab: Upload, change or remove the profile picture.
 "use client";
 
 import { useRef, useState } from "react";

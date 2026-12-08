@@ -1,3 +1,5 @@
+// Biller portal › Claims
+// Part of this tab: The claim readiness score: a badge for lists and a checklist card for the claim page.
 import StatusBadge from "@/app/components/ui/StatusBadge";
 import Card from "@/app/components/ui/Card";
 import type { ClaimReadiness, ReadinessBand } from "@/app/lib/api-client";

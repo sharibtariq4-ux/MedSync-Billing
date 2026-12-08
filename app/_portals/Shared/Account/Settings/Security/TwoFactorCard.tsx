@@ -1,3 +1,5 @@
+// Shared by several portals › Account › Settings › Security
+// Part of this tab: Two-step sign-in with an authenticator app, plus recovery codes.
 "use client";
 
 import { useEffect, useState } from "react";

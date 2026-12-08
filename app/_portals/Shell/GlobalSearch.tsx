@@ -1,3 +1,5 @@
+// Dashboard frame (all portals)
+// What it does: The search box in the top bar: finds pages from the menu and records the user may open.
 "use client";
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";

@@ -1,3 +1,5 @@
+// Admin portal › Panel
+// Part of this tab: Helpers shared by the Admin Panel tabs: data loading, search bar, rows, badges and the confirm dialog type.
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";

@@ -1,3 +1,5 @@
+// Shared by several portals › Patients › Detail › Ledger · route /dashboard/patients/[id]/ledger
+// Page: A patient's financial ledger: charges, payments, adjustments and account balance.
 "use client";
 
 import Link from "next/link";

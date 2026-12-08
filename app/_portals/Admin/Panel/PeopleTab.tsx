@@ -1,3 +1,5 @@
+// Admin portal › Panel
+// Part of this tab: Patients, doctors, receptionists, billers and hospital administrators.
 "use client";
 
 import Link from "next/link";

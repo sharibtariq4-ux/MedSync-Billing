@@ -1,3 +1,5 @@
+// Shared by several portals › Point Of Sale › Detail · route /dashboard/sales/[id]
+// Page: One desk sale (receipt): take payment, print or void.
 "use client";
 
 import Link from "next/link";

@@ -1,3 +1,5 @@
+// Patient portal › Health Record · route /dashboard/patient/health-record
+// Page: The patient's own health record: what's on file, shared results, contact details and a download.
 "use client";
 
 import Link from "next/link";

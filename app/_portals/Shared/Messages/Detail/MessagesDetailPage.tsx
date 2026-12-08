@@ -1,3 +1,5 @@
+// Shared by several portals › Messages › Detail · route /dashboard/messages/[id]
+// Page: One message conversation between a patient and the care team, with replies.
 "use client";
 
 import Link from "next/link";

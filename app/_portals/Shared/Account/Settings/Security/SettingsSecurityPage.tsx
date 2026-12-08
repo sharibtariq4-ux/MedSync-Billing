@@ -1,3 +1,5 @@
+// Shared by several portals › Account › Settings › Security · route /dashboard/settings/security
+// Page: The Security settings page. Change password and sign out other devices.
 "use client";
 
 import { useCallback, useEffect, useState, type SubmitEvent } from "react";

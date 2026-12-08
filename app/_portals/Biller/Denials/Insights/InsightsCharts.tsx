@@ -1,3 +1,5 @@
+// Biller portal › Denials › Insights
+// Part of this tab: The charts on the denial insights page: the denial trend and denials by category.
 "use client";
 
 import { useState } from "react";

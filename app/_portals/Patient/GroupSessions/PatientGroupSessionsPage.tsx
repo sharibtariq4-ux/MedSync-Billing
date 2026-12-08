@@ -1,3 +1,5 @@
+// Patient portal › Group Sessions · route /dashboard/patient/classes
+// Page: Patient portal: browse open classes and take a place.
 "use client";
 
 import { useEffect, useState } from "react";

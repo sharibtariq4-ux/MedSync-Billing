@@ -1,3 +1,5 @@
+// Shared by several portals › shared parts › reports
+// Part of this tab: How each payer handles the practice's claims: acceptance, denials, speed and what's still owed.
 "use client";
 
 import { useEffect, useState } from "react";

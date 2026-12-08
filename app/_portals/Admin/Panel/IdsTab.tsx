@@ -1,3 +1,5 @@
+// Admin portal › Panel
+// Part of this tab: Every staff ID the hospital made: who it was for, whether it was used, and when it stops working.
 "use client";
 
 import { useState } from "react";

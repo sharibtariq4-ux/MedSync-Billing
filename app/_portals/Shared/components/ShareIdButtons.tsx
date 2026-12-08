@@ -1,3 +1,5 @@
+// Shared by several portals › shared parts
+// Part of this tab: "Send by Email" (from MedSync's email, replies go to the hospital) and "Send by WhatsApp" (opens WhatsApp with the message ready, to send from the hospital's number).
 "use client";
 
 import { useState, type SubmitEvent } from "react";

@@ -1,3 +1,5 @@
+// Admin portal › Data Management
+// Part of this tab: Shows what merging two charts would do, then merges them after a clear confirmation.
 "use client";
 
 import { useEffect, useState } from "react";

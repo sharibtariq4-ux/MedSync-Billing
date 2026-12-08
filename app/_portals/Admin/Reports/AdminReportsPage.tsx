@@ -1,3 +1,5 @@
+// Admin portal › Reports · route /dashboard/admin/reports
+// Page: The "Reports" page. Revenue, payer performance and scheduling reports, each exportable to CSV.
 "use client";
 
 import ReportsHub from "@/app/_portals/Shared/components/reports/ReportsHub";

@@ -1,3 +1,5 @@
+// Shared by several portals › Account › Settings › Notifications · route /dashboard/settings/notifications
+// Page: The Notifications settings page. Choose which notifications reach the user and where.
 "use client";
 
 import { useEffect, useState } from "react";

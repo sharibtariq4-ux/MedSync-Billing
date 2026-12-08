@@ -1,3 +1,5 @@
+// Biller portal › Payments · route /dashboard/billing/payments
+// Page: The "Payments & Remittances" page. Record payer remittances (EOB/ERA) and patient payments, apply them to claims, then post.
 "use client";
 
 import Link from "next/link";

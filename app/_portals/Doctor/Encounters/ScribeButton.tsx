@@ -1,3 +1,5 @@
+// Doctor portal › Encounters
+// Part of this tab: AI scribe: dictate or paste what happened in the visit, get a structured draft note back, review it, then insert it into the draft.
 "use client";
 
 import { useEffect, useRef, useState } from "react";

@@ -1,3 +1,5 @@
+// Shared by several portals › shared parts
+// Part of this tab: A patient statement as it was issued (the snapshot), laid out to print on one page.
 "use client";
 
 import { Printer } from "lucide-react";

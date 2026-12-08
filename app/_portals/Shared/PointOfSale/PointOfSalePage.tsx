@@ -1,3 +1,5 @@
+// Shared by several portals › Point Of Sale · route /dashboard/sales
+// Page: Point of sale: check out, past sales, and the daily takings report.
 "use client";
 
 import Link from "next/link";

@@ -1,3 +1,5 @@
+// Shared by several portals › Appointments · route /dashboard/appointments
+// Page: Patients manage their own visits; staff and doctors work the schedule.
 "use client";
 
 import { useAuth } from "@/app/lib/auth/AuthProvider";

@@ -1,3 +1,5 @@
+// Shared by several portals › Patients › Detail
+// Part of this tab: Vital signs over time on the patient's record (clinicians).
 "use client";
 
 import Link from "next/link";

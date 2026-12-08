@@ -1,3 +1,5 @@
+// Dashboard frame (all portals)
+// What it does: Shows amounts in both currencies, or only in the hospital's own.
 "use client";
 
 import { useState } from "react";

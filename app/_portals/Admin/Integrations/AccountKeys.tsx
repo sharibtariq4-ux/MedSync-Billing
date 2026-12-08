@@ -1,3 +1,5 @@
+// Admin portal › Integrations
+// Part of this tab: Enter, replace or remove the practice's own Stripe or Twilio keys.
 "use client";
 
 import { useState } from "react";

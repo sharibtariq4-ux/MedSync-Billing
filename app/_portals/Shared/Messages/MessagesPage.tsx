@@ -1,3 +1,5 @@
+// Shared by several portals › Messages · route /dashboard/messages
+// Page: Secure conversations between patients and the practice.
 "use client";
 
 import Link from "next/link";

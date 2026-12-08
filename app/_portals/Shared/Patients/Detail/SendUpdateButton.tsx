@@ -1,3 +1,5 @@
+// Shared by several portals › Patients › Detail
+// Part of this tab: An important update to the patient, shown in their portal notifications (read/unread).
 "use client";
 
 import { useState } from "react";

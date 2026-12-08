@@ -1,3 +1,5 @@
+// Doctor portal › Encounters
+// Part of this tab: Vital signs for this visit.
 "use client";
 
 import { useEffect, useState } from "react";

@@ -1,3 +1,5 @@
+// Shared by several portals › Patients › Detail
+// Part of this tab: Staff tasks about this patient: open ones first, then recently finished.
 "use client";
 
 import { useEffect, useState } from "react";

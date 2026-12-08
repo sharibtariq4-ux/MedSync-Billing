@@ -1,3 +1,5 @@
+// Doctor portal › Encounters · route /dashboard/encounters
+// Page: The "Encounters & Notes" page. Document visits, add diagnoses and services, and sign.
 "use client";
 
 import Link from "next/link";

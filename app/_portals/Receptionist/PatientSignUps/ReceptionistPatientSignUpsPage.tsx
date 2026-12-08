@@ -1,3 +1,5 @@
+// Receptionist portal › Patient Sign Ups · route /dashboard/patient-requests
+// Page: Patients who signed up without a QR code wait here for the front desk or an administrator.
 "use client";
 
 import { Localized, useT } from "@/app/lib/language";

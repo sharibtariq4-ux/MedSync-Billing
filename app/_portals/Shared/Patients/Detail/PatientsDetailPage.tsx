@@ -1,3 +1,5 @@
+// Shared by several portals › Patients › Detail · route /dashboard/patients/[id]
+// Page: One patient's record: contact, insurance, medical history, emergency contact and related cards.
 "use client";
 
 import Link from "next/link";

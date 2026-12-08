@@ -1,3 +1,5 @@
+// Shared by several portals › shared parts
+// Part of this tab: Everything from a person's sign-up form, with the answers an administrator (or, for patients, a receptionist) can give: approve, reject with a reason, ask for changes, or help them sign in.
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";

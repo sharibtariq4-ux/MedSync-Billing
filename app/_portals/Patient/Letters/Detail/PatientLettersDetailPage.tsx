@@ -1,3 +1,5 @@
+// Patient portal › Letters › Detail · route /dashboard/patient/letters/[id]
+// Page: A letter the care team shared with the patient.
 "use client";
 
 import Link from "next/link";

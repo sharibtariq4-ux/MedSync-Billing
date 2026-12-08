@@ -1,3 +1,5 @@
+// Patient portal › Dashboard · route /dashboard/patient
+// Page: The Patient home page. It shows the Patient dashboard.
 "use client";
 
 import WorkspaceOverview from "@/app/_portals/Shared/components/WorkspaceOverview";

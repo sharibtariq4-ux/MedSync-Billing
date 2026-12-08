@@ -1,3 +1,5 @@
+// Receptionist portal › Dashboard
+// Part of this tab: The Receptionist dashboard: today's schedule, missing information, new online registrations, insurance checks and follow-ups to book.
 "use client";
 
 import Link from "next/link";

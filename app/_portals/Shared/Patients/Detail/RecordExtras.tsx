@@ -1,3 +1,5 @@
+// Shared by several portals › Patients › Detail
+// Part of this tab: Extra cards on the patient record: appointments and the patient portal invitation button.
 "use client";
 
 import { useEffect, useState } from "react";

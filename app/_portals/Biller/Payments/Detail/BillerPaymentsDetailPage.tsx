@@ -1,3 +1,5 @@
+// Biller portal › Payments › Detail · route /dashboard/billing/payments/[id]
+// Page: One payment: the claims it was applied to, its summary, actions and any unapplied money.
 "use client";
 
 import Link from "next/link";

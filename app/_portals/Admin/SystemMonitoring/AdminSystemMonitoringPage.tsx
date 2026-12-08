@@ -1,3 +1,5 @@
+// Admin portal › System Monitoring · route /dashboard/admin/system
+// Page: Live health of the API, database, sign-in security and integrations.
 "use client";
 
 import { useCallback, useEffect, useState } from "react";

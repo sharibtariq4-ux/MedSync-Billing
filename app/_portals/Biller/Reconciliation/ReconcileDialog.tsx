@@ -1,3 +1,5 @@
+// Biller portal › Reconciliation
+// Part of this tab: Marks a posted payment as matched to a bank deposit.
 "use client";
 
 import { useState } from "react";

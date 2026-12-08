@@ -1,3 +1,5 @@
+// Shared by several portals › Patients › Detail › Print · route /dashboard/patients/[id]/print
+// Page: Patient details on the hospital's letterhead, to print or save as PDF (the browser's "Save as PDF").
 "use client";
 
 import Link from "next/link";

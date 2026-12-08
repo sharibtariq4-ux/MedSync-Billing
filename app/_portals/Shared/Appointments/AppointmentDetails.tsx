@@ -1,3 +1,5 @@
+// Shared by several portals › Appointments
+// Part of this tab: The appointment details dialog and its status buttons (check in, no-show, cancel and so on).
 "use client";
 
 import Link from "next/link";

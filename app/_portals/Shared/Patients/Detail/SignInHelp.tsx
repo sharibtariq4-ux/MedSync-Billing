@@ -1,3 +1,5 @@
+// Shared by several portals › Patients › Detail
+// Part of this tab: Front desk and admins: a password link or unlock for the patient's login, and a new QR code.
 "use client";
 
 import Link from "next/link";

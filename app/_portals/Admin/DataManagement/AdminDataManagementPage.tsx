@@ -1,3 +1,5 @@
+// Admin portal › Data Management · route /dashboard/admin/data
+// Page: Organization data exports, duplicate patient review and retention.
 "use client";
 
 import Link from "next/link";

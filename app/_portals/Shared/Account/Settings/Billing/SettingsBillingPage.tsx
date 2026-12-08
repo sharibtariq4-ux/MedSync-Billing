@@ -1,3 +1,5 @@
+// Shared by several portals › Account › Settings › Billing · route /dashboard/settings/billing
+// Page: Payers the practice bills and its standard charges (fee schedule).
 "use client";
 
 import { useEffect, useState } from "react";

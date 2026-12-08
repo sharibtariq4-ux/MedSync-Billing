@@ -1,3 +1,5 @@
+// Shared by several portals › Practice Growth
+// Part of this tab: Small helpers for the practice growth pages: a stat tile and CSV download.
 "use client";
 
 /** Small figure tile used by the growth tabs. */

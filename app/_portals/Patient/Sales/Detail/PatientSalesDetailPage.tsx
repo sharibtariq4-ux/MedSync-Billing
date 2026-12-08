@@ -1,3 +1,5 @@
+// Patient portal › Sales › Detail · route /dashboard/patient/sales/[id]
+// Page: Patient portal: the receipt for one of my desk purchases.
 "use client";
 
 import Link from "next/link";

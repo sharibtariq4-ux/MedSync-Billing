@@ -1,3 +1,5 @@
+// Admin portal › Panel
+// Part of this tab: Tab 8: every account's package, price, expiry date and how much of each limit is left.
 "use client";
 
 import { useState, type SubmitEvent } from "react";

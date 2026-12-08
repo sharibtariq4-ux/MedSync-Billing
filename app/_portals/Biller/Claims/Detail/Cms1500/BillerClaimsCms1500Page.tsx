@@ -1,3 +1,5 @@
+// Biller portal › Claims › Detail › Cms1500 · route /dashboard/billing/claims/[id]/cms1500
+// Page: The printable CMS-1500 (professional) claim form for one claim, with a check of required boxes.
 "use client";
 
 import Link from "next/link";

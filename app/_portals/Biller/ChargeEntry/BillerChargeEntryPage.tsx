@@ -1,3 +1,5 @@
+// Biller portal › Charge Entry · route /dashboard/billing/charges
+// Page: Coded encounters waiting for a claim.
 "use client";
 
 import Link from "next/link";

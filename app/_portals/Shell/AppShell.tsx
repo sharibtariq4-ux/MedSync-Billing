@@ -1,3 +1,5 @@
+// Dashboard frame (all portals)
+// What it does: The persistent frame for every /dashboard route: sidebar, header and access check.
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";

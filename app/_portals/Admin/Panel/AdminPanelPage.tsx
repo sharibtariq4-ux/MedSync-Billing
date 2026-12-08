@@ -1,3 +1,5 @@
+// Admin portal › Panel · route /dashboard/admin/panel
+// Page: The "Admin Panel" page.
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";

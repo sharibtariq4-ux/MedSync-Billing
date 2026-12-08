@@ -1,3 +1,5 @@
+// Doctor portal › Encounters
+// Part of this tab: The diagnosis (ICD-10) and procedure (CPT/HCPCS) editors on an encounter.
 "use client";
 
 import { useState } from "react";

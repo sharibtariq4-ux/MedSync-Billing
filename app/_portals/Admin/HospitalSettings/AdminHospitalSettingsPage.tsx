@@ -1,3 +1,5 @@
+// Admin portal › Hospital Settings · route /dashboard/admin/organization
+// Page: The "Hospital Settings" page. Organization details, time zone, claim numbering, billing identity and patient portal access.
 "use client";
 
 import { useEffect, useState, type ReactNode, type SubmitEvent } from "react";

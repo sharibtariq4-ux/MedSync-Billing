@@ -1,3 +1,5 @@
+// Biller portal › Dashboard · route /dashboard/billing
+// Page: The Biller home page. It shows the Biller dashboard.
 "use client";
 
 import WorkspaceOverview from "@/app/_portals/Shared/components/WorkspaceOverview";

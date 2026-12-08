@@ -1,3 +1,5 @@
+// Biller portal › Claims › Detail · route /dashboard/billing/claims/[id]
+// Page: One insurance claim: details, claim check, service lines, status actions and history.
 "use client";
 
 import Link from "next/link";

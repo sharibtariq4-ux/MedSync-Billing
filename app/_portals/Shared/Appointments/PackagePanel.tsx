@@ -1,3 +1,5 @@
+// Shared by several portals › Appointments
+// Part of this tab: Shows which package or membership covers this visit, and lets staff apply or undo one.
 "use client";
 
 import { useEffect, useState } from "react";

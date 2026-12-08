@@ -1,3 +1,5 @@
+// Admin portal › Timesheets · route /dashboard/admin/timesheets
+// Page: Everyone's hours for a period, with corrections for missed clock-outs.
 "use client";
 
 import { useEffect, useState } from "react";

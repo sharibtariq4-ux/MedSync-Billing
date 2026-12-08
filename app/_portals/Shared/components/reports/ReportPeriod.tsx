@@ -1,3 +1,5 @@
+// Shared by several portals › shared parts › reports
+// Part of this tab: The report period picker (30 days, 90 days, year to date or custom) and the rate cell used in reports.
 "use client";
 
 import { useState, type ReactNode } from "react";

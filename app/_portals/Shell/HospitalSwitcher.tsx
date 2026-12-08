@@ -1,3 +1,5 @@
+// Dashboard frame (all portals)
+// What it does: Shows which hospital is open.
 "use client";
 
 import { useEffect, useState } from "react";

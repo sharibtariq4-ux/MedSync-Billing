@@ -1,3 +1,5 @@
+// Receptionist portal › Dashboard · route /dashboard/receptionist
+// Page: The Receptionist home page. It shows the Receptionist dashboard.
 "use client";
 
 import WorkspaceOverview from "@/app/_portals/Shared/components/WorkspaceOverview";

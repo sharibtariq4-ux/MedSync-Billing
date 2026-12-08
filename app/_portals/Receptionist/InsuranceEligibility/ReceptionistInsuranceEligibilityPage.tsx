@@ -1,3 +1,5 @@
+// Receptionist portal › Insurance Eligibility · route /dashboard/eligibility
+// Page: Coverage verification, recorded by staff from the payer's portal or phone line.
 "use client";
 
 import Link from "next/link";

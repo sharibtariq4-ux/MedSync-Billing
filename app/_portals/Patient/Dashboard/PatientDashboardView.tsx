@@ -1,3 +1,5 @@
+// Patient portal › Dashboard
+// Part of this tab: The Patient dashboard: next visit, profile checklist, insurance and a link to the patient's record.
 "use client";
 
 import Link from "next/link";

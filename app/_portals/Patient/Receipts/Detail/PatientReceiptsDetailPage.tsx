@@ -1,3 +1,5 @@
+// Patient portal › Receipts › Detail · route /dashboard/patient/receipts/[encounterId]
+// Page: Patient portal: a receipt for one visit, to send to insurance or an HSA/FSA.
 "use client";
 
 import { useParams } from "next/navigation";

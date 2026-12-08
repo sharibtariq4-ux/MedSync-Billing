@@ -1,3 +1,5 @@
+// Biller portal › Blank Superbill · route /dashboard/billing/superbill
+// Page: A blank superbill (encounter form) built from the fee schedule: printed and ticked during the visit, then entered as charges.
 "use client";
 
 import { useEffect, useState } from "react";

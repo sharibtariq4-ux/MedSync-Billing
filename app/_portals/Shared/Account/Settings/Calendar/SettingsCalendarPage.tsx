@@ -1,3 +1,5 @@
+// Shared by several portals › Account › Settings › Calendar · route /dashboard/settings/calendar
+// Page: A private iCal link so visits show up in Google Calendar, Apple Calendar or Outlook.
 "use client";
 
 import { useEffect, useState } from "react";

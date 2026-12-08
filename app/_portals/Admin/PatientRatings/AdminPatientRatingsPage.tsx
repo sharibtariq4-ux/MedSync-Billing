@@ -1,3 +1,5 @@
+// Admin portal › Patient Ratings · route /dashboard/reviews
+// Page: Private patient ratings: overall, by provider, and recent comments.
 "use client";
 
 import Link from "next/link";

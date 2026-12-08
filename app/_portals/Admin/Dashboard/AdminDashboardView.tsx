@@ -1,3 +1,5 @@
+// Admin portal › Dashboard
+// Part of this tab: The Admin dashboard: today's appointments by status, items that need attention and recent activity.
 "use client";
 
 import Card from "@/app/components/ui/Card";

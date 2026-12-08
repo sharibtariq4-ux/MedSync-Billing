@@ -1,3 +1,5 @@
+// Shared by several portals › Account › Profile
+// Part of this tab: The person's ID and the details they gave at sign-up.
 "use client";
 
 import { useEffect, useState, type SubmitEvent } from "react";

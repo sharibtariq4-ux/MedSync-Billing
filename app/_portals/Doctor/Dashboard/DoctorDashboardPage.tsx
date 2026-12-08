@@ -1,3 +1,5 @@
+// Doctor portal › Dashboard · route /dashboard/doctor
+// Page: The Doctor home page. It shows the Doctor dashboard.
 "use client";
 
 import WorkspaceOverview from "@/app/_portals/Shared/components/WorkspaceOverview";

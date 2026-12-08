@@ -1,3 +1,5 @@
+// Patient portal › My Bills · route /dashboard/patient/bills
+// Page: Every bill in one place: front desk invoices and fees, visits billed to insurance, and statements.
 "use client";
 
 import Link from "next/link";

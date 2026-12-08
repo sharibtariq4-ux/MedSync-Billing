@@ -1,3 +1,5 @@
+// Shared by several portals › Workspace Home · route /dashboard
+// Page: Sends each signed-in user to their own portal's home page.
 "use client";
 
 import { useEffect } from "react";

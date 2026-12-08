@@ -1,3 +1,5 @@
+// Shared by several portals › Account › Profile · route /dashboard/profile
+// Page: The "My Profile" page. Your personal details and how you appear across MedSync.
 "use client";
 
 import Link from "next/link";

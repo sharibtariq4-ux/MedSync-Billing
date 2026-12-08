@@ -1,3 +1,5 @@
+// Shared by several portals › Patients › Detail › Chart · route /dashboard/patients/[id]/chart
+// Page: One page with what billing needs to code and bill a patient's visits: details, problems, medications, allergies, every encounter (signed notes, diagnoses, procedures) and claims.
 "use client";
 
 import Link from "next/link";

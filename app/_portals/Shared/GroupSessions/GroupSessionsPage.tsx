@@ -1,3 +1,5 @@
+// Shared by several portals › Group Sessions · route /dashboard/classes
+// Page: Group appointments and classes: schedule a class, fill its places, cancel it.
 "use client";
 
 import { useEffect, useMemo, useState } from "react";

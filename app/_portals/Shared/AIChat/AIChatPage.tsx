@@ -1,3 +1,5 @@
+// Shared by several portals › AI Chat · route /dashboard/ai-chat
+// Page: The "MedBot" page.
 "use client";
 
 import Link from "next/link";
@@ -353,9 +355,7 @@ export default function AiChatPage() {
           )}
         </aside>
 
-        <section aria-label="Chat with MedBot" className="medsync-card order-1 flex .min-h-\[32rem\] {
-    min-height: 32rem /* 512px */;
-} flex-col rounded-2xl border border-line bg-surface shadow-(--medsync-shadow) lg:order-2">
+        <section aria-label="Chat with MedBot" className="medsync-card order-1 flex min-h-128 flex-col rounded-2xl border border-line bg-surface shadow-(--medsync-shadow) lg:order-2">
           <div ref={scrollRef} className="flex-1 space-y-4 overflow-y-auto p-5 sm:p-6 lg:max-h-[60vh]" aria-live="polite" aria-busy={streaming}>
             {loadingConversation ? (
               <Spinner label="Opening conversation" />

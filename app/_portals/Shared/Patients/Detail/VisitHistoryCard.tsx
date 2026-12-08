@@ -1,3 +1,5 @@
+// Shared by several portals › Patients › Detail
+// Part of this tab: Visit history on a chart.
 "use client";
 
 import Link from "next/link";

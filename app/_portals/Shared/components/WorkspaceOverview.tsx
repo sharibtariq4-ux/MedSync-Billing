@@ -1,3 +1,5 @@
+// Shared by several portals › shared parts
+// Part of this tab: Role landing page: a personal welcome plus the modules this role can use.
 "use client";
 
 import Companion from "@/app/components/companions/Companion";

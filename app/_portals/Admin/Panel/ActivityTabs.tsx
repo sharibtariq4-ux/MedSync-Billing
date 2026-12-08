@@ -1,3 +1,5 @@
+// Admin portal › Panel
+// Part of this tab: Admin Panel tabs for appointments, chat access control (who can talk to whom) and chats.
 "use client";
 
 import { useEffect, useState } from "react";

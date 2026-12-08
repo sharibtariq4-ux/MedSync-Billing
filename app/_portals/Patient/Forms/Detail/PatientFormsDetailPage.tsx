@@ -1,3 +1,5 @@
+// Patient portal › Forms › Detail · route /dashboard/patient/forms/[id]
+// Page: The "Thank you" page.
 "use client";
 
 import Link from "next/link";

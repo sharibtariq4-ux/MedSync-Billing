@@ -1,3 +1,5 @@
+// Shared by several portals › Patients › Detail › Photos · route /dashboard/patients/[id]/photos
+// Page: Progress photos over time, with a side-by-side comparison of any two.
 "use client";
 
 import Link from "next/link";

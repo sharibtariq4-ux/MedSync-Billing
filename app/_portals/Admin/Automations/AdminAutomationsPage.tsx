@@ -1,3 +1,5 @@
+// Admin portal › Automations · route /dashboard/admin/automations
+// Page: Built-in automations: on/off, run now, and what each run did.
 "use client";
 
 import { useEffect, useState } from "react";

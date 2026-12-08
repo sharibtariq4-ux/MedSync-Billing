@@ -1,3 +1,5 @@
+// Shared by several portals › Account › Settings › AI · route /dashboard/settings/ai
+// Page: The AI settings page. MedBot status, who in the organization can use it, and the user's conversation history.
 "use client";
 
 import Link from "next/link";

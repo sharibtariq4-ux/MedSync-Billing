@@ -1,3 +1,5 @@
+// Shared by several portals › Custom Reports · route /dashboard/custom-reports
+// Page: The "Custom reports" page. Choose what to show, then save the report or download it as a spreadsheet (CSV).
 "use client";
 
 import { useSearchParams } from "next/navigation";

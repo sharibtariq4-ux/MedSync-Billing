@@ -1,3 +1,5 @@
+// Patient portal › Documents · route /dashboard/patient/documents
+// Page: Documents the practice shared, and the patient's own uploads (insurance card, ID, referral).
 "use client";
 
 import { useEffect, useRef, useState } from "react";

@@ -1,3 +1,5 @@
+// Shared by several portals › shared parts
+// Part of this tab: Downloads the patient list as CSV or Excel.
 "use client";
 
 import { useState } from "react";

@@ -1,3 +1,5 @@
+// Dashboard frame (all portals)
+// What it does: The top bar: search, help, notifications and the profile menu.
 "use client";
 
 import { usePathname } from "next/navigation";
@@ -31,10 +33,8 @@ export default function Topbar({
   ].filter((crumb, index, all) => all.indexOf(crumb) === index);
 
   return (
-    <header className="sticky top-0 z-30 border-b print:hidden bsupports-[backdrop-filter]:bg-surface/75order-line bg-surface/85 backdrop-blur-md ">
-      <div className="mx-auto flex h-16 w-full .max-w-\[1440px\] {
-    max-width: 1440px;
-} items-center gap-2 px-3 sm:gap-3 sm:px-6 lg:px-8">
+    <header className="sticky top-0 z-30 border-b border-line bg-surface/85 backdrop-blur-md supports-[backdrop-filter]:bg-surface/75 print:hidden">
+      <div className="mx-auto flex h-16 w-full max-w-[1440px] items-center gap-2 px-3 sm:gap-3 sm:px-6 lg:px-8">
         <button
           type="button"
           onClick={onOpenMobile}

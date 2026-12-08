@@ -1,3 +1,5 @@
+// Receptionist portal › Waiting Queue · route /dashboard/queue
+// Page: Today's waiting room: who's waiting, in order, for each doctor.
 "use client";
 
 import Link from "next/link";

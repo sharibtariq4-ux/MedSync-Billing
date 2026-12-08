@@ -1,3 +1,5 @@
+// Patient portal › Saved Card And Autopay · route /dashboard/patient/autopay
+// Page: The patient's saved card, and what it pays automatically.
 "use client";
 
 import { useSearchParams } from "next/navigation";

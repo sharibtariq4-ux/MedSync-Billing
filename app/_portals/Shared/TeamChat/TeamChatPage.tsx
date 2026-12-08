@@ -1,3 +1,5 @@
+// Shared by several portals › Team Chat · route /dashboard/chat
+// Page: The "Chat" page. Each chat belongs to one hospital.
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";

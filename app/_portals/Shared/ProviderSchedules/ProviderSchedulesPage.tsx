@@ -1,3 +1,5 @@
+// Shared by several portals › Provider Schedules · route /dashboard/providers
+// Page: The providers page: each doctor's profile and working hours. Doctors see only their own schedule.
 "use client";
 
 import { useEffect, useMemo, useState } from "react";

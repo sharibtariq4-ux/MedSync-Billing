@@ -1,3 +1,5 @@
+// Patient portal › My Account · route /dashboard/patient/wallet
+// Page: Patient portal: my packages, membership, credit, gift cards, purchases and receipts for insurance.
 "use client";
 
 import Link from "next/link";

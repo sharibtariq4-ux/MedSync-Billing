@@ -1,3 +1,5 @@
+// Biller portal › Coding · route /dashboard/coding
+// Page: Billing: the coding work queue for signed encounters.
 "use client";
 
 import { useEffect, useState } from "react";

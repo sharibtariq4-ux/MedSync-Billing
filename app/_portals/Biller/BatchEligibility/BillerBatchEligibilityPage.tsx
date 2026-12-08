@@ -1,3 +1,5 @@
+// Biller portal › Batch Eligibility · route /dashboard/billing/eligibility-batch
+// Page: Batch eligibility: one 270 file asks every payer about the patients coming in, the clearinghouse returns a 271 that updates each policy (Clearinghouse files page).
 "use client";
 
 import Link from "next/link";

@@ -1,3 +1,5 @@
+// Doctor portal › Encounters
+// Part of this tab: Note-writing helpers: saved phrases with ;shortcuts and copying a previous note.
 "use client";
 
 import Link from "next/link";

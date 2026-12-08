@@ -1,3 +1,5 @@
+// Doctor portal › Note Templates · route /dashboard/note-templates
+// Page: Reusable SOAP text, inserted into a visit note with "Insert template".
 "use client";
 
 import { useEffect, useState } from "react";

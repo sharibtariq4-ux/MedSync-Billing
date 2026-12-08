@@ -1,3 +1,5 @@
+// Doctor portal › Visit Reports · route /dashboard/doctor/reports
+// Page: The "Visit Reports" page. No-shows, cancellations and waiting times on your own schedule.
 "use client";
 
 import { PageHeader } from "@/app/_portals/Shared/components/WorkspacePage";

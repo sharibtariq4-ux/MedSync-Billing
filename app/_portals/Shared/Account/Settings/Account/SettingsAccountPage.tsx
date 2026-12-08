@@ -1,3 +1,5 @@
+// Shared by several portals › Account › Settings › Account · route /dashboard/settings/account
+// Page: The "Account" settings page. Sign-in identity, date and time display, and sign out.
 "use client";
 
 import Link from "next/link";

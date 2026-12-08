@@ -1,3 +1,5 @@
+// Receptionist portal › Waitlist · route /dashboard/waitlist
+// Page: Patients waiting for an earlier appointment, longest-waiting first.
 "use client";
 
 import Link from "next/link";

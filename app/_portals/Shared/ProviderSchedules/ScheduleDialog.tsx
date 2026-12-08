@@ -1,3 +1,5 @@
+// Shared by several portals › Provider Schedules
+// Part of this tab: The dialog to edit a provider's weekly working hours and availability tags.
 "use client";
 
 import { useState } from "react";

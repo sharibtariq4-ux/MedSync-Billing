@@ -1,3 +1,5 @@
+// Shared by several portals › Appointments
+// Part of this tab: One day with a column per provider.
 "use client";
 
 import { useMemo, useState } from "react";

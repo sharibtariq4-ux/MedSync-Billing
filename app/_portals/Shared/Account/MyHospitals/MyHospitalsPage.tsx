@@ -1,3 +1,5 @@
+// Shared by several portals › Account › My Hospitals · route /dashboard/hospitals
+// Page: The hospitals this person uses, and joining another one by email, code or QR.
 "use client";
 
 import { useEffect, useState, useSyncExternalStore, type SubmitEvent } from "react";

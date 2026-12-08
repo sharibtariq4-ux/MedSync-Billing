@@ -1,3 +1,5 @@
+// Shared by several portals › Patients › Detail › Forms · route /dashboard/patients/[id]/forms
+// Page: The "Forms" page. Intake, consent and questionnaires.
 "use client";
 
 import Link from "next/link";

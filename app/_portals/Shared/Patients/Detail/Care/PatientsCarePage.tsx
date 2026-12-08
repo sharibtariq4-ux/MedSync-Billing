@@ -1,3 +1,5 @@
+// Shared by several portals › Patients › Detail › Care · route /dashboard/patients/[id]/care
+// Page: The "Care plan" page. Treatment plans with goals, how often the patient is seen and progress so far, and scored questionnaires over time.
 "use client";
 
 import Link from "next/link";

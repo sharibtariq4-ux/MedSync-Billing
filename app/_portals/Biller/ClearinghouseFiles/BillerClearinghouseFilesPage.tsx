@@ -1,3 +1,5 @@
+// Biller portal › Clearinghouse Files · route /dashboard/billing/remittances
+// Page: Electronic remittance advice (ERA / X12 835): import the file from the clearinghouse, review how each claim matches, then post payments, adjustments and denials in one step.
 "use client";
 
 import Link from "next/link";

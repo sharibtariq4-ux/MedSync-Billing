@@ -1,3 +1,5 @@
+// Shared by several portals › Receipts › Detail · route /dashboard/receipts/[encounterId]
+// Page: Staff: print a visit receipt the patient can send to their insurer.
 "use client";
 
 import { useParams, useSearchParams } from "next/navigation";

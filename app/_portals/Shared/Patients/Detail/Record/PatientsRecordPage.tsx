@@ -1,3 +1,5 @@
+// Shared by several portals › Patients › Detail › Record · route /dashboard/patients/[id]/record
+// Page: The "Health record" page. Allergies, medications, problems, immunizations and labs.
 "use client";
 
 import Link from "next/link";

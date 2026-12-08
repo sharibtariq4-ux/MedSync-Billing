@@ -1,3 +1,5 @@
+// Shared by several portals › Patients › Detail › Disclosures · route /dashboard/patients/[id]/disclosures
+// Page: The "Disclosures" page. When and why this patient's information was shared outside the practice.
 "use client";
 
 import Link from "next/link";

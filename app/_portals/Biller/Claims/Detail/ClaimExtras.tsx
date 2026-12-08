@@ -1,3 +1,5 @@
+// Biller portal › Claims › Detail
+// Part of this tab: Extra claim cards: claim form and payers (coordination of benefits) and attachments.
 "use client";
 
 import Link from "next/link";

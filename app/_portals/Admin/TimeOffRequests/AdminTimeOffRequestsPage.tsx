@@ -1,3 +1,5 @@
+// Admin portal › Time Off Requests · route /dashboard/admin/time-off
+// Page: Every staff time-off request in the hospital: approve or reject the pending ones, with a note.
 "use client";
 
 import { useCallback, useEffect, useState } from "react";

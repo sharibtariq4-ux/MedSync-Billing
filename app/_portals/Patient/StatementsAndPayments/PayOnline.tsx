@@ -1,3 +1,5 @@
+// Patient portal › Statements And Payments
+// Part of this tab: Pay the balance (or part of it) by card on the payment processor's secure page.
 "use client";
 
 import { useSearchParams } from "next/navigation";

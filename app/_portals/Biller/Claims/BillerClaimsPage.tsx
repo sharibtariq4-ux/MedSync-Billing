@@ -1,3 +1,5 @@
+// Biller portal › Claims · route /dashboard/billing/claims
+// Page: The "Claims" page. Every insurance claim, from preparation to payment.
 "use client";
 
 import Link from "next/link";

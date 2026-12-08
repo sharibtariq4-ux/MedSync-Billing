@@ -1,3 +1,5 @@
+// Biller portal › Denials › Insights · route /dashboard/billing/denials/insights
+// Page: Where denials come from, what they cost, and how appeals go.
 "use client";
 
 import Link from "next/link";

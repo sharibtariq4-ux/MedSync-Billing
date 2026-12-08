@@ -1,3 +1,5 @@
+// Biller portal › Accounts Receivable · route /dashboard/billing/receivables
+// Page: Insurance A/R aged from submission, plus what patients owe after insurance.
 "use client";
 
 import Link from "next/link";

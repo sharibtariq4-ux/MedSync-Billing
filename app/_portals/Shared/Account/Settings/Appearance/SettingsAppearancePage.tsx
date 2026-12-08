@@ -1,3 +1,5 @@
+// Shared by several portals › Account › Settings › Appearance · route /dashboard/settings/appearance
+// Page: The Appearance settings page. Visual theme, light or dark mode and accent color.
 "use client";
 
 import { useEffect, useRef, useState } from "react";

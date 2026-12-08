@@ -1,3 +1,5 @@
+// Admin portal › Panel
+// Part of this tab: Admin Panel tabs for hospital administrators and plan purchases, plus the plan limits and new hospital dialogs.
 "use client";
 
 import { useState, type SubmitEvent } from "react";

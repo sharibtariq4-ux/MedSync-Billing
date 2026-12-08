@@ -1,3 +1,5 @@
+// Admin portal › Dashboard · route /dashboard/admin
+// Page: The Admin home page. It shows the Admin dashboard.
 "use client";
 
 import WorkspaceOverview from "@/app/_portals/Shared/components/WorkspaceOverview";

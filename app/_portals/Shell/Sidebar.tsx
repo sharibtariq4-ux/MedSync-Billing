@@ -1,3 +1,5 @@
+// Dashboard frame (all portals)
+// What it does: The left menu: the user's organization and the menu sections of their portal.
 "use client";
 
 import Link from "next/link";
