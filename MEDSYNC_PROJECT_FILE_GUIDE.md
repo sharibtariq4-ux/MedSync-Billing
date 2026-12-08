@@ -342,26 +342,26 @@ Read from each portal's main menu file. "Page file" is where the page's code liv
 |---|---|---|---|
 | Workspace | Overview | `/dashboard/doctor` | [app/_portals/Doctor/Dashboard/DoctorDashboardPage.tsx](app/_portals/Doctor/Dashboard/DoctorDashboardPage.tsx) |
 | Workspace | Chat | `/dashboard/chat` | [app/_portals/Shared/TeamChat/TeamChatPage.tsx](app/_portals/Shared/TeamChat/TeamChatPage.tsx) |
+| Workspace | Messages | `/dashboard/messages` | [app/_portals/Shared/Messages/MessagesPage.tsx](app/_portals/Shared/Messages/MessagesPage.tsx) |
 | Workspace | My Work | `/dashboard/work` | [app/_portals/Shared/MyWork/MyWorkPage.tsx](app/_portals/Shared/MyWork/MyWorkPage.tsx) |
 | Workspace | Tasks | `/dashboard/tasks` | [app/_portals/Shared/Tasks/TasksPage.tsx](app/_portals/Shared/Tasks/TasksPage.tsx) |
 | Workspace | Cases | `/dashboard/cases` | [app/_portals/Shared/Cases/CasesPage.tsx](app/_portals/Shared/Cases/CasesPage.tsx) |
-| Workspace | Appointments | `/dashboard/appointments` | [app/_portals/Shared/Appointments/AppointmentsPage.tsx](app/_portals/Shared/Appointments/AppointmentsPage.tsx) |
-| Workspace | Waiting List (Queue) | `/dashboard/queue` | [app/_portals/Receptionist/WaitingQueue/ReceptionistWaitingQueuePage.tsx](app/_portals/Receptionist/WaitingQueue/ReceptionistWaitingQueuePage.tsx) |
-| Workspace | My Schedule | `/dashboard/providers` | [app/_portals/Shared/ProviderSchedules/ProviderSchedulesPage.tsx](app/_portals/Shared/ProviderSchedules/ProviderSchedulesPage.tsx) |
-| Workspace | Patients | `/dashboard/patients` | [app/_portals/Shared/Patients/PatientsPage.tsx](app/_portals/Shared/Patients/PatientsPage.tsx) |
-| Workspace | Encounters & Notes | `/dashboard/encounters` | [app/_portals/Doctor/Encounters/DoctorEncountersPage.tsx](app/_portals/Doctor/Encounters/DoctorEncountersPage.tsx) |
-| Workspace | Note Templates | `/dashboard/note-templates` | [app/_portals/Doctor/NoteTemplates/DoctorNoteTemplatesPage.tsx](app/_portals/Doctor/NoteTemplates/DoctorNoteTemplatesPage.tsx) |
-| Workspace | Saved Phrases | `/dashboard/phrases` | [app/_portals/Doctor/SavedPhrases/DoctorSavedPhrasesPage.tsx](app/_portals/Doctor/SavedPhrases/DoctorSavedPhrasesPage.tsx) |
-| Workspace | Group Sessions | `/dashboard/classes` | [app/_portals/Shared/GroupSessions/GroupSessionsPage.tsx](app/_portals/Shared/GroupSessions/GroupSessionsPage.tsx) |
-| Workspace | Forms | `/dashboard/forms` | [app/_portals/Shared/Forms/FormsPage.tsx](app/_portals/Shared/Forms/FormsPage.tsx) |
-| Workspace | Timesheet | `/dashboard/timesheet` | [app/_portals/Shared/Timesheet/TimesheetPage.tsx](app/_portals/Shared/Timesheet/TimesheetPage.tsx) |
-| Workspace | Staff Schedule | `/dashboard/staff-schedule` | [app/_portals/Shared/StaffSchedule/StaffSchedulePage.tsx](app/_portals/Shared/StaffSchedule/StaffSchedulePage.tsx) |
-| Workspace | Follow-ups | `/dashboard/follow-ups` | [app/_portals/Shared/FollowUps/FollowUpsPage.tsx](app/_portals/Shared/FollowUps/FollowUpsPage.tsx) |
-| Workspace | Messages | `/dashboard/messages` | [app/_portals/Shared/Messages/MessagesPage.tsx](app/_portals/Shared/Messages/MessagesPage.tsx) |
-| Workspace | Visit Reports | `/dashboard/doctor/reports` | [app/_portals/Doctor/VisitReports/DoctorVisitReportsPage.tsx](app/_portals/Doctor/VisitReports/DoctorVisitReportsPage.tsx) |
-| Workspace | Practice Growth | `/dashboard/growth` | [app/_portals/Shared/PracticeGrowth/PracticeGrowthPage.tsx](app/_portals/Shared/PracticeGrowth/PracticeGrowthPage.tsx) |
-| Workspace | Location Report | `/dashboard/location-report` | [app/_portals/Shared/LocationReport/LocationReportPage.tsx](app/_portals/Shared/LocationReport/LocationReportPage.tsx) |
+| Patients & Visits | Appointments | `/dashboard/appointments` | [app/_portals/Shared/Appointments/AppointmentsPage.tsx](app/_portals/Shared/Appointments/AppointmentsPage.tsx) |
+| Patients & Visits | Waiting List (Queue) | `/dashboard/queue` | [app/_portals/Receptionist/WaitingQueue/ReceptionistWaitingQueuePage.tsx](app/_portals/Receptionist/WaitingQueue/ReceptionistWaitingQueuePage.tsx) |
+| Patients & Visits | Patients | `/dashboard/patients` | [app/_portals/Shared/Patients/PatientsPage.tsx](app/_portals/Shared/Patients/PatientsPage.tsx) |
+| Patients & Visits | Follow-ups | `/dashboard/follow-ups` | [app/_portals/Shared/FollowUps/FollowUpsPage.tsx](app/_portals/Shared/FollowUps/FollowUpsPage.tsx) |
+| Patients & Visits | Group Sessions | `/dashboard/classes` | [app/_portals/Shared/GroupSessions/GroupSessionsPage.tsx](app/_portals/Shared/GroupSessions/GroupSessionsPage.tsx) |
+| Patients & Visits | Forms | `/dashboard/forms` | [app/_portals/Shared/Forms/FormsPage.tsx](app/_portals/Shared/Forms/FormsPage.tsx) |
+| Clinical Notes | Encounters & Notes | `/dashboard/encounters` | [app/_portals/Doctor/Encounters/DoctorEncountersPage.tsx](app/_portals/Doctor/Encounters/DoctorEncountersPage.tsx) |
+| Clinical Notes | Note Templates | `/dashboard/note-templates` | [app/_portals/Doctor/NoteTemplates/DoctorNoteTemplatesPage.tsx](app/_portals/Doctor/NoteTemplates/DoctorNoteTemplatesPage.tsx) |
+| Clinical Notes | Saved Phrases | `/dashboard/phrases` | [app/_portals/Doctor/SavedPhrases/DoctorSavedPhrasesPage.tsx](app/_portals/Doctor/SavedPhrases/DoctorSavedPhrasesPage.tsx) |
 | Revenue Cycle | Coding Review | `/dashboard/coding` | [app/_portals/Biller/Coding/BillerCodingPage.tsx](app/_portals/Biller/Coding/BillerCodingPage.tsx) |
+| Reports | Visit Reports | `/dashboard/doctor/reports` | [app/_portals/Doctor/VisitReports/DoctorVisitReportsPage.tsx](app/_portals/Doctor/VisitReports/DoctorVisitReportsPage.tsx) |
+| Reports | Practice Growth | `/dashboard/growth` | [app/_portals/Shared/PracticeGrowth/PracticeGrowthPage.tsx](app/_portals/Shared/PracticeGrowth/PracticeGrowthPage.tsx) |
+| Reports | Location Report | `/dashboard/location-report` | [app/_portals/Shared/LocationReport/LocationReportPage.tsx](app/_portals/Shared/LocationReport/LocationReportPage.tsx) |
+| Staff | My Schedule | `/dashboard/providers` | [app/_portals/Shared/ProviderSchedules/ProviderSchedulesPage.tsx](app/_portals/Shared/ProviderSchedules/ProviderSchedulesPage.tsx) |
+| Staff | Staff Schedule | `/dashboard/staff-schedule` | [app/_portals/Shared/StaffSchedule/StaffSchedulePage.tsx](app/_portals/Shared/StaffSchedule/StaffSchedulePage.tsx) |
+| Staff | Timesheet | `/dashboard/timesheet` | [app/_portals/Shared/Timesheet/TimesheetPage.tsx](app/_portals/Shared/Timesheet/TimesheetPage.tsx) |
 | Intelligence | AI Chat | `/dashboard/ai-chat` | [app/_portals/Shared/AIChat/AIChatPage.tsx](app/_portals/Shared/AIChat/AIChatPage.tsx) |
 
 ### Biller portal: [app/_portals/Biller/BillerPortal.ts](app/_portals/Biller/BillerPortal.ts)
@@ -408,28 +408,28 @@ Read from each portal's main menu file. "Page file" is where the page's code liv
 |---|---|---|---|
 | Workspace | Overview | `/dashboard/receptionist` | [app/_portals/Receptionist/Dashboard/ReceptionistDashboardPage.tsx](app/_portals/Receptionist/Dashboard/ReceptionistDashboardPage.tsx) |
 | Workspace | Chat | `/dashboard/chat` | [app/_portals/Shared/TeamChat/TeamChatPage.tsx](app/_portals/Shared/TeamChat/TeamChatPage.tsx) |
-| Workspace | Patient QR Code | `/dashboard/patient-qr` | [app/_portals/Receptionist/PatientQRCode/ReceptionistPatientQRCodePage.tsx](app/_portals/Receptionist/PatientQRCode/ReceptionistPatientQRCodePage.tsx) |
-| Workspace | Patient Sign-ups | `/dashboard/patient-requests` | [app/_portals/Receptionist/PatientSignUps/ReceptionistPatientSignUpsPage.tsx](app/_portals/Receptionist/PatientSignUps/ReceptionistPatientSignUpsPage.tsx) |
-| Workspace | Doctors | `/dashboard/doctors` | [app/_portals/Shared/Doctors/DoctorsPage.tsx](app/_portals/Shared/Doctors/DoctorsPage.tsx) |
+| Workspace | Messages | `/dashboard/messages` | [app/_portals/Shared/Messages/MessagesPage.tsx](app/_portals/Shared/Messages/MessagesPage.tsx) |
 | Workspace | My Work | `/dashboard/work` | [app/_portals/Shared/MyWork/MyWorkPage.tsx](app/_portals/Shared/MyWork/MyWorkPage.tsx) |
 | Workspace | Tasks | `/dashboard/tasks` | [app/_portals/Shared/Tasks/TasksPage.tsx](app/_portals/Shared/Tasks/TasksPage.tsx) |
 | Workspace | Cases | `/dashboard/cases` | [app/_portals/Shared/Cases/CasesPage.tsx](app/_portals/Shared/Cases/CasesPage.tsx) |
-| Workspace | Patients | `/dashboard/patients` | [app/_portals/Shared/Patients/PatientsPage.tsx](app/_portals/Shared/Patients/PatientsPage.tsx) |
-| Workspace | Appointments | `/dashboard/appointments` | [app/_portals/Shared/Appointments/AppointmentsPage.tsx](app/_portals/Shared/Appointments/AppointmentsPage.tsx) |
-| Workspace | Provider Availability | `/dashboard/providers` | [app/_portals/Shared/ProviderSchedules/ProviderSchedulesPage.tsx](app/_portals/Shared/ProviderSchedules/ProviderSchedulesPage.tsx) |
-| Workspace | Follow-ups | `/dashboard/follow-ups` | [app/_portals/Shared/FollowUps/FollowUpsPage.tsx](app/_portals/Shared/FollowUps/FollowUpsPage.tsx) |
-| Workspace | Insurance & Eligibility | `/dashboard/eligibility` | [app/_portals/Receptionist/InsuranceEligibility/ReceptionistInsuranceEligibilityPage.tsx](app/_portals/Receptionist/InsuranceEligibility/ReceptionistInsuranceEligibilityPage.tsx) |
-| Workspace | Point of Sale | `/dashboard/sales` | [app/_portals/Shared/PointOfSale/PointOfSalePage.tsx](app/_portals/Shared/PointOfSale/PointOfSalePage.tsx) |
-| Workspace | Products & Packages | `/dashboard/catalog` | [app/_portals/Shared/ProductsAndPackages/ProductsAndPackagesPage.tsx](app/_portals/Shared/ProductsAndPackages/ProductsAndPackagesPage.tsx) |
-| Workspace | Check-in Kiosks | `/dashboard/kiosks` | [app/_portals/Receptionist/CheckInKiosks/ReceptionistCheckInKiosksPage.tsx](app/_portals/Receptionist/CheckInKiosks/ReceptionistCheckInKiosksPage.tsx) |
-| Workspace | Waiting List (Queue) | `/dashboard/queue` | [app/_portals/Receptionist/WaitingQueue/ReceptionistWaitingQueuePage.tsx](app/_portals/Receptionist/WaitingQueue/ReceptionistWaitingQueuePage.tsx) |
-| Workspace | Waitlist | `/dashboard/waitlist` | [app/_portals/Receptionist/Waitlist/ReceptionistWaitlistPage.tsx](app/_portals/Receptionist/Waitlist/ReceptionistWaitlistPage.tsx) |
-| Workspace | Group Sessions | `/dashboard/classes` | [app/_portals/Shared/GroupSessions/GroupSessionsPage.tsx](app/_portals/Shared/GroupSessions/GroupSessionsPage.tsx) |
-| Workspace | Forms | `/dashboard/forms` | [app/_portals/Shared/Forms/FormsPage.tsx](app/_portals/Shared/Forms/FormsPage.tsx) |
-| Workspace | Import Patients | `/dashboard/patients/import` | [app/_portals/Shared/Patients/Import/PatientsImportPage.tsx](app/_portals/Shared/Patients/Import/PatientsImportPage.tsx) |
-| Workspace | Timesheet | `/dashboard/timesheet` | [app/_portals/Shared/Timesheet/TimesheetPage.tsx](app/_portals/Shared/Timesheet/TimesheetPage.tsx) |
-| Workspace | Staff Schedule | `/dashboard/staff-schedule` | [app/_portals/Shared/StaffSchedule/StaffSchedulePage.tsx](app/_portals/Shared/StaffSchedule/StaffSchedulePage.tsx) |
-| Workspace | Messages | `/dashboard/messages` | [app/_portals/Shared/Messages/MessagesPage.tsx](app/_portals/Shared/Messages/MessagesPage.tsx) |
+| Front Desk | Appointments | `/dashboard/appointments` | [app/_portals/Shared/Appointments/AppointmentsPage.tsx](app/_portals/Shared/Appointments/AppointmentsPage.tsx) |
+| Front Desk | Waiting List (Queue) | `/dashboard/queue` | [app/_portals/Receptionist/WaitingQueue/ReceptionistWaitingQueuePage.tsx](app/_portals/Receptionist/WaitingQueue/ReceptionistWaitingQueuePage.tsx) |
+| Front Desk | Waitlist | `/dashboard/waitlist` | [app/_portals/Receptionist/Waitlist/ReceptionistWaitlistPage.tsx](app/_portals/Receptionist/Waitlist/ReceptionistWaitlistPage.tsx) |
+| Front Desk | Check-in Kiosks | `/dashboard/kiosks` | [app/_portals/Receptionist/CheckInKiosks/ReceptionistCheckInKiosksPage.tsx](app/_portals/Receptionist/CheckInKiosks/ReceptionistCheckInKiosksPage.tsx) |
+| Front Desk | Follow-ups | `/dashboard/follow-ups` | [app/_portals/Shared/FollowUps/FollowUpsPage.tsx](app/_portals/Shared/FollowUps/FollowUpsPage.tsx) |
+| Front Desk | Group Sessions | `/dashboard/classes` | [app/_portals/Shared/GroupSessions/GroupSessionsPage.tsx](app/_portals/Shared/GroupSessions/GroupSessionsPage.tsx) |
+| Front Desk | Provider Availability | `/dashboard/providers` | [app/_portals/Shared/ProviderSchedules/ProviderSchedulesPage.tsx](app/_portals/Shared/ProviderSchedules/ProviderSchedulesPage.tsx) |
+| Front Desk | Doctors | `/dashboard/doctors` | [app/_portals/Shared/Doctors/DoctorsPage.tsx](app/_portals/Shared/Doctors/DoctorsPage.tsx) |
+| Patients | Patients | `/dashboard/patients` | [app/_portals/Shared/Patients/PatientsPage.tsx](app/_portals/Shared/Patients/PatientsPage.tsx) |
+| Patients | Patient Sign-ups | `/dashboard/patient-requests` | [app/_portals/Receptionist/PatientSignUps/ReceptionistPatientSignUpsPage.tsx](app/_portals/Receptionist/PatientSignUps/ReceptionistPatientSignUpsPage.tsx) |
+| Patients | Patient QR Code | `/dashboard/patient-qr` | [app/_portals/Receptionist/PatientQRCode/ReceptionistPatientQRCodePage.tsx](app/_portals/Receptionist/PatientQRCode/ReceptionistPatientQRCodePage.tsx) |
+| Patients | Insurance & Eligibility | `/dashboard/eligibility` | [app/_portals/Receptionist/InsuranceEligibility/ReceptionistInsuranceEligibilityPage.tsx](app/_portals/Receptionist/InsuranceEligibility/ReceptionistInsuranceEligibilityPage.tsx) |
+| Patients | Forms | `/dashboard/forms` | [app/_portals/Shared/Forms/FormsPage.tsx](app/_portals/Shared/Forms/FormsPage.tsx) |
+| Patients | Import Patients | `/dashboard/patients/import` | [app/_portals/Shared/Patients/Import/PatientsImportPage.tsx](app/_portals/Shared/Patients/Import/PatientsImportPage.tsx) |
+| Sales | Point of Sale | `/dashboard/sales` | [app/_portals/Shared/PointOfSale/PointOfSalePage.tsx](app/_portals/Shared/PointOfSale/PointOfSalePage.tsx) |
+| Sales | Products & Packages | `/dashboard/catalog` | [app/_portals/Shared/ProductsAndPackages/ProductsAndPackagesPage.tsx](app/_portals/Shared/ProductsAndPackages/ProductsAndPackagesPage.tsx) |
+| Staff | Staff Schedule | `/dashboard/staff-schedule` | [app/_portals/Shared/StaffSchedule/StaffSchedulePage.tsx](app/_portals/Shared/StaffSchedule/StaffSchedulePage.tsx) |
+| Staff | Timesheet | `/dashboard/timesheet` | [app/_portals/Shared/Timesheet/TimesheetPage.tsx](app/_portals/Shared/Timesheet/TimesheetPage.tsx) |
 | Intelligence | AI Chat | `/dashboard/ai-chat` | [app/_portals/Shared/AIChat/AIChatPage.tsx](app/_portals/Shared/AIChat/AIChatPage.tsx) |
 
 ### Patient portal: [app/_portals/Patient/PatientPortal.ts](app/_portals/Patient/PatientPortal.ts)

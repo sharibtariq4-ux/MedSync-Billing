@@ -9,7 +9,7 @@ export default function DoctorReportsPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Workspace"
+        eyebrow="Reports"
         title="Visit Reports"
         description="No-shows, cancellations and waiting times on your own schedule. Exports to CSV."
       />
