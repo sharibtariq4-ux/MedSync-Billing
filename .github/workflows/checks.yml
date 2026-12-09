@@ -57,5 +57,10 @@ jobs:
       - run: npx prisma migrate deploy
       # test:db reads .env for local use; here the settings come from the environment above.
       - run: touch .env
+      # TEMPORARY diagnostic: assistant.db.cjs exits with code 1 here and prints nothing
+      # under the test runner. Run it directly so its real error shows. Remove once fixed.
+      - name: Diagnose assistant.db.cjs (temporary)
+        continue-on-error: true
+        run: node --trace-exit --trace-uncaught --env-file=.env test/db/assistant.db.cjs
       - run: npm run test:db
       - run: npm audit --omit=dev --audit-level=high
