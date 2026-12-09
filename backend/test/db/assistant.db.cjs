@@ -82,7 +82,7 @@ function chat(user) {
 const row = (action, label) => action.summary.rows.find((item) => item.label === label)?.value;
 
 before(async () => {
-  app = await NestFactory.createApplicationContext(TestModule, { logger: false });
+  app = await NestFactory.createApplicationContext(TestModule, { logger: false, abortOnError: false });
   prisma = app.get(PrismaService);
   ai = app.get(AiService, { strict: false });
   tools = app.get(AiToolsService, { strict: false });
