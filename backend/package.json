@@ -57,6 +57,7 @@
     "@types/node": "^22.15.30",
     "@types/qrcode": "^1.5.5",
     "prisma": "^6.19.0",
+    "railway": "^3.20.3",
     "typescript": "^5.8.3"
   },
   "overrides": {
