@@ -6,6 +6,9 @@
 for (const name of Object.keys(process.env)) {
   if (/^(SMTP_|RESEND_|TWILIO_|STRIPE_|ANTHROPIC_|AI_|CONTACT_INBOX|MAIL_FROM)/.test(name)) delete process.env[name];
 }
+// Test-only secrets, so the run never depends on a local .env (CI has none).
+process.env.JWT_ACCESS_SECRET = "s".repeat(40);
+process.env.DATA_ENCRYPTION_KEY = "d".repeat(40);
 require("reflect-metadata");
 const { test, before, after } = require("node:test");
 const assert = require("node:assert/strict");
